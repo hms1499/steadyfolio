@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { capsFor } from "@/lib/altana/client";
+import { capsToJson } from "@/lib/altana/session";
+import { issueAuthCookie } from "@/lib/auth";
+import { CELO_FEE_RESERVE, PRESETS } from "@/lib/config";
+import * as s from "@/lib/db/schema";
+import { freshDb } from "./pglite";
+
+const state = vi.hoisted(() => ({ repo: undefined as unknown }));
+vi.mock("@/lib/db/client", () => ({ getRepo: () => state.repo }));
+vi.mock("@/lib/chain/reads", async (orig) => ({
+  ...(await orig<typeof import("@/lib/chain/reads")>()),
+  readHoldings: vi.fn(),
+  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, CELO: 0.5 })),
+  readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true })),
+}));
+
+const { readHoldings } = await import("@/lib/chain/reads");
+const portfolio = await import("@/app/api/portfolio/route");
+const holdingsRoute = await import("@/app/api/holdings/route");
+
+const AUTH = "a".repeat(32);
+const W = "0x1111111111111111111111111111111111111111" as const;
+const K = "0x2222222222222222222222222222222222222222" as const;
+const PRICES = { USDT: 1, XAUT0: 3000, CELO: 0.5 };
+// $100 investable: 40 USDT, 30 USD of gold, 30 USD of CELO + the 1 CELO fee reserve.
+const AT_GRANT = { USDT: 40_000_000n, XAUT0: 10_000n, CELO: 61n * 10n ** 18n };
+
+let db: Awaited<ReturnType<typeof freshDb>>["db"];
+let repo: Awaited<ReturnType<typeof freshDb>>["repo"];
+let pid: string;
+let sid: string;
+beforeEach(async () => {
+  ({ db, repo } = await freshDb());
+  state.repo = repo;
+  vi.stubEnv("AUTH_SECRET", AUTH);
+  vi.mocked(readHoldings).mockResolvedValue(AT_GRANT);
+  pid = await repo.createPortfolio(await repo.ensureUser(W), "balanced", PRESETS.balanced);
+  sid = await repo.createPendingSession(W, K, "v1:sealed", { caps: capsToJson(capsFor(AT_GRANT, PRICES, CELO_FEE_RESERVE)), expiresAt: new Date("2027-01-01Z") });
+  await repo.activateSession(W, K, new Date("2027-01-01Z"), capsToJson(capsFor(AT_GRANT, PRICES, CELO_FEE_RESERVE)));
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const cookie = () => issueAuthCookie(W).split(";")[0];
+const get = (auth = true) => portfolio.GET(new Request("http://x/api/portfolio", { headers: auth ? { cookie: cookie() } : {} }));
+const patch = (body: unknown, auth = true) =>
+  portfolio.PATCH(new Request("http://x/api/portfolio", { method: "PATCH", headers: auth ? { cookie: cookie() } : {}, body: JSON.stringify(body) }));
+const rows = async () => ({ p: (await db.select().from(s.portfolios))[0], k: (await db.select().from(s.sessionKeys))[0] });
+
+describe("/api/portfolio", () => {
+  it("401 without the auth cookie", async () => {
+    expect((await get(false)).status).toBe(401);
+    expect((await patch({ status: "paused" }, false)).status).toBe(401);
+  });
+
+  it("GET returns the dashboard, never the session secret", async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    const b = await res.json();
+    expect(JSON.stringify(b)).not.toContain("v1:sealed");
+    expect(b.portfolio.id).toBe(pid);
+    expect(b.targets).toEqual(PRESETS.balanced);
+    expect(b.holdings).toEqual({ USDT: "40000000", XAUT0: "10000", CELO: "61000000000000000000" });
+    expect(b.totalUsd).toBeCloseTo(100);
+    expect(b.weights.USDT).toBeCloseTo(4000);
+    expect(b.session).toMatchObject({ address: K, status: "active" });
+    expect(b.limits).toEqual({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true });
+    expect(b.trades).toEqual([]);
+    expect(b.needsLimitUpdate).toBe(false);
+  });
+
+  it("needsLimitUpdate once total value > 1.5 × value at grant", async () => {
+    vi.mocked(readHoldings).mockResolvedValue({ ...AT_GRANT, USDT: 89_000_000n }); // $149
+    expect((await (await get()).json()).needsLimitUpdate).toBe(false);
+    vi.mocked(readHoldings).mockResolvedValue({ ...AT_GRANT, USDT: 91_000_000n }); // $151
+    expect((await (await get()).json()).needsLimitUpdate).toBe(true);
+  });
+
+  it("PATCH an unknown preset → 400; a known one switches targets", async () => {
+    expect((await patch({ preset: "yolo" })).status).toBe(400);
+    expect((await patch({ status: "deleted" })).status).toBe(400);
+    expect((await patch({ preset: "growth" })).status).toBe(200);
+    const { p } = await rows();
+    expect([p.preset, p.targets]).toEqual(["growth", PRESETS.growth]);
+  });
+
+  it("PATCH revoked deletes the session secret and revokes the portfolio", async () => {
+    expect((await patch({ status: "revoked" })).status).toBe(200);
+    const { p, k } = await rows();
+    expect([k.id, k.status, k.secretEnc]).toEqual([sid, "revoked", null]);
+    expect(p.status).toBe("revoked");
+    expect((await get()).status).toBe(404); // no live portfolio left
+  });
+
+  it("PATCH paused / active toggles the portfolio only", async () => {
+    await patch({ status: "paused" });
+    let { p, k } = await rows();
+    expect([p.status, k.status, k.secretEnc]).toEqual(["paused", "active", "v1:sealed"]);
+    await patch({ status: "active" });
+    ({ p } = await rows());
+    expect(p.status).toBe("active");
+  });
+});
+
+describe("GET /api/holdings", () => {
+  const hold = (q: string) => holdingsRoute.GET(new Request(`http://x/api/holdings${q}`));
+  it("400 for a missing or non-address wallet", async () => {
+    expect((await hold("")).status).toBe(400);
+    expect((await hold("?wallet=0x1234")).status).toBe(400);
+  });
+  it("returns raw holdings as strings, prices and investable total", async () => {
+    const res = await hold(`?wallet=${W}`);
+    expect(res.status).toBe(200);
+    const b = await res.json();
+    expect(b.holdings.CELO).toBe("61000000000000000000");
+    expect(b.prices).toEqual(PRICES);
+    expect(b.totalUsd).toBeCloseTo(100);
+  });
+});

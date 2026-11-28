@@ -1,0 +1,68 @@
+import { valueAtGrantUsd } from "@/lib/altana/client";
+import { capsFromJson } from "@/lib/altana/session";
+import { readAuthWallet } from "@/lib/auth";
+import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
+import { PRESETS, type PresetId } from "@/lib/config";
+import { getRepo } from "@/lib/db/client";
+import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
+
+const err = (error: string, status: number) => Response.json({ error }, { status });
+const LIMIT_UPDATE_RATIO = 1.5;
+
+export async function GET(req: Request) {
+  const wallet = readAuthWallet(req);
+  if (!wallet) return err("unauthorized", 401);
+  const repo = getRepo();
+  const portfolio = await repo.getLivePortfolio(wallet);
+  if (!portfolio) return err("no portfolio", 404);
+  const [session, trades] = await Promise.all([repo.getActiveSession(wallet), repo.recentTrades(portfolio.id)]);
+
+  let holdings, prices, limits;
+  try {
+    [holdings, prices, limits] = await Promise.all([readHoldings(wallet), readTwapPrices(), readGuardLimits(wallet)]);
+  } catch (e) {
+    if (e instanceof OracleUnavailableError) return err("price oracle unavailable, try again", 503);
+    throw e;
+  }
+  const inv = investable(holdings);
+  const total = totalUsd(inv, prices);
+  const atGrant = session ? valueAtGrantUsd(capsFromJson(session.caps)) : null;
+
+  return Response.json({
+    portfolio: { id: portfolio.id, preset: portfolio.preset, status: portfolio.status, lastRebalanceAt: portfolio.lastRebalanceAt },
+    holdings: Object.fromEntries(Object.entries(holdings).map(([a, v]) => [a, v.toString()])),
+    prices,
+    totalUsd: total,
+    weights: weightsBps(inv, prices),
+    targets: portfolio.targets,
+    trades,
+    // Public fields only: secret_enc never leaves the server.
+    session: session ? { address: session.address, status: session.status, expiresAt: session.expiresAt, caps: session.caps } : null,
+    limits,
+    needsLimitUpdate: atGrant !== null && total > LIMIT_UPDATE_RATIO * atGrant,
+  });
+}
+
+/** `{preset}` switches targets; `{status}` pauses/resumes the portfolio, or revokes it and deletes the session secret. */
+export async function PATCH(req: Request) {
+  const wallet = readAuthWallet(req);
+  if (!wallet) return err("unauthorized", 401);
+  const body = await req.json().catch(() => null);
+  const { preset, status } = body ?? {};
+  if (preset !== undefined && !Object.hasOwn(PRESETS, preset)) return err("unknown preset", 400);
+  if (status !== undefined && !["active", "paused", "revoked"].includes(status)) return err("unknown status", 400);
+  if (preset === undefined && status === undefined) return err("nothing to change", 400);
+
+  const repo = getRepo();
+  const portfolio = await repo.getLivePortfolio(wallet);
+  if (!portfolio) return err("no portfolio", 404);
+  if (status === "revoked") {
+    const session = await repo.getActiveSession(wallet);
+    if (session) await repo.setSessionStatus(session.id, "revoked");
+  }
+  await repo.updatePortfolio(portfolio.id, {
+    ...(preset !== undefined ? { preset, targets: PRESETS[preset as PresetId] } : {}),
+    ...(status !== undefined ? { status } : {}),
+  });
+  return Response.json({ ok: true });
+}
