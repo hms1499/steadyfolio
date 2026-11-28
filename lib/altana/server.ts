@@ -43,13 +43,14 @@ function errorCode(e: unknown): string {
 
 /**
  * Only a key the chain no longer accepts invalidates a session; everything else is retried later.
- * R25 (deliberate deviation from spec 6.3): the SDK infers `call_not_permitted` by regex over relay text, so a
- * descriptor mismatch could invalidate every user's session. It counts only when isValidKey is also false;
- * with a still-valid key it is transient (retry in 1 h, team alert after 3 failures).
+ * R25 (deliberate deviation from spec 6.3): the SDK infers `call_not_permitted` and `session_expired` by regex over
+ * relay text, so a descriptor mismatch could invalidate every user's session. Neither counts unless isValidKey is
+ * also false; with a still-valid key both are transient (retry in 1 h, team alert after 3 failures). Real expiry is
+ * enforced by our DB expires_at (expireSessions).
  */
 export function classifyError(e: unknown, sessionStillValid: boolean): { kind: "session_invalid" | "transient"; code: string } {
   const code = errorCode(e);
-  if (!sessionStillValid || altanaErrorOf(e)?.code === "session_expired") return { kind: "session_invalid", code };
+  if (!sessionStillValid) return { kind: "session_invalid", code };
   return { kind: "transient", code };
 }
 

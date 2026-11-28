@@ -43,8 +43,9 @@ describe("classifyError", () => {
     expect(classifyError(altana("call_not_permitted"), false)).toEqual({ kind: "session_invalid", code: "call_not_permitted" });
     expect(classifyError(altana("call_not_permitted"), true)).toEqual({ kind: "transient", code: "call_not_permitted" });
   });
-  it("session_expired invalidates the session", () => {
-    expect(classifyError(altana("session_expired"), true).kind).toBe("session_invalid");
+  it("session_expired invalidates the session only when the key is also invalid on-chain (R25)", () => {
+    expect(classifyError(altana("session_expired"), false)).toEqual({ kind: "session_invalid", code: "session_expired" });
+    expect(classifyError(altana("session_expired"), true)).toEqual({ kind: "transient", code: "session_expired" });
   });
   it("any error with the session no longer valid on-chain invalidates it", () => {
     expect(classifyError(new Error("fetch failed"), false).kind).toBe("session_invalid");
