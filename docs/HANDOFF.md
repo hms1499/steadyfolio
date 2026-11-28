@@ -12,7 +12,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | Task | State | Notes |
 |---|---|---|
 | 1 Setup / enrollment | done (code) | Loops entry not created yet: needs agent wallet, ERC-8004 id, named user, contacts, X handles (user action). |
-| 2.1 Altana spike | **not done** | Needs the user: passkey device + small real funds. See "Blockers". |
+| 2.1 Altana spike | done | `docs/verification-results.md` §2.1, `scripts/verify/altana.mts`. Grant to an external key works; owner/session executes tagged; grant/revoke txs untagged; agent fees switched to USDT (CELO fee path fails); ~8.45 CELO KeyStore fee per wallet and per session grant. Team spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (headless passkey in `.env.spike.local`, back it up). Prompt count still to measure in the browser. |
 | 2.2 Pools / 2.3 CELO fork | done | `docs/verification-results.md`. Decision: 3 assets; CELO fork transfers don't work in forge, so CELO paths are checked live (3.6). |
 | 2.4 Organizer / exchange questions | **not done** | User action. |
 | 3.1–3.5 Guard contract | done | `contracts/src/RebalanceGuard.sol`, tests pass. |
@@ -33,7 +33,7 @@ Verified at `e95a9c1`: `npm test` 162 passed (5 skipped integration), `npm run b
 
 ## Next step
 
-All code that does not need the user is written. Critical path now (user present): 2.1 Altana spike → 3.6 guard deploy → Vercel + Neon + env → 11.1 `register-agent.mts --send` → manual mainnet pass of every 10.x screen → 12 pilot. Meanwhile an agent can: research 2.4 (exchanges supporting USDT/CELO withdrawals on Celo), and polish UI copy.
+All code that does not need the user is written. Critical path now (user present): 3.6 guard deploy → Vercel + Neon + env → 11.1 `register-agent.mts --send` → manual mainnet pass of every 10.x screen → 12 pilot. Meanwhile an agent can: research 2.4 (exchanges supporting USDT/CELO withdrawals on Celo), and polish UI copy.
 
 UI notes: Cache Components is on (`next.config.ts`), so client pages must not read the clock or randomness during render (lint `react-hooks/purity` and prerender both fail). Wallet + preset live in `localStorage` via `useSyncExternalStore` (`lib/altana/browser.ts`). The repo sits in an iCloud-synced Desktop folder: duplicate files like `routes.d 2.ts` appear under `.next/types` and break `tsc`; delete them (`find .next -name "* [0-9].*" -delete`).
 
@@ -46,7 +46,7 @@ UI notes: Cache Components is on (`next.config.ts`), so client pages must not re
 - Owner batch: `client.execute({ wallet, signer, calls })` → `{ status: "PENDING"|"CONFIRMED"|"FAILED", transactionHash }`.
 - Grant: `client.grantSession({ wallet, signer, ...buildSessionGrant({...}) })`. Pass no `feeToken`.
 - Revoke: `client.revokeSession({ wallet, signer, session: <Session | Hex> })`.
-- **Risk to verify in 2.1**: `grantSession` / `revokeSession` never receive the client's attribution (see `client.js`), so those legs are likely untagged. Record it; ask the user/organizers whether that matters.
+- **Verified in 2.1**: `grantSession` / `revokeSession` txs carry no tag (the client's attribution never reaches them).
 
 ### Onboarding flow (10.4)
 1. `POST /api/session-key {wallet}` → `{sessionAddress, sessionPublicKey, caps, expiry, guard, maxNotionalPerDayUsdt}` (400 `below_minimum` if investable < $30).
@@ -67,17 +67,17 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
 ## Decisions
 
 - **Agent wallet = Payout wallet = `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78`** (user's EOA, decided 2026-11-28). The new ERC-8004 agent is registered from it with `scripts/register-agent.mts` (tagged via `withAttribution`), so Loops' "Find it" sees a tagged tx under it. Its key stays in the user's local `.env.local` (`AGENT_OWNER_KEY`), never on Vercel. It already owns agents #9751 and #9884 from past events: the README must name the new id. Never send funds or CELO from it to user wallets.
-- The team's Altana passkey wallet (to be created in 2.1) goes in the entry's "Altana track details" (Altana XP is credited there).
+- The team's Altana wallet (spike wallet `0x9cd5…a4D7`, created in 2.1) goes in the entry's "Altana track details" (Altana XP is credited there).
 - Counting is by tag (user decision, 2026-11-28, no organizer question needed): any Celo mainnet tx carrying `celo_400e6a5862d6` counts for the entry, whichever wallet sends it, so rebalances from users' Altana wallets are the traction. What we must still prove ourselves in 2.1: `verifyTx` finds the tag in a relayed Altana tx (agent `execute`, owner batch, and check grant/revoke legs).
 
 - **Sessions stay KeyStore-registered (option A, user decision 2026-11-28)**, despite the cost measured in 2.1. Every KeyStore registration costs ~8.45 CELO (≈ $0.5, oracle-priced in USD), and the wallet must hold registration + 10% at send time. The user pays one for the wallet (first owner action) and one per session grant: onboarding, every 30-day renewal, every "Update limits".
-  Follow-ups:
-  - deposit copy and gate (10.2) must ask for ~20 CELO, not 1–2;
-  - renew / update-limits UI must check for ~9.3 CELO first and say so;
-  - consider `quoteGrantSession` to show the exact cost before the prompt.
+  Done: deposit asks for ≥ 19 CELO (`ONBOARDING_CELO`), approve/renew copy states the fee.
+  Open:
+  - CELO deposited for a renewal counts as investable, so the agent may sell it before the user renews;
+  - `quoteGrantSession` could show the exact cost;
+  - grant/revoke untagged (SDK) and the CELO fee-token cap mismatch are good material for an Altana product review (5,000 XP).
 
 ## Blockers needing the user
-- 2.1 Altana spike (passkey device, ~$5 of USDT + some CELO), decides real fees and whether grant goes to an external address.
 - 3.6 guard deploy: keys `AGENT_OWNER_KEY` / `GUARDIAN_KEY` / `GUARDIAN_ADDRESS` local only, explicit OK before broadcasting.
 - 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
 - Funding of the team Altana wallet for the 2.1 spike.
