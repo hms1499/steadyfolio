@@ -1,0 +1,17 @@
+name: tick
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: POST /api/tick
+        env:
+          TICK_SECRET: ${{ secrets.TICK_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: curl -fsS --max-time 310 -X POST -H "Authorization: Bearer $TICK_SECRET" "$APP_URL/api/tick"
