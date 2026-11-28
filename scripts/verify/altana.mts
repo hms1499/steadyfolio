@@ -1,5 +1,6 @@
 // Task 2.1 spike: Altana on Celo mainnet with a headless passkey (no browser). One step per run:
 //   node --import tsx scripts/verify/altana.mts <create|status|owner|grant|swap|negative|revoke>
+//   3.6 live checks: guard-owner | guard-grant | guard-swap <buy-xaut|buy-celo|sell-celo> | guard-negative
 // Secrets (headless passkey key, session key) live in .env.spike.local (gitignored) and are never printed.
 // Every step except create/status sends mainnet transactions: run only with the user's OK.
 // Passkey prompt counts need a real browser and are measured in the 10.4 manual pass instead.
@@ -11,17 +12,31 @@ import { verifyTx } from "@celo/attribution-tags";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { encodeFunctionData, erc20Abi, formatUnits, parseAbi, toFunctionSelector, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { tagged } from "../../lib/altana/session";
+import { buildOnboardingCalls, buildSessionGrant } from "../../lib/altana/client";
+import { executeOrders, simulateCalls, type GuardCall } from "../../lib/altana/server";
+import { tagged, type SpendCap } from "../../lib/altana/session";
+import { guardAbi } from "../../lib/chain/guardAbi";
 import { publicClient } from "../../lib/chain/client";
 import { encodePath } from "../../lib/chain/path";
 import { isSessionValid, quoteExactInput, sessionKeyId } from "../../lib/chain/reads";
-import { TOKENS } from "../../lib/config";
+import { ASSETS, TOKENS } from "../../lib/config";
 
 const FILE = ".env.spike.local";
 const ROUTER = "0x5615CDAb10dc425a742d643d949a7F474C01abc4" as const;
 const EXACT_INPUT_SINGLE = "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))";
 const routerAbi = parseAbi(["function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)"]);
 const CODE = process.env.ATTRIBUTION_CODE ?? "celo_400e6a5862d6";
+// Phase 2 (3.6 live checks) runs the production builders against the deployed guard.
+const GUARD = "0x78316fE341703DFCE5028Bb58fE02903AeB80116" as const;
+process.env.GUARD_ADDRESS ??= GUARD;
+process.env.ATTRIBUTION_CODE ??= CODE;
+process.env.NEXT_PUBLIC_ATTRIBUTION_CODE ??= CODE;
+// Tiny caps for the live checks: 3 USDT, ~$3.7 of XAUt0, ~$3.6 of CELO per day.
+const GUARD_CAPS: SpendCap[] = [
+  { token: TOKENS.USDT.address, limit: 3_000_000n, period: "day" },
+  { token: TOKENS.XAUT0.address, limit: 1_000n, period: "day" },
+  { token: TOKENS.CELO.address, limit: 60n * 10n ** 18n, period: "day" },
+];
 const SWAP_USDT = 100_000n; // $0.10
 const FEE_TOKENS = [TOKENS.CELO.address, NATIVE_TOKEN] as const;
 
@@ -181,6 +196,74 @@ const steps: Record<string, () => Promise<void>> = {
       out("UNEXPECTED: swap after revoke", { status: r.status, tx: r.transactionHash });
     } catch (e) {
       out("swap after revoke refused (expected)", errInfo(e));
+    }
+  },
+  // ---- Phase 2: 3.6 live checks through the deployed guard, with the production code paths ----
+  async "guard-owner"() {
+    const { wallet, signer } = owner();
+    const before = await balances(wallet.address);
+    const calls = buildOnboardingCalls({ guard: GUARD, tokens: ASSETS.map((a) => TOKENS[a].address), maxNotionalPerDayUsdt: 5_000_000n });
+    const r = await client().execute({ wallet, signer, calls });
+    out("approve guard ×3 + setLimits(5 USDT, 24)", { status: r.status, feeToken: r.feeToken, tag: await tagCheck(r.transactionHash) });
+    out("cost", diff(before, await balances(wallet.address)));
+  },
+  async "guard-grant"() {
+    const { wallet, signer } = owner();
+    if (!env().SPIKE_GUARD_SESSION_KEY) {
+      save("SPIKE_GUARD_SESSION_KEY", generatePrivateKey());
+      save("SPIKE_GUARD_SESSION_EXPIRY", String(Math.floor(Date.now() / 1000) + 2 * 3600));
+    }
+    const acct = privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex);
+    const before = await balances(wallet.address);
+    try {
+      const g = buildSessionGrant({ sessionAddress: acct.address, sessionPublicKey: acct.publicKey, guard: GUARD, caps: GUARD_CAPS, expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")) });
+      const r = await client().grantSession({ wallet, signer, ...g });
+      out("grant (guard.rebalanceSwap only)", { status: r.status, tx: r.transactionHash, legs: r.legs });
+    } catch (e) {
+      out("grant FAILED", errInfo(e));
+    }
+    out("cost", diff(before, await balances(wallet.address)));
+    out("KeyStore isValidKey", await isSessionValid(wallet.address, sessionKeyId(acct.publicKey)));
+  },
+  // `guard-swap buy-xaut|buy-celo|sell-celo`: one ~1 USDT swap through executeOrders (the tick's exact path).
+  async "guard-swap"() {
+    const kind = process.argv[3] ?? "buy-xaut";
+    const w = need("SPIKE_WALLET") as Hex;
+    const [tokenIn, tokenOut, fee] = kind === "buy-celo" ? [TOKENS.USDT.address, TOKENS.CELO.address, 100]
+      : kind === "sell-celo" ? [TOKENS.CELO.address, TOKENS.USDT.address, 100] : [TOKENS.USDT.address, TOKENS.XAUT0.address, 3000];
+    const path = encodePath([tokenIn, tokenOut], [fee]);
+    // Sell enough CELO for ~1.05 USDT so the guard's 1 USDT notional minimum holds after slippage.
+    const amountIn = kind === "sell-celo"
+      ? (1_050_000n * 10n ** 18n) / (await quoteExactInput(path, 10n ** 18n))
+      : 1_000_000n;
+    const quote = await quoteExactInput(path, amountIn);
+    const call: GuardCall = { path, amountIn, minOut: (quote * 9900n) / 10000n, deadline: BigInt(Math.floor(Date.now() / 1000) + 600) };
+    out("simulateCalls (pre-check)", await simulateCalls(w, [call]));
+    const before = await balances(w);
+    const r = await executeOrders({
+      sessionSecret: need("SPIKE_GUARD_SESSION_KEY") as Hex, wallet: w, sessionAddress: privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex).address,
+      calls: [call], expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")), caps: GUARD_CAPS,
+    });
+    out(`executeOrders ${kind}`, r.status === "ok" ? { ...r, tag: await tagCheck(r.txHash) } : r);
+    out("balance change", diff(before, await balances(w)));
+  },
+  // The session must not reach setLimits or approve, even on allowlisted contracts.
+  async "guard-negative"() {
+    const w = need("SPIKE_WALLET") as Hex;
+    const signer = signerFromPrivateKey(need("SPIKE_GUARD_SESSION_KEY") as Hex);
+    const g = buildSessionGrant({ sessionAddress: signer.address, sessionPublicKey: signer.publicKey, guard: GUARD, caps: GUARD_CAPS, expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")) });
+    const s: Session = { walletAddress: w, signer, publicKey: signer.publicKey, permissions: g.permissions, expiry: g.expiry };
+    const attempts: [string, Call][] = [
+      ["guard.setLimits", { to: GUARD, value: 0n, data: encodeFunctionData({ abi: guardAbi, functionName: "setLimits", args: [10n ** 12n, 24] }) }],
+      ["USDT.approve(guard)", { to: TOKENS.USDT.address, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [GUARD, 10n ** 12n] }) }],
+    ];
+    for (const [label, call] of attempts) {
+      try {
+        const r = await client().execute({ session: s, calls: tagged([call], CODE, { session: true }), feeToken: TOKENS.USDT.address });
+        out(`UNEXPECTED: ${label} went through`, { status: r.status, tx: r.transactionHash });
+      } catch (e) {
+        out(`${label} refused (expected)`, errInfo(e));
+      }
     }
   },
 };
