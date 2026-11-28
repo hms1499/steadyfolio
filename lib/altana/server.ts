@@ -1,5 +1,5 @@
 import {
-  CELO, NATIVE_TOKEN, altanaErrorOf, createClient, signerFromPrivateKey,
+  CELO, altanaErrorOf, createClient, signerFromPrivateKey,
   type Call, type ExecuteResult, type Session, type SpendPermission,
 } from "@altananetwork/sdk";
 import {
@@ -17,9 +17,9 @@ export type ExecResult = { status: "ok"; txHash: Hex; amountsOut: bigint[]; feeU
   | { status: "failed"; kind: "session_invalid" | "transient"; code: string };
 
 const GUARD_MIN_NOTIONAL = 1_000_000n; // 1 USDT, the guard's minNotional
-// Fee in CELO: the 1 CELO fee reserve exists for this, and paying in USDT could starve the batch's buys.
-// The relay takes the first of these it accepts; the session must hold a spend cap on it (Task 8 grant).
-const FEE_TOKENS = [TOKENS.CELO.address, NATIVE_TOKEN] as const;
+// Fee in USDT (spike 2.1): the relay refuses CELO's ERC-20 address as a fee token, and native CELO needs a spend
+// cap on the native token that our grants don't carry. The session's USDT cap covers it; the tick keeps a buffer.
+const FEE_TOKEN = TOKENS.USDT.address;
 
 function guardAddress(): Hex {
   const g = process.env.GUARD_ADDRESS as Hex | undefined;
@@ -93,7 +93,7 @@ const altanaIo: AltanaIo = {
   // R23: SDK attribution off. With it on, the SDK retries a refused tagged prepare with the untagged calls
   // (internal/relay.js prepareTaggedIntent), which could land an untagged swap. We tag the calls ourselves.
   execute: (session, calls) =>
-    createClient({ chains: [CELO], attribution: false, agentIdentity: false }).execute({ session, calls, feeToken: FEE_TOKENS }),
+    createClient({ chains: [CELO], attribution: false, agentIdentity: false }).execute({ session, calls, feeToken: FEE_TOKEN }),
   isSessionValid,
   getReceipt: (hash) => publicClient.getTransactionReceipt({ hash }),
 };
@@ -104,7 +104,7 @@ const altanaIo: AltanaIo = {
  * `expiry`/`caps` describe the grant (unix seconds; spend caps) — rebuilt into the same descriptor the browser granted.
  */
 export async function executeOrders(
-  a: { sessionSecret: Hex; wallet: Hex; sessionAddress: Hex; calls: GuardCall[]; expiry?: number; caps?: readonly SpendPermission[]; celoUsd?: number },
+  a: { sessionSecret: Hex; wallet: Hex; sessionAddress: Hex; calls: GuardCall[]; expiry?: number; caps?: readonly SpendPermission[] },
   io: AltanaIo = altanaIo,
 ): Promise<ExecResult> {
   const appCode = process.env.ATTRIBUTION_CODE;
@@ -143,11 +143,12 @@ export async function executeOrders(
     const amountsOut = parseEventLogs({ abi: guardAbi, eventName: "RebalanceSwap", logs })
       .filter((l) => l.address.toLowerCase() === guard.toLowerCase() && l.args.wallet.toLowerCase() === w)
       .map((l) => l.args.amountOut);
-    // shortcut: fee = CELO Transfer logs from the wallet to anyone but the guard; 0 if the relay fee left no log (verify live).
+    // Fee = USDT the wallet sent to anyone but the guard (the guard pulls buys' USDT). shortcut: 0 if the relay
+    // fee left no Transfer log; check against a live receipt when the guard is deployed.
     const feeRaw = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs })
-      .filter((l) => l.address.toLowerCase() === TOKENS.CELO.address.toLowerCase() && l.args.from.toLowerCase() === w && l.args.to.toLowerCase() !== guard.toLowerCase())
+      .filter((l) => l.address.toLowerCase() === TOKENS.USDT.address.toLowerCase() && l.args.from.toLowerCase() === w && l.args.to.toLowerCase() !== guard.toLowerCase())
       .reduce((s, l) => s + l.args.value, 0n);
-    return { status: "ok", txHash: res.transactionHash, amountsOut, feeUsd: Number(formatUnits(feeRaw, 18)) * (a.celoUsd ?? 0) };
+    return { status: "ok", txHash: res.transactionHash, amountsOut, feeUsd: Number(formatUnits(feeRaw, TOKENS.USDT.decimals)) };
   } catch {
     return { status: "ok", txHash: res.transactionHash, amountsOut: [], feeUsd: 0 };
   }

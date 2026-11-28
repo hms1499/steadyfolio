@@ -32,6 +32,7 @@ const LOCK_TTL_SEC = 600;
 const DEADLINE_SEC = 600;
 const CONCURRENCY = 4;
 const MAX_FAILS_BEFORE_ALERT = 3;
+const FEE_BUFFER_USDT = 50_000n; // 0.05 USDT; measured relay fees are ~0.007–0.015 USDT (spike 2.1)
 const START_BUDGET_MS = 45_000; // R24: no new portfolio after this, so started ones finish within maxDuration 300
 // A pending row older than lock TTL + maxDuration can only come from a killed tick.
 const STALE_PENDING_SEC = LOCK_TTL_SEC + 300;
@@ -95,7 +96,9 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     };
 
     const sells = (await sized(plan.orders.filter((o) => o.side === "sell"))).slice(0, limits.swapsLeft);
-    const usdtAvailable = (holdings.USDT ?? 0n) + sells.reduce((s, x) => s + x.call.minOut, 0n);
+    // The relay fee is paid in USDT from the same balance: keep a buffer so the last buy's pull can't fall short.
+    const usdtGross = (holdings.USDT ?? 0n) + sells.reduce((s, x) => s + x.call.minOut, 0n);
+    const usdtAvailable = usdtGross > FEE_BUFFER_USDT ? usdtGross - FEE_BUFFER_USDT : 0n;
     const funded = fundBuys(plan.orders.filter((o) => o.side === "buy"), usdtAvailable, d.env.minTradeUsd);
     const buys = (await sized(funded)).slice(0, limits.swapsLeft - sells.length);
     const legs = [...sells, ...buys];
@@ -111,7 +114,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     const res = await d.exec({
       sessionSecret, wallet, sessionAddress: r.session.address as Hex, calls,
       expiry: r.session.expiresAt ? Math.floor(r.session.expiresAt.getTime() / 1000) : undefined,
-      caps: capsFromJson(r.session.caps), celoUsd: prices.CELO,
+      caps: capsFromJson(r.session.caps),
     });
     const ids = pendingIds;
     pendingIds = []; // a result exists: never re-settle these as "failed" below

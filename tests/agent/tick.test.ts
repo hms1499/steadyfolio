@@ -78,8 +78,9 @@ describe("runTick", () => {
 
     // sell 17500 raw quartered → 4375 raw = 17.5 USDT quote; minOut = quote * 9900 / 10000
     const sellMinOut = (17_500_000n * 9900n) / 10000n;
-    // buy wanted 30 USDT but only Σ sell minOut (wallet holds 0 USDT) is available → fundBuys scales it down
-    const buyIn = sellMinOut;
+    // buy wanted 30 USDT but only Σ sell minOut (wallet holds 0 USDT) minus the 0.05 USDT relay-fee buffer
+    // is available → fundBuys scales it down
+    const buyIn = sellMinOut - 50_000n;
     const buyQuote = buyIn * 2n * 10n ** 12n; // CELO at $0.5
     const calls: GuardCall[] = [
       { path: SELL_XAUT, amountIn: 4_375n, minOut: sellMinOut, deadline: DEADLINE },
@@ -89,7 +90,7 @@ describe("runTick", () => {
     expect(t.exec).toHaveBeenCalledTimes(1);
     expect(t.exec.mock.calls[0]).toEqual([expect.objectContaining({
       sessionSecret: SECRET, wallet: "0x1111111111111111111111111111111111111111", sessionAddress: SESSION_ADDR, calls,
-      expiry: Date.parse("2026-12-20T00:00:00Z") / 1000, celoUsd: 0.5,
+      expiry: Date.parse("2026-12-20T00:00:00Z") / 1000,
       caps: [{ token: "0x471EcE3750Da237f93B8E339c536989b8978a438", limit: 10n ** 18n, period: "day" }],
     })]);
     const [pid, orders, reason] = t.repo.insertPendingTrades.mock.calls[0] as unknown as [string, { asset: AssetId; side: string; amountIn: bigint }[], string];

@@ -122,9 +122,9 @@ function swapLog(amountIn: bigint, amountOut: bigint): Log {
     ),
   } as unknown as Log;
 }
-function celoTransfer(from: `0x${string}`, to: `0x${string}`, value: bigint): Log {
+function usdtTransfer(from: `0x${string}`, to: `0x${string}`, value: bigint): Log {
   return {
-    address: TOKENS.CELO.address,
+    address: TOKENS.USDT.address,
     topics: [
       "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", pad(from), pad(to),
     ],
@@ -140,12 +140,12 @@ function fakeIo(over: Partial<Parameters<typeof executeOrders>[1]> = {}) {
       return { callsId: "0x01", status: "CONFIRMED", transactionHash: "0xabc" } as never;
     },
     isSessionValid: vi.fn(async () => true),
-    getReceipt: async () => ({ logs: [swapLog(5_000n, 18_500_000n), swapLog(20_000_000n, 5_400n), celoTransfer(WALLET, "0x00000000000000000000000000000000000000fe", 2n * 10n ** 16n)] }) as never,
+    getReceipt: async () => ({ logs: [swapLog(5_000n, 18_500_000n), swapLog(20_000_000n, 5_400n), usdtTransfer(WALLET, GUARD, 20_000_000n), usdtTransfer(WALLET, "0x00000000000000000000000000000000000000fe", 10_000n)] }) as never,
     ...over,
   };
   return { io, sent };
 }
-const args = { sessionSecret: SECRET, wallet: WALLET, sessionAddress: ACCOUNT.address, calls: [sell, buy], celoUsd: 0.5 };
+const args = { sessionSecret: SECRET, wallet: WALLET, sessionAddress: ACCOUNT.address, calls: [sell, buy] };
 
 describe("executeOrders", () => {
   it("refuses to send without ATTRIBUTION_CODE", async () => {
