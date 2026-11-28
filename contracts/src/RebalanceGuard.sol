@@ -113,7 +113,9 @@ contract RebalanceGuard is ReentrancyGuard {
     {
         if (block.timestamp > deadline) revert Expired();
         (address tokenIn, address tokenOut) = _checkPath(path);
-        if (!_limits[msg.sender].set) revert LimitsNotSet();
+        Limits memory l = _current(_limits[msg.sender]);
+        if (!l.set) revert LimitsNotSet();
+        if (l.swapsToday >= l.maxSwaps) revert DailySwapsExceeded();
         // Before the swap: the guard's own swap must not feed the oracle it is checked against.
         (uint256 expectedOut, uint256 feeBps) = _expectedOut(path, amountIn);
 
@@ -133,17 +135,70 @@ contract RebalanceGuard is ReentrancyGuard {
         }
         uint256 notional = tokenIn == usdt ? amountIn : amountOut;
         if (notional < minNotional) revert BelowMinNotional();
+        if (l.usedNotional + notional > l.maxNotional) revert DailyNotionalExceeded(l.usedNotional, l.maxNotional);
+        l.usedNotional += notional;
+        ++l.swapsToday;
+        _limits[msg.sender] = l;
         emit RebalanceSwap(msg.sender, tokenIn, tokenOut, amountIn, amountOut, notional);
     }
 
+    /// @notice Called by the wallet itself. First call and decreases apply now; any increase
+    /// applies 24 h later (the decreased part of a mixed change still applies now).
     function setLimits(uint256 maxNotionalPerDay, uint16 maxSwapsPerDay) external {
-        Limits storage l = _limits[msg.sender];
+        Limits memory l = _current(_limits[msg.sender]);
+        uint64 effectiveAt = uint64(block.timestamp);
+        bool increase = l.set && (maxNotionalPerDay > l.maxNotional || maxSwapsPerDay > l.maxSwaps);
+        if (!l.set || maxNotionalPerDay < l.maxNotional) l.maxNotional = maxNotionalPerDay;
+        if (!l.set || maxSwapsPerDay < l.maxSwaps) l.maxSwaps = maxSwapsPerDay;
+        if (increase) {
+            effectiveAt += 1 days;
+            (l.pendingMaxNotional, l.pendingMaxSwaps, l.pendingEffectiveAt) =
+                (maxNotionalPerDay, maxSwapsPerDay, effectiveAt);
+        } else {
+            (l.pendingMaxNotional, l.pendingMaxSwaps, l.pendingEffectiveAt) = (0, 0, 0);
+        }
         l.set = true;
-        l.maxNotional = maxNotionalPerDay;
-        l.maxSwaps = maxSwapsPerDay;
+        _limits[msg.sender] = l;
+        emit LimitsSet(msg.sender, maxNotionalPerDay, maxSwapsPerDay, effectiveAt);
+    }
+
+    function limitsOf(address wallet)
+        external
+        view
+        returns (
+            uint256 maxNotionalPerDay,
+            uint16 maxSwapsPerDay,
+            uint256 usedNotionalToday,
+            uint16 swapsToday,
+            uint256 pendingMaxNotional,
+            uint16 pendingMaxSwaps,
+            uint64 pendingEffectiveAt
+        )
+    {
+        Limits memory l = _current(_limits[wallet]);
+        return (
+            l.maxNotional,
+            l.maxSwaps,
+            l.usedNotional,
+            l.swapsToday,
+            l.pendingMaxNotional,
+            l.pendingMaxSwaps,
+            l.pendingEffectiveAt
+        );
     }
 
     // ---------- internals ----------
+
+    /// @dev Limits as of now: promotes a due pending increase and resets counters on a new day.
+    function _current(Limits memory l) internal view returns (Limits memory) {
+        if (l.pendingEffectiveAt != 0 && block.timestamp >= l.pendingEffectiveAt) {
+            (l.maxNotional, l.maxSwaps) = (l.pendingMaxNotional, l.pendingMaxSwaps);
+            (l.pendingMaxNotional, l.pendingMaxSwaps, l.pendingEffectiveAt) = (0, 0, 0);
+        }
+        uint64 today = uint64(block.timestamp / 1 days);
+        if (l.day != today) (l.day, l.usedNotional, l.swapsToday) = (today, 0, 0);
+        return l;
+    }
 
     /// @dev Path = tokenIn | fee | [USDC | fee |] tokenOut, 1 or 2 hops (43 or 66 bytes).
     function _checkPath(bytes calldata path) internal view returns (address tokenIn, address tokenOut) {

@@ -432,6 +432,178 @@ contract RebalanceGuardTest is Test {
         vm.expectRevert(bytes("OLD")); // computing the TWAP after the swap would have failed
         g.expectedOut(path, 1e6);
     }
+
+    // ---------- 3.4 per-wallet limits ----------
+
+    struct L {
+        uint256 max;
+        uint16 swaps;
+        uint256 used;
+        uint16 today;
+        uint256 pMax;
+        uint16 pSwaps;
+        uint64 pAt;
+    }
+
+    function _limits(address w) internal view returns (L memory l) {
+        (l.max, l.swaps, l.used, l.today, l.pMax, l.pSwaps, l.pAt) = guard.limitsOf(w);
+    }
+
+    function _set(address w, uint256 max, uint16 swaps) internal {
+        vm.prank(w);
+        guard.setLimits(max, swaps);
+    }
+
+    function test_FirstSetLimits_Immediate() public {
+        vm.expectEmit(true, false, false, true, address(guard));
+        emit RebalanceGuard.LimitsSet(wallet, 5e6, 24, uint64(block.timestamp));
+        _set(wallet, 5e6, 24);
+        L memory l = _limits(wallet);
+        assertEq(l.max, 5e6);
+        assertEq(l.swaps, 24);
+        assertEq(l.pMax, 0);
+        assertEq(l.pSwaps, 0);
+        assertEq(l.pAt, 0);
+        // usable right away
+        deal(USDT, wallet, 5e6);
+        vm.prank(wallet);
+        IERC20(USDT).approve(address(guard), 5e6);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 5e6);
+        assertEq(_limits(wallet).used, 5e6);
+        assertEq(_limits(wallet).today, 1);
+    }
+
+    function test_DecreaseLimits_Immediate() public {
+        _set(wallet, 10e6, 24);
+        vm.expectEmit(true, false, false, true, address(guard));
+        emit RebalanceGuard.LimitsSet(wallet, 5e6, 10, uint64(block.timestamp));
+        _set(wallet, 5e6, 10);
+        L memory l = _limits(wallet);
+        assertEq(l.max, 5e6);
+        assertEq(l.swaps, 10);
+        assertEq(l.pAt, 0);
+    }
+
+    function test_IncreaseLimits_DelayedOneDay() public {
+        _ready(wallet, 20e6);
+        _set(wallet, 5e6, 24);
+        uint256 t0 = block.timestamp;
+        vm.expectEmit(true, false, false, true, address(guard));
+        emit RebalanceGuard.LimitsSet(wallet, 20e6, 30, uint64(t0 + 86400));
+        _set(wallet, 20e6, 30);
+        L memory l = _limits(wallet);
+        assertEq(l.max, 5e6);
+        assertEq(l.swaps, 24);
+        assertEq(l.pMax, 20e6);
+        assertEq(l.pSwaps, 30);
+        assertEq(l.pAt, t0 + 86400);
+
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.DailyNotionalExceeded.selector, 0, 5e6));
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 6e6);
+
+        vm.warp(t0 + 86399);
+        assertEq(_limits(wallet).max, 5e6);
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.DailyNotionalExceeded.selector, 0, 5e6));
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 6e6);
+
+        vm.warp(t0 + 86400);
+        l = _limits(wallet);
+        assertEq(l.max, 20e6);
+        assertEq(l.swaps, 30);
+        assertEq(l.pAt, 0);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 6e6);
+        assertEq(_limits(wallet).used, 6e6);
+    }
+
+    function test_MixedLimits_DecreaseNowIncreaseLater() public {
+        _set(wallet, 10e6, 10);
+        _set(wallet, 4e6, 20); // notional down (now), swaps up (in 24 h)
+        L memory l = _limits(wallet);
+        assertEq(l.max, 4e6);
+        assertEq(l.swaps, 10);
+        assertEq(l.pMax, 4e6);
+        assertEq(l.pSwaps, 20);
+        assertEq(l.pAt, block.timestamp + 86400);
+        vm.warp(block.timestamp + 86400);
+        l = _limits(wallet);
+        assertEq(l.max, 4e6);
+        assertEq(l.swaps, 20);
+    }
+
+    function test_DecreaseCancelsPendingIncrease() public {
+        _set(wallet, 5e6, 24);
+        _set(wallet, 50e6, 24);
+        _set(wallet, 5e6, 24); // back to current: pending dropped
+        vm.warp(block.timestamp + 2 days);
+        L memory l = _limits(wallet);
+        assertEq(l.max, 5e6);
+        assertEq(l.pAt, 0);
+    }
+
+    function test_RevertsWhen_DailyNotionalExceeded() public {
+        _ready(wallet, 10e6);
+        _set(wallet, 5e6, 24);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 3e6);
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.DailyNotionalExceeded.selector, 3e6, 5e6));
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 3e6);
+        // sells count their USDT output: ~$2.9 of XAUt0 pushes 3 + 2.9 over 5
+        uint256 xaut = IERC20(XAUT0).balanceOf(wallet);
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.DailyNotionalExceeded.selector, 3e6, 5e6));
+        _swap(wallet, _p1(XAUT0, 3000, USDT), xaut);
+    }
+
+    function test_RevertsWhen_DailySwapsExceeded() public {
+        _ready(wallet, 25e6);
+        for (uint256 i; i < 24; ++i) {
+            _swap(wallet, _p1(USDT, 3000, XAUT0), 1e6);
+        }
+        assertEq(_limits(wallet).today, 24);
+        vm.expectRevert(RebalanceGuard.DailySwapsExceeded.selector);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 1e6);
+    }
+
+    function test_CountersResetNextDay() public {
+        _ready(wallet, 10e6);
+        _set(wallet, 5e6, 24);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 5e6); // exactly the cap is allowed
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.DailyNotionalExceeded.selector, 5e6, 5e6));
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 1e6);
+
+        vm.warp((block.timestamp / 1 days + 1) * 1 days);
+        L memory l = _limits(wallet);
+        assertEq(l.used, 0);
+        assertEq(l.today, 0);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 5e6);
+        assertEq(_limits(wallet).used, 5e6);
+    }
+
+    function test_TwoSwapsSameBlockAllowed() public {
+        _ready(wallet, 10e6);
+        uint256 out = _swap(wallet, _p1(USDT, 3000, XAUT0), 10e6);
+        _swap(wallet, _p1(XAUT0, 3000, USDT), out);
+        assertEq(_limits(wallet).today, 2);
+        _assertGuardClean();
+    }
+
+    function test_LimitsArePerWallet() public {
+        address other = makeAddr("other");
+        _ready(wallet, 5e6);
+        _ready(other, 5e6);
+        _set(wallet, 5e6, 24);
+        _set(other, 5e6, 24);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 5e6);
+        assertEq(_limits(wallet).used, 5e6);
+        assertEq(_limits(other).used, 0);
+        _swap(other, _p1(USDT, 3000, XAUT0), 5e6);
+        assertEq(_limits(other).used, 5e6);
+
+        address fresh = makeAddr("fresh");
+        deal(USDT, fresh, 5e6);
+        vm.prank(fresh);
+        IERC20(USDT).approve(address(guard), 5e6);
+        vm.expectRevert(RebalanceGuard.LimitsNotSet.selector);
+        _swap(fresh, _p1(USDT, 3000, XAUT0), 5e6);
+    }
 }
 
 interface IUniswapV3PoolState {
