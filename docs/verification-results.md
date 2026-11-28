@@ -115,6 +115,17 @@ Foundry 1.5.1, fork of `https://forno.celo.org`, file `contracts/test/CeloFork.t
 
 Consequence: **fail, so Task 3 uses live checks in 3.6 for CELO paths** (CELO approve/transferFrom/swap flows). Fork tests for USDT/XAUt0/USDC paths can rely on `deal`; CELO balances for tests can be set with `vm.deal` but cannot be moved by ERC-20 calls.
 
+## 2.1 Altana spike (in progress, 2026-11-28)
+
+Script: `scripts/verify/altana.mts` (headless passkey, one step per run; secrets in `.env.spike.local`). Team spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (created counterfactually, no tx).
+
+| Check | Result |
+|---|---|
+| First owner `execute` with `feeToken: USDT`, wallet holding 1 CELO + 1 USDT | Refused before sending: `insufficient_funds` "Not enough CELO for the registration: needs about 9.301498 CELO". Nothing was spent. |
+| First-action registration fee | **KeyStore root registration ≈ 8.46 CELO** (+10% headroom, refunded), oracle-priced in USD (≈ $0.5 at ~$0.06/CELO), payable only in native CELO. |
+
+Consequence: a new user needs ~10–11 CELO on top of the 1 CELO fee reserve (not "1–2 CELO"); deposit copy and gate must change once the grant step shows whether a session registration costs another fee.
+
 ## Pending (not yet verified)
 
 - 2.1 Altana end-to-end: passkey wallet SDK calls, grant to external address (yes/no, else spec 6.1 fallback), batch `execute` and Face ID prompts per onboarding, `feeToken: USDT`, reverted calls charged, relay fee USD, registration fee, first-action CELO, tag via `verifyTx`, revoke behaviour. Needs the human, passkey and funds.
