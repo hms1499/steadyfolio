@@ -1,0 +1,80 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+const STEPS = [
+  { href: "/", title: "Create wallet", sub: "Passkey, no seed phrase" },
+  { href: "/deposit", title: "Deposit", sub: "USDT + a little CELO" },
+  { href: "/plan", title: "Choose a portfolio", sub: "Three presets" },
+  { href: "/approve", title: "Grant agent access", sub: "Limited, revocable" },
+];
+
+export function TopBar({ right }: { right?: ReactNode }) {
+  return (
+    <header className="top">
+      <Link href="/" className="logo" aria-label="Steadyfolio home">
+        <i aria-hidden="true"><span /><span /><span /><span /></i>
+        <b>STEADYFOLIO</b>
+      </Link>
+      <div className="inline">{right}</div>
+    </header>
+  );
+}
+
+/** Onboarding frame: mobile progress segments, desktop step rail, Back to the previous step. */
+export function Onboarding({ step, children }: { step: 1 | 2 | 3 | 4; children: ReactNode }) {
+  const prev = step > 1 ? STEPS[step - 2] : null;
+  return (
+    <>
+      <TopBar right={<span className="eyebrow">[ 0{step} / 04 ]</span>} />
+      <div className="segs" aria-hidden="true">{STEPS.map((s, i) => <span key={s.href} className={i < step ? "on" : ""} />)}</div>
+      <div className="onb">
+        <aside className="rail">
+          <div>
+            <span className="eyebrow">Set up · 4 steps · about 3 min</span>
+            <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>You can go back to any finished step.</p>
+          </div>
+          <nav aria-label="Setup steps">
+            {STEPS.map((s, i) => {
+              const n = i + 1;
+              const body = (<><span className="n">{n < step ? "✓" : `0${n}`}</span><span><b style={{ fontWeight: 600 }}>{s.title}</b><br /><span style={{ fontSize: 12 }}>{s.sub}</span></span></>);
+              return n < step
+                ? <Link key={s.href} href={s.href} className="step done" style={{ textDecoration: "none" }}>{body}</Link>
+                : <div key={s.href} className="step" aria-current={n === step ? "step" : undefined}>{body}</div>;
+            })}
+          </nav>
+          <div className="card">
+            <div className="bar"><span className="micro">What you need</span></div>
+            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>At least 30 USDT, on the Celo network</span></div>
+            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>1–2 CELO to pay network fees</span></div>
+            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>Face ID, Touch ID or Windows Hello</span></div>
+          </div>
+          <p className="muted" style={{ fontSize: 12 }}>Non-custodial: your funds never leave your own wallet. No returns are promised.</p>
+        </aside>
+        <main className="page stack">
+          {prev && <div><Link href={prev.href} className="back"><span aria-hidden="true">←</span>Back</Link></div>}
+          {children}
+        </main>
+      </div>
+    </>
+  );
+}
+
+/** Shown while the OS passkey prompt is open. */
+export function PasskeySheet({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <div className="sheet">
+      <div role="dialog" aria-modal="true" aria-label="Passkey confirmation">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true" style={{ color: "var(--spot)" }}>
+          <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><path d="M9 9v2M15 9v2M12 9v4h-1M9 16c1.7 1.2 4.3 1.2 6 0" />
+        </svg>
+        <span className="micro">Passkey · Altana</span>
+        <b style={{ font: "700 17px Arial, Helvetica, sans-serif" }}>Confirm on your device</b>
+        <span className="muted" style={{ fontSize: 12 }}>{text}</span>
+        <div className="loader" />
+      </div>
+    </div>
+  );
+}
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 300);
