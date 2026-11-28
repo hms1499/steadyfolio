@@ -1,6 +1,17 @@
+import type { Call, GrantSessionOptions } from "@altananetwork/sdk";
+import { encodeFunctionData, erc20Abi, getAddress, maxUint256, parseUnits } from "viem";
+import { publicKeyToAddress } from "viem/accounts";
+import type { GuardCall } from "@/lib/altana/server";
+import { guardAbi } from "@/lib/chain/guardAbi";
 import { ASSETS, RULES, TOKENS } from "@/lib/config";
 import { investable, totalUsd, type Holdings, type Prices } from "@/lib/rebalance/weights";
-import type { SpendCap } from "./session";
+import { sessionPermissions, tagged, type SpendCap } from "./session";
+
+// Browser-side builders. Owner executes must run on an Altana client created with `attribution: false`:
+// these batches are already tagged (R23) and the SDK would otherwise retry a refused prepare untagged.
+
+type Hex = `0x${string}`;
+export type SessionGrant = Pick<GrantSessionOptions, "permissions" | "expiry" | "sessionSigner">;
 
 const CAP_FACTOR = (RULES.capShareBps * (10000 + RULES.capBufferBps)) / 1e8; // 50% + 10% buffer = 0.55
 
@@ -13,7 +24,8 @@ export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigin
   const caps: SpendCap[] = ASSETS.map((a) => {
     const p = prices[a];
     if (!p || !Number.isFinite(p) || p <= 0) throw new Error(`capsFor: no price for ${a}`);
-    const raw = BigInt(Math.round((capUsd / p) * 10 ** TOKENS[a].decimals));
+    const { decimals } = TOKENS[a];
+    const raw = parseUnits((capUsd / p).toFixed(Math.min(decimals, 9)), decimals); // 9 dp absorbs float noise
     return { token: TOKENS[a].address, limit: a === "CELO" ? raw + celoFeeCapRaw : raw, period: "day" };
   });
   if (!ASSETS.includes("CELO")) caps.push({ token: TOKENS.CELO.address, limit: celoFeeCapRaw, period: "day" });
@@ -24,4 +36,52 @@ export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigin
 export function valueAtGrantUsd(caps: readonly { token?: `0x${string}`; limit: bigint }[]): number | null {
   const usdt = caps.find((c) => c.token?.toLowerCase() === TOKENS.USDT.address.toLowerCase());
   return usdt ? Number(usdt.limit) / 10 ** TOKENS.USDT.decimals / CAP_FACTOR : null;
+}
+
+// Literal env access so Next.js inlines it into the browser bundle.
+const ownerTagged = (calls: Call[]) => tagged(calls, process.env.NEXT_PUBLIC_ATTRIBUTION_CODE, { session: false });
+const approve = (token: Hex, spender: Hex, amount: bigint): Call =>
+  ({ to: token, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender, amount] }) });
+const setLimits = (guard: Hex, maxNotional: bigint): Call =>
+  ({ to: guard, value: 0n, data: encodeFunctionData({ abi: guardAbi, functionName: "setLimits", args: [maxNotional, RULES.maxSwapsPerDay] }) });
+
+export function buildOnboardingCalls(a: { guard: Hex; tokens: Hex[]; maxNotionalPerDayUsdt: bigint }): readonly Call[] {
+  return ownerTagged([...a.tokens.map((t) => approve(t, a.guard, maxUint256)), setLimits(a.guard, a.maxNotionalPerDayUsdt)]);
+}
+
+/**
+ * Options for `client.grantSession({wallet, signer, ...grant})`. Pass no `feeToken` there: it could add a fee cap
+ * the server's descriptor lacks. The session key lives on the server, so the signer here only carries its public
+ * key (all the grant reads) and cannot sign.
+ */
+export function buildSessionGrant(a: { sessionAddress: Hex; sessionPublicKey: Hex; guard: Hex; caps: readonly SpendCap[]; expiry: number }): SessionGrant {
+  const address = publicKeyToAddress(a.sessionPublicKey);
+  if (address.toLowerCase() !== a.sessionAddress.toLowerCase()) throw new Error("session public key does not match the session address");
+  return {
+    permissions: sessionPermissions(a.guard, a.caps),
+    expiry: a.expiry,
+    sessionSigner: { type: "privateKey", address, publicKey: a.sessionPublicKey, signDigest: async () => { throw new Error("the session key is held by the server"); } },
+  };
+}
+
+export function buildStopCalls(a: { guard: Hex; tokens: Hex[] }): readonly Call[] {
+  return ownerTagged(a.tokens.map((t) => approve(t, a.guard, 0n)));
+}
+
+/** Withdraw to USDT: the guard sells (planWithdrawToUsdt, overweight first), then one USDT transfer to `to`. */
+export function buildWithdrawCalls(a: { guard: Hex; sells: GuardCall[]; usdt: Hex; to: string; amountRaw: bigint }): readonly Call[] {
+  const to = getAddress(a.to); // throws on a malformed or wrongly checksummed address
+  if (a.amountRaw <= 0n) throw new Error("withdraw amount must be positive");
+  return ownerTagged([
+    ...a.sells.map((c) => ({
+      to: a.guard, value: 0n,
+      data: encodeFunctionData({ abi: guardAbi, functionName: "rebalanceSwap", args: [c.path, c.amountIn, c.minOut, c.deadline] }),
+    })),
+    { to: a.usdt, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to, a.amountRaw] }) },
+  ]);
+}
+
+/** New guard limits; increases take effect only after 24 h (guard rule). */
+export function buildLimitUpdateCalls(a: { guard: Hex; maxNotionalPerDayUsdt: bigint }): readonly Call[] {
+  return ownerTagged([setLimits(a.guard, a.maxNotionalPerDayUsdt)]);
 }

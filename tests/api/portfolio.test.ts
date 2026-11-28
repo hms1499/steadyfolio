@@ -94,11 +94,10 @@ describe("/api/portfolio", () => {
 
   it("PATCH paused / active toggles the portfolio only", async () => {
     await patch({ status: "paused" });
-    let { p, k } = await rows();
+    const { p, k } = await rows();
     expect([p.status, k.status, k.secretEnc]).toEqual(["paused", "active", "v1:sealed"]);
     await patch({ status: "active" });
-    ({ p } = await rows());
-    expect(p.status).toBe("active");
+    expect((await rows()).p.status).toBe("active");
   });
 });
 
