@@ -1,9 +1,9 @@
-import { isAddress } from "viem";
+import { isAddress, parseUnits } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { capsFor } from "@/lib/altana/client";
 import { capsToJson } from "@/lib/altana/session";
 import { OracleUnavailableError, readHoldings, readTwapPrices } from "@/lib/chain/reads";
-import { CELO_FEE_RESERVE, RULES } from "@/lib/config";
+import { CELO_FEE_RESERVE, RULES, TOKENS } from "@/lib/config";
 import { seal } from "@/lib/crypto/sealed";
 import { getRepo } from "@/lib/db/client";
 import { investable, totalUsd } from "@/lib/rebalance/weights";
@@ -25,11 +25,13 @@ const err = (error: string, status: number) => Response.json({ error }, { status
 /**
  * Spec 6.1 step 1: a fresh session key for `wallet`, sealed and stored pending. Returns only public data:
  * the address and public key (grantSession needs the public key for the descriptor) and the caps/expiry
- * the browser must grant, which activation later copies from this row.
+ * the browser must grant, which activation later copies from this row, plus the guard and its daily notional
+ * for the onboarding batch.
  */
 export async function POST(req: Request) {
   const encKey = process.env.SESSION_ENC_KEY;
-  if (!encKey) return err("server misconfigured", 500);
+  const guard = process.env.GUARD_ADDRESS;
+  if (!encKey || !guard) return err("server misconfigured", 500);
   const body = await req.json().catch(() => null);
   const wallet = body?.wallet;
   if (typeof wallet !== "string" || !isAddress(wallet)) return err("invalid wallet", 400);
@@ -46,7 +48,8 @@ export async function POST(req: Request) {
     if (e instanceof OracleUnavailableError) return err("price oracle unavailable, try again", 503);
     throw e;
   }
-  if (totalUsd(investable(holdings), prices) < RULES.minPortfolioUsd) return err("below_minimum", 400);
+  const total = totalUsd(investable(holdings), prices);
+  if (total < RULES.minPortfolioUsd) return err("below_minimum", 400);
 
   const caps = capsToJson(capsFor(holdings, prices, CELO_FEE_RESERVE));
   const expiry = Math.floor(now / 1000) + RULES.sessionDays * 86400;
@@ -55,5 +58,7 @@ export async function POST(req: Request) {
   await repo.createPendingSession(wallet, account.address, seal(secret, encKey, account.address.toLowerCase()), {
     caps, expiresAt: new Date(expiry * 1000),
   });
-  return Response.json({ sessionAddress: account.address, sessionPublicKey: account.publicKey, caps, expiry });
+  // Guard maxNotionalPerDay = 50% of portfolio value, in USDT raw units (spec 5).
+  const maxNotionalPerDayUsdt = parseUnits(((total * RULES.capShareBps) / 10000).toFixed(TOKENS.USDT.decimals), TOKENS.USDT.decimals).toString();
+  return Response.json({ sessionAddress: account.address, sessionPublicKey: account.publicKey, caps, expiry, guard, maxNotionalPerDayUsdt });
 }

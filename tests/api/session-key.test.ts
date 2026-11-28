@@ -35,6 +35,7 @@ beforeEach(async () => {
   state.repo = r.repo;
   vi.stubEnv("SESSION_ENC_KEY", KEY);
   vi.stubEnv("AUTH_SECRET", AUTH);
+  vi.stubEnv("GUARD_ADDRESS", "0x00000000000000000000000000000000000000aa");
   vi.mocked(isSessionValid).mockResolvedValue(true);
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -49,7 +50,9 @@ describe("POST /api/session-key", () => {
     const { res, body } = await newKey();
     expect(res.status).toBe(200);
     expect(JSON.stringify(body)).not.toMatch(/(^|[^0-9a-fA-F])(0x)?[0-9a-fA-F]{64}($|[^0-9a-fA-F])/);
-    expect(Object.keys(body).sort()).toEqual(["caps", "expiry", "sessionAddress", "sessionPublicKey"]);
+    expect(Object.keys(body).sort()).toEqual(["caps", "expiry", "guard", "maxNotionalPerDayUsdt", "sessionAddress", "sessionPublicKey"]);
+    expect(body.guard).toBe("0x00000000000000000000000000000000000000aa");
+    expect(body.maxNotionalPerDayUsdt).toBe("50250000"); // 50% of $100.50 (1 CELO is fee reserve)
     const [row] = await db.select().from(s.sessionKeys);
     expect(row.status).toBe("pending");
     expect(row.walletAddress).toBe(W);
