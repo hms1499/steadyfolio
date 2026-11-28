@@ -115,7 +115,7 @@ Foundry 1.5.1, fork of `https://forno.celo.org`, file `contracts/test/CeloFork.t
 
 Consequence: **fail, so Task 3 uses live checks in 3.6 for CELO paths** (CELO approve/transferFrom/swap flows). Fork tests for USDT/XAUt0/USDC paths can rely on `deal`; CELO balances for tests can be set with `vm.deal` but cannot be moved by ERC-20 calls.
 
-## 2.1 Altana spike (in progress, 2026-11-28)
+## 2.1 Altana spike (done, 2026-11-28)
 
 Script: `scripts/verify/altana.mts` (headless passkey, one step per run; secrets in `.env.spike.local`). Team spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (created counterfactually, no tx).
 
@@ -125,13 +125,30 @@ Script: `scripts/verify/altana.mts` (headless passkey, one step per run; secrets
 | First-action registration fee | **KeyStore root registration ≈ 8.46 CELO** (+10% headroom, refunded), oracle-priced in USD (≈ $0.5 at ~$0.06/CELO), payable only in native CELO. |
 
 | First owner `execute` after topping up to 11 CELO | **CONFIRMED**, tx `0x6f6c4dc2acf5e70d70fdaef0c49725c002dca57d2f04c62bac943daa50b491ed`. `verifyTx` codes: `["altana", "celo_400e6a5862d6"]`. `feeToken: USDT` accepted: relay fee 0.012205 USDT. Registration: 8.4496 CELO (excess refunded in the same tx). |
-| `grantSession` to an external key (signer carries only the public key), default `register: true` | Refused before sending: `insufficient_funds` "needs about 9.294569 CELO, you have 2.550391". **The session key's KeyStore registration costs the same fee again (~8.45 CELO).** |
+| `grantSession` to an external key (signer carries only the public key), default `register: true` | First try refused (`insufficient_funds`, needs ~9.29 CELO). After topping up: **granted** in ONE tx (account leg + KeyStore registry leg bundled), `0xbfa80acf07c229d48890623bfa7d69e6088ef59b9f0f376367a091cc4cdbc55e`. Cost: **8.4339 CELO registration** + 0.014153 USDT relay fee (paid in USDT with no `feeToken` given). `isValidKey` → true. **Grant to an external address works**: no spec 6.1 fallback needed. |
+| Tag on the grant tx | **None** (`verifyTx` → null). The SDK's grant does not carry the app's attribution: grants are not credited. |
+| Session `execute` paying fees in CELO (`[CELO ERC-20, NATIVE]`, the server's `FEE_TOKENS`) | **Refused**: `spend_limit_exceeded` / `NoSpendPermissions`. Fee token CELO ERC-20 alone → "fee token not supported: 0x471E…". Native alone → `NoSpendPermissions`: the CELO fee cap was granted on the ERC-20 address, which the relay doesn't treat as the native fee token. **Production bug: the tick's session would never pay its fee.** |
+| Session `execute` paying fees in USDT, $0.10 USDT→XAUt0 via SwapRouter02 | **CONFIRMED**, `0x7424e3f5d8ea6fc484a37b5ca4a4ffea0ff00e5e3763f18add6b17ea6772884b`, codes `["altana", "celo_400e6a5862d6"]`. Relay fee 0.007131 USDT. |
+| Session `USDT.transfer` (off the allowlist) | Refused before sending: `call_not_permitted` (`UnauthorizedCall`). |
+| Session swap with impossible `amountOutMinimum` | Refused at the relay's simulation ("Too little received", altana code `unknown`). **No fee charged.** Session stays valid. |
+| `revokeSession({ session: <secp256k1 public key> })` | **Revoked** in ONE tx (account + registry bundled), `0x92e05ed32d102c5f0f3044941fe47cbc1b1627bf6c028048b1961c1c2e457e87`. Cost 0.005813 USDT, no registration fee. `isValidKey` → false. **No tag** on the revoke tx. |
+| Session `execute` after revoke | Refused: "key hash … is unknown" (altana code `unknown`). Our `classifyError` treats it as invalid because `isValidKey` is false. |
+| Passkey prompt count per onboarding | Not measurable headless: measure in the 10.4 browser pass. |
 
-Consequence: with KeyStore-registered sessions a new user pays two registrations (~17 CELO ≈ $1) and every renewal ("Update limits", re-grant) another ~8.45 CELO. Alternative: `register: false` (account-only session, no KeyStore entry), but activation and the tick then need an account-side check (`accountHasKey`) instead of KeyStore `isValidKey`.
+Totals for one wallet under option A (KeyStore-registered sessions):
+- ≈ 16.9 CELO of registration fees: wallet + one session, ≈ $1.
+- Every further grant (renewal, update limits) costs another ≈ 8.43 CELO.
+- Relay fees are about 1 cent each, payable in USDT.
+
+Production follow-ups:
+1. Pay agent fees in USDT (verified), or grant the fee cap on the native token (unverified, costs another grant to test).
+2. Parse the fee from USDT transfers.
+3. Deposit asks for ~20 CELO.
+4. Grant/revoke can't be tagged through the SDK (candidate for an Altana product review).
 
 ## Pending (not yet verified)
 
-- 2.1 Altana end-to-end: passkey wallet SDK calls, grant to external address (yes/no, else spec 6.1 fallback), batch `execute` and Face ID prompts per onboarding, `feeToken: USDT`, reverted calls charged, relay fee USD, registration fee, first-action CELO, tag via `verifyTx`, revoke behaviour. Needs the human, passkey and funds.
+- 2.1 leftovers: passkey prompt count (browser only, in the 10.4 pass).
 - 2.4 Organizer question on the agent wallet field: dropped (user decision 2026-11-28: counting is by tag). Independence of app-sponsored first-action gas: not asked; we sponsor nothing.
 
 ## 2.4 Exchange support (desk research 2026-11-28, NOT confirmed in-app)

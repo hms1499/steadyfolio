@@ -4,7 +4,7 @@
 // Every step except create/status sends mainnet transactions: run only with the user's OK.
 // Passkey prompt counts need a real browser and are measured in the 10.4 manual pass instead.
 import {
-  CELO, NATIVE_TOKEN, altanaErrorOf, createClient, createHeadlessPasskey, signerFromPasskey,
+  CELO, NATIVE_TOKEN, altanaErrorOf, createClient, createHeadlessPasskey, signerFromPasskey, signerFromPrivateKey,
   type Call, type PasskeyCredential, type Session,
 } from "@altananetwork/sdk";
 import { verifyTx } from "@celo/attribution-tags";
@@ -39,9 +39,8 @@ const owner = () => {
   return { wallet: { address: need("SPIKE_WALLET") as Hex }, signer: signerFromPasskey(credential) };
 };
 const session = (): Session => {
-  const acct = privateKeyToAccount(need("SPIKE_SESSION_KEY") as Hex);
-  const signer = { type: "privateKey" as const, address: acct.address, publicKey: acct.publicKey, signDigest: (d: Hex) => acct.sign({ hash: d }) };
-  return { walletAddress: need("SPIKE_WALLET") as Hex, signer, publicKey: acct.publicKey, permissions: permissions(), expiry: Number(need("SPIKE_SESSION_EXPIRY")) };
+  const signer = signerFromPrivateKey(need("SPIKE_SESSION_KEY") as Hex); // as lib/altana/server.ts does
+  return { walletAddress: need("SPIKE_WALLET") as Hex, signer, publicKey: signer.publicKey, permissions: permissions(), expiry: Number(need("SPIKE_SESSION_EXPIRY")) };
 };
 // The router stands in for the guard (not deployed yet); caps are tiny on purpose.
 const permissions = () => ({
@@ -137,8 +136,11 @@ const steps: Record<string, () => Promise<void>> = {
     const s = session();
     const before = await balances(s.walletAddress);
     try {
-      const r = await client().execute({ session: s, calls: tagged([await swapCall()], CODE, { session: true }), feeToken: FEE_TOKENS });
-      out("session swap", { status: r.status, feeToken: r.feeToken, tag: await tagCheck(r.transactionHash) });
+      // `swap usdt` pays the relay fee in USDT instead of CELO (isolates fee-token spend permissions).
+      const pick: Record<string, Hex | readonly Hex[]> = { usdt: TOKENS.USDT.address, celo20: TOKENS.CELO.address, native: NATIVE_TOKEN };
+      const feeToken = pick[process.argv[3] ?? ""] ?? FEE_TOKENS;
+      const r = await client().execute({ session: s, calls: tagged([await swapCall()], CODE, { session: true }), feeToken });
+      out("session swap", { feeTokenRequested: feeToken, status: r.status, feeToken: r.feeToken, tag: await tagCheck(r.transactionHash) });
     } catch (e) {
       out("session swap FAILED", errInfo(e));
     }
@@ -149,14 +151,14 @@ const steps: Record<string, () => Promise<void>> = {
     const s = session();
     const transfer = { to: TOKENS.USDT.address, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [s.walletAddress, 1n] }) };
     try {
-      const r = await client().execute({ session: s, calls: tagged([transfer], CODE, { session: true }), feeToken: FEE_TOKENS });
+      const r = await client().execute({ session: s, calls: tagged([transfer], CODE, { session: true }), feeToken: TOKENS.USDT.address });
       out("UNEXPECTED: USDT.transfer went through", { status: r.status, tx: r.transactionHash });
     } catch (e) {
       out("USDT.transfer refused (expected)", errInfo(e));
     }
     const before = await balances(s.walletAddress);
     try {
-      const r = await client().execute({ session: s, calls: tagged([await swapCall(10n ** 18n)], CODE, { session: true }), feeToken: FEE_TOKENS });
+      const r = await client().execute({ session: s, calls: tagged([await swapCall(10n ** 18n)], CODE, { session: true }), feeToken: TOKENS.USDT.address });
       out("impossible-minOut swap", { status: r.status, statusCode: r.statusCode, tag: await tagCheck(r.transactionHash) });
     } catch (e) {
       out("impossible-minOut swap refused", errInfo(e));
@@ -175,7 +177,7 @@ const steps: Record<string, () => Promise<void>> = {
     }
     out("KeyStore isValidKey after revoke", await isSessionValid(wallet.address, sessionKeyId(s.publicKey)));
     try {
-      const r = await client().execute({ session: s, calls: tagged([await swapCall()], CODE, { session: true }), feeToken: FEE_TOKENS });
+      const r = await client().execute({ session: s, calls: tagged([await swapCall()], CODE, { session: true }), feeToken: TOKENS.USDT.address });
       out("UNEXPECTED: swap after revoke", { status: r.status, tx: r.transactionHash });
     } catch (e) {
       out("swap after revoke refused (expected)", errInfo(e));
