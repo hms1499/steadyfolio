@@ -14,7 +14,7 @@ Reproduce 2.2: `npx tsx scripts/verify/pools.ts`. Reproduce 2.3: `cd contracts &
 | CELO (ERC-20 duality) | `0x471EcE3750Da237f93B8E339c536989b8978a438` | 18 |
 
 ### Pools (Uniswap V3 factory `0xAfE208a311B21f13EF87E33A90049fC17A7acDEc`)
-Only pools with usable liquidity are in bold. `observe([1800,0])` succeeded on every existing pool (even cardinality 1, because 1800 s lookback fell within the stored observation or the pool is stale); for TWAP use only pools with cardinality > 1.
+Only pools with usable liquidity are in bold. `observe([1800,0])` succeeded on every existing pool (including cardinality-1 pools, reason not investigated); for TWAP use only pools with cardinality > 1.
 
 | Pair | Fee | Pool | Balances | Liquidity | Cardinality / next | observe ok |
 |---|---|---|---|---|---|---|
