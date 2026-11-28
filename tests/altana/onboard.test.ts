@@ -42,6 +42,11 @@ describe("onboard", () => {
     await expect(onboard(t.d)).rejects.toThrow(/failed/);
     expect(t.grant).not.toHaveBeenCalled();
   });
+  it("without a preset it renews the session (activate gets no preset)", async () => {
+    const t = deps([{ status: 200, json: { portfolioId: "p1" } }]);
+    await onboard({ ...t.d, preset: undefined });
+    expect(t.api.mock.calls.at(-1)).toEqual(["/api/session-key/activate", { wallet: W, sessionAddress: acct.address }]);
+  });
   it("does not retry other activate errors", async () => {
     const t = deps([{ status: 409, json: { error: "portfolio already exists" } }]);
     await expect(onboard(t.d)).rejects.toThrow(/portfolio already exists/);

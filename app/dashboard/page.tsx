@@ -6,6 +6,7 @@ import { useWallet } from "@/lib/altana/browser";
 import { ASSETS, RULES, type AssetId } from "@/lib/config";
 import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar } from "../_components/shell";
+import { OwnerActions } from "./actions";
 
 type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
 type Portfolio = {
@@ -14,9 +15,10 @@ type Portfolio = {
   weights: Partial<Record<AssetId, number>>;
   targets: Partial<Record<AssetId, number>>;
   trades: Trade[];
-  session: { address: string; status: string; expiresAt: string | null } | null;
+  session: { address: string; publicKey: `0x${string}` | null; status: string; expiresAt: string | null } | null;
   limits: { remainingNotionalUsd: number; swapsLeft: number; limitsSet: boolean };
   needsLimitUpdate: boolean;
+  guard: `0x${string}` | null;
 };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
@@ -27,6 +29,7 @@ export default function Dashboard() {
   const wallet = useWallet();
   const [data, setData] = useState<Portfolio | null>(null);
   const [error, setError] = useState<{ status: number; text: string } | null>(null);
+  const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -40,7 +43,7 @@ export default function Dashboard() {
     load();
     const t = setInterval(load, 30_000);
     return () => { alive = false; clearInterval(t); };
-  }, []);
+  }, [nonce]);
 
   const running = data?.portfolio.status === "active" && data.session?.status === "active";
   const status = !data ? null : running ? ["ok", "RUNNING"] : data.portfolio.status === "paused" ? ["", "PAUSED"] : ["warn", "STOPPED"];
@@ -57,7 +60,7 @@ export default function Dashboard() {
       <main className="page wide stack">
         {error && (error.status === 401 || error.status === 404 ? (
           <div className="card pad stack tight">
-            <p>{error.status === 401 ? "This browser is not signed in to a Steadyfolio portfolio." : "No portfolio for this wallet yet."}</p>
+            <p>{error.status === 401 ? "This browser is not signed in to a Steadyfolio portfolio." : "No active portfolio for this wallet."}</p>
             <Link href="/" className="lnk">Start or continue setup</Link>
           </div>
         ) : <p className="error" role="alert">{error.text}</p>)}
@@ -123,6 +126,10 @@ export default function Dashboard() {
                 <div className="row"><span className="micro">Expires</span><span>{when(data.session?.expiresAt ?? null)}</span></div>
                 <div className="row"><span className="micro">ERC-8021 tag</span><span>{process.env.NEXT_PUBLIC_ATTRIBUTION_CODE}</span></div>
               </div>
+              {wallet && (
+                <OwnerActions wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
+                  sessionActive={data.session?.status === "active"} sessionPublicKey={data.session?.publicKey ?? null} reload={() => setNonce((n) => n + 1)} />
+              )}
             </div>
           </div>
         )}

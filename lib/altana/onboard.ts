@@ -14,11 +14,12 @@ const ACTIVATE_WAIT_MS = 3000; // the RPC behind isSessionValid can lag the gran
 
 /**
  * Spec 6.1 onboarding: server session key → owner batch (approve guard per token + setLimits) → grant the session
- * → activate (sets the auth cookie). Each wallet step prompts the passkey; `step` names it for the UI.
+ * → activate (sets the auth cookie). Re-running the approvals on a renewal is harmless. Each wallet step prompts the passkey; `step` names it for the UI.
  */
 export async function onboard(d: {
   wallet: Hex;
-  preset: PresetId;
+  /** Omit to renew the session of the existing portfolio ("Update limits"). */
+  preset?: PresetId;
   api: Api;
   execute: (calls: readonly Call[]) => Promise<{ status: string; transactionHash?: Hex }>;
   grant: (grant: SessionGrant) => Promise<unknown>;
@@ -44,7 +45,7 @@ export async function onboard(d: {
   d.step(null);
 
   for (let i = 1; ; i++) {
-    const r = await d.api("/api/session-key/activate", { wallet: d.wallet, sessionAddress: s.sessionAddress, preset: d.preset });
+    const r = await d.api("/api/session-key/activate", { wallet: d.wallet, sessionAddress: s.sessionAddress, ...(d.preset ? { preset: d.preset } : {}) });
     if (r.status === 200) return { portfolioId: String(r.json.portfolioId) };
     const notYet = r.status === 409 && r.json.error === "session not granted on-chain";
     if (!notYet || i >= ACTIVATE_TRIES) throw new Error(`Could not activate the agent: ${r.json.error ?? r.status}`);
