@@ -37,9 +37,10 @@ export async function GET(req: Request) {
     targets: portfolio.targets,
     trades,
     // Public fields only: secret_enc never leaves the server.
-    session: session ? { address: session.address, status: session.status, expiresAt: session.expiresAt, caps: session.caps } : null,
+    session: session ? { address: session.address, publicKey: session.publicKey, status: session.status, expiresAt: session.expiresAt, caps: session.caps } : null,
     limits,
     needsLimitUpdate: atGrant !== null && total > LIMIT_UPDATE_RATIO * atGrant,
+    guard: process.env.GUARD_ADDRESS ?? null, // owner batches (stop, withdraw, limits) target it
   });
 }
 

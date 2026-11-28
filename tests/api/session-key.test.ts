@@ -62,6 +62,7 @@ describe("POST /api/session-key", () => {
     expect(acct.publicKey).toBe(body.sessionPublicKey);
     expect(row.caps).toEqual(body.caps);
     expect(row.expiresAt!.getTime()).toBe(body.expiry * 1000);
+    expect(row.publicKey).toBe(body.sessionPublicKey);
   });
 
   it("400 on a non-address wallet", async () => {

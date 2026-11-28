@@ -26,7 +26,7 @@ export function createRepo(db: Db) {
     createPortfolio,
 
     // `grant` = the caps/expiry the browser will grant; activation copies them from this row.
-    async createPendingSession(wallet: `0x${string}`, address: `0x${string}`, secretEnc: string, grant?: { caps: unknown; expiresAt: Date }): Promise<string> {
+    async createPendingSession(wallet: `0x${string}`, address: `0x${string}`, secretEnc: string, grant?: { caps: unknown; expiresAt: Date; publicKey?: string }): Promise<string> {
       const [r] = await db.insert(s.sessionKeys).values({ walletAddress: lc(wallet), address: lc(address), secretEnc, ...grant })
         .returning({ id: s.sessionKeys.id });
       return r.id;

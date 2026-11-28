@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   const secret = generatePrivateKey();
   const account = privateKeyToAccount(secret);
   await repo.createPendingSession(wallet, account.address, seal(secret, encKey, account.address.toLowerCase()), {
-    caps, expiresAt: new Date(expiry * 1000),
+    caps, expiresAt: new Date(expiry * 1000), publicKey: account.publicKey,
   });
   // Guard maxNotionalPerDay = 50% of portfolio value, in USDT raw units (spec 5).
   const maxNotionalPerDayUsdt = parseUnits(((total * RULES.capShareBps) / 10000).toFixed(TOKENS.USDT.decimals), TOKENS.USDT.decimals).toString();

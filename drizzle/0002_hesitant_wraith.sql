@@ -1,0 +1,1 @@
+ALTER TABLE "session_keys" ADD COLUMN "public_key" text;

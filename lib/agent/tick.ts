@@ -1,16 +1,15 @@
-import type { executeOrders, GuardCall, simulateCalls } from "@/lib/altana/server";
+import type { executeOrders, simulateCalls } from "@/lib/altana/server";
 import { capsFromJson } from "@/lib/altana/session";
-import { encodePath } from "@/lib/chain/path";
 import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
-import { ROUTES, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
+import { RULES, type Targets } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
+import { sizeOrder } from "./size";
 import type { Repo, RunnablePortfolio } from "@/lib/db/repo";
 import { fundBuys, planRebalance, type Order } from "@/lib/rebalance/plan";
 import { investable, maxDriftBps, weightsBps, type Prices } from "@/lib/rebalance/weights";
 import { sessionInvalidMessage, tradeMessage } from "@/lib/notify/messages";
 
 type Hex = `0x${string}`;
-type Risk = Exclude<AssetId, "USDT">;
 
 export type TickDeps = {
   repo: Pick<Repo, "expireSessions" | "settleStalePending" | "getRunnablePortfolios" | "tryLockPortfolio" | "unlockPortfolio" | "insertPendingTrades"
@@ -33,20 +32,11 @@ const LOCK_TTL_SEC = 600;
 const DEADLINE_SEC = 600;
 const CONCURRENCY = 4;
 const MAX_FAILS_BEFORE_ALERT = 3;
-const PRICE_SCALE = 10n ** 12n;
 const START_BUDGET_MS = 45_000; // R24: no new portfolio after this, so started ones finish within maxDuration 300
 // A pending row older than lock TTL + maxDuration can only come from a killed tick.
 const STALE_PENDING_SEC = LOCK_TTL_SEC + 300;
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
-
-/** Expected output at the TWAP price, in raw units of the output token (reference for sizeByImpact). */
-function twapOut(asset: Risk, side: "buy" | "sell", price: number): (a: bigint) => bigint {
-  const p = BigInt(Math.round(price * 1e12));
-  const u = 10n ** BigInt(TOKENS.USDT.decimals);
-  const x = 10n ** BigInt(TOKENS[asset].decimals);
-  return side === "sell" ? (a) => (a * p * u) / (x * PRICE_SCALE) : (a) => (a * x * PRICE_SCALE) / (p * u);
-}
 
 async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
@@ -97,14 +87,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     if (plan.action === "skip") return { portfolioId: id, outcome: "skipped", detail: plan.reason };
 
     const deadline = BigInt(Math.floor(now.getTime() / 1000) + DEADLINE_SEC);
-    const size = async (o: Order): Promise<{ order: Order; call: GuardCall } | null> => {
-      const route = ROUTES[o.asset][o.side];
-      const path = encodePath(route.tokens, route.fees);
-      const s = await d.reads.sizeByImpact(path, o.amountIn, twapOut(o.asset, o.side, prices[o.asset]!));
-      const usd = (o.usd * Number(s.amountIn)) / Number(o.amountIn);
-      if (!s.withinLimit || s.quote === 0n || usd < d.env.minTradeUsd) return null; // R19: remainder next tick
-      return { order: { ...o, amountIn: s.amountIn, usd }, call: { path, amountIn: s.amountIn, minOut: (s.quote * 9900n) / 10000n, deadline } };
-    };
+    const size = (o: Order) => sizeOrder(o, { prices, deadline, minTradeUsd: d.env.minTradeUsd, sizeByImpact: d.reads.sizeByImpact });
     const sized = async (os: Order[]) => {
       const out = [];
       for (const o of os) { const s = await size(o); if (s) out.push(s); } // sequential within a wallet

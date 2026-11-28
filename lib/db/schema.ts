@@ -31,6 +31,7 @@ export const sessionKeys = pgTable("session_keys", {
   portfolioId: uuid("portfolio_id").references(() => portfolios.id),
   walletAddress: text("wallet_address").notNull(),
   address: text("address").notNull(),
+  publicKey: text("public_key"), // public; the owner's revokeSession needs it after the secret is gone
   secretEnc: text("secret_enc"),
   expiresAt: ts("expires_at"),
   caps: jsonb("caps"),
