@@ -125,7 +125,7 @@ Team alerts: Telegram (team chat only)
 - `rebalanceSwap(bytes path, uint256 amountIn, uint256 minOut, uint256 deadline) returns (uint256 amountOut)`.
 - No recipient parameter: output always goes to `msg.sender`. Pulls `tokenIn` from `msg.sender` with SafeERC20; approves the router with `forceApprove` for exactly `amountIn`; swaps via SwapRouter02 `0x5615CDAb10dc425a742d643d949a7F474C01abc4` (`exactInput`).
 - **Path rules:** 1–2 hops (length = 20 + 23k bytes); `tokenIn != tokenOut`; both endpoints are portfolio assets (USDT, XAUt0, CELO) and one endpoint is USDT; USDC only as the intermediate; every hop (pair + fee) is allowlisted; `block.timestamp <= deadline`; notional ≥ 1 USDT.
-- **Pool config checked at deploy:** constructor requires `factory.getPool(a, b, fee) == pool` (Uniswap V3 factory on Celo `0xAfE208a311B21f13EF87E33A90049fC17A7acDEc`).
+- **Pool config checked at deploy:** constructor requires `factory.getPool(a, b, fee) == pool` and `router.factory() == factory` (Uniswap V3 factory on Celo `0xAfE208a311B21f13EF87E33A90049fC17A7acDEc`), guardian ≠ 0, window > 0, and per hop `2 × fee bps + 75 < 10000`. Deployed allowlist: direct hops only, XAUt0/USDT 3000 and CELO/USDT 100. The thin CELO/USDC pool is excluded because its TWAP is cheap to move; the 2-hop USDC logic stays in the contract, but no USDC hop is allowlisted.
 - **Price check (before the swap):** chain `OracleLibrary.consult(pool, 1800)` + `getQuoteAtTick` across hops → `expectedOut`; after the swap require `amountOut ≥ expectedOut × (10000 − (Σ hop fee bps + 75)) / 10000`. Uses the Uniswap v3 `0.8` branches.
 - **Notional** = `amountIn` if the path starts with USDT, else `amountOut` (path ends with USDT), in USDT units (6 dec).
 - **Per-wallet limits:** `maxNotionalPerDay` and `maxSwapsPerDay` (default 24), day = `block.timestamp / 1 days`. `setLimits` called by the wallet: the first call (no limits yet) takes effect immediately; later **decreases take effect immediately, increases only after 24 h** (`pendingLimits`, `effectiveAt`). Calls revert `LimitsNotSet` until limits exist. No `minSecondsBetweenSwaps`.
@@ -161,7 +161,7 @@ Team alerts: Telegram (team chat only)
 |---|---|---|
 | Owner (passkey) | Deposit, withdraw, change preset, set limits, revoke | — |
 | Agent (server session key) | Call `guard.rebalanceSwap` within caps and guard limits | Move funds out, call any other function, exceed limits |
-| Attacker with a session key, or with DB + `SESSION_ENC_KEY` | Swap between the wallet's own assets near TWAP | Withdraw funds. Worst-case bleed ≈ 0.75% × daily notional cap (≈ 50% of portfolio) ≈ **0.4% of portfolio per day**, plus up to 24 relay fees/day, until the user revokes or the guardian pauses |
+| Attacker with a session key, or with DB + `SESSION_ENC_KEY` | Swap between the wallet's own assets near TWAP | Withdraw funds. Worst-case bleed per swap ≤ Σ hop fee + 75 bps vs TWAP (≈ 1.05% on XAUt0/USDT 3000, ≈ 0.76% on CELO/USDT 100), plus any spot−TWAP gap at execution, × the daily notional cap (≈ 50% of portfolio) ≈ **0.5% of portfolio per day**. The UTC-day boundary allows 2 caps within minutes (≈ 1%). Add up to 24 relay fees/day, until the user revokes or the guardian pauses |
 | Guardian | Pause / unpause swaps | Anything else |
 
 ## 7. Verification tasks (do first, before deploying the guard)
