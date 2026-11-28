@@ -1,0 +1,207 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AltanaError } from "@altananetwork/sdk";
+import {
+  ContractFunctionRevertedError, decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeEventTopics,
+  pad, parseAbi, type Log,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { guardAbi } from "@/lib/chain/guardAbi";
+import { sessionKeyId } from "@/lib/chain/reads";
+import { TOKENS } from "@/lib/config";
+import { classifyError, executeOrders, simulateCalls, type GuardCall } from "@/lib/altana/server";
+
+const GUARD = "0x9999999999999999999999999999999999999999" as const;
+const WALLET = "0x1111111111111111111111111111111111111111" as const;
+const SECRET = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as const;
+const ACCOUNT = privateKeyToAccount(SECRET);
+const BUY_PATH = `0x${TOKENS.USDT.address.slice(2)}000bb8${TOKENS.XAUT0.address.slice(2)}`.toLowerCase() as `0x${string}`;
+const SELL_PATH = `0x${TOKENS.XAUT0.address.slice(2)}000bb8${TOKENS.USDT.address.slice(2)}`.toLowerCase() as `0x${string}`;
+const sell: GuardCall = { path: SELL_PATH, amountIn: 5_000n, minOut: 18_000_000n, deadline: 2_000_000_000n };
+const buy: GuardCall = { path: BUY_PATH, amountIn: 20_000_000n, minOut: 5_000n, deadline: 2_000_000_000n };
+
+const revert = (errorName: string, args: readonly unknown[] = []) =>
+  new ContractFunctionRevertedError({
+    abi: guardAbi, functionName: "rebalanceSwap",
+    data: encodeErrorResult({ abi: guardAbi, errorName: errorName as never, args: args as never }),
+  });
+const revertString = (reason: string) =>
+  new ContractFunctionRevertedError({
+    abi: guardAbi, functionName: "rebalanceSwap",
+    data: encodeErrorResult({ abi: parseAbi(["error Error(string)"]), errorName: "Error", args: [reason] }),
+  });
+const altana = (code: AltanaError["code"]) => new AltanaError({ code, statement: "x.", action: "y." });
+
+beforeEach(() => {
+  vi.stubEnv("GUARD_ADDRESS", GUARD);
+  vi.stubEnv("ATTRIBUTION_CODE", "celo_400e6a5862d6");
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("classifyError", () => {
+  it("call_not_permitted invalidates the session", () => {
+    expect(classifyError(altana("call_not_permitted"), true)).toEqual({ kind: "session_invalid", code: "call_not_permitted" });
+  });
+  it("session_expired invalidates the session", () => {
+    expect(classifyError(altana("session_expired"), true).kind).toBe("session_invalid");
+  });
+  it("any error with the session no longer valid on-chain invalidates it", () => {
+    expect(classifyError(new Error("fetch failed"), false).kind).toBe("session_invalid");
+    expect(classifyError(revert("PriceDeviation", [10n, 5n]), false).kind).toBe("session_invalid");
+  });
+  it.each([
+    ["PriceDeviation", revert("PriceDeviation", [10n, 5n])],
+    ["DailyNotionalExceeded", revert("DailyNotionalExceeded", [1n, 2n])],
+    ["DailySwapsExceeded", revert("DailySwapsExceeded")],
+    ["OLD", revertString("OLD")],
+    ["Too little received", revertString("Too little received")],
+    ["spend_limit_exceeded", altana("spend_limit_exceeded")],
+    ["relay_unreachable", altana("relay_unreachable")],
+  ])("%s is transient", (code, e) => {
+    expect(classifyError(e, true)).toEqual({ kind: "transient", code });
+  });
+  it("plain network errors are transient with their first line as code", () => {
+    expect(classifyError(new Error("fetch failed\nstack"), true)).toEqual({ kind: "transient", code: "fetch failed" });
+  });
+});
+
+// Minimal fake of the viem public client surface simulateCalls uses.
+function fakeClient(usdt: bigint, failOn?: (args: readonly unknown[]) => Error | undefined) {
+  const sims: (readonly unknown[])[] = [];
+  return {
+    sims,
+    client: {
+      readContract: async () => usdt,
+      simulateContract: async (p: { args: readonly unknown[]; account: unknown; address: unknown }) => {
+        expect(p.account).toBe(WALLET);
+        expect(p.address).toBe(GUARD);
+        sims.push(p.args);
+        const e = failOn?.(p.args);
+        if (e) throw e;
+        return { result: 0n };
+      },
+    },
+  };
+}
+
+describe("simulateCalls", () => {
+  it("simulates each call from the wallet; ok when all pass", async () => {
+    const f = fakeClient(100_000_000n);
+    expect(await simulateCalls(WALLET, [sell, buy], f.client as never)).toEqual({ ok: true });
+    expect(f.sims).toEqual([[sell.path, sell.amountIn, sell.minOut, sell.deadline], [buy.path, buy.amountIn, buy.minOut, buy.deadline]]);
+  });
+  it("returns the decoded guard error name", async () => {
+    const f = fakeClient(100_000_000n, () => revert("PriceDeviation", [10n, 5n]));
+    expect(await simulateCalls(WALLET, [sell], f.client as never)).toEqual({ ok: false, code: "PriceDeviation" });
+  });
+  it("buys funded by earlier sells are simulated only up to the USDT the wallet already holds", async () => {
+    const f = fakeClient(5_000_000n);
+    expect(await simulateCalls(WALLET, [sell, buy], f.client as never)).toEqual({ ok: true });
+    expect(f.sims[1]).toEqual([buy.path, 5_000_000n, (buy.minOut * 5_000_000n) / buy.amountIn, buy.deadline]);
+  });
+  it("skips simulating a buy when held USDT is below the guard minimum notional", async () => {
+    const f = fakeClient(500_000n);
+    expect(await simulateCalls(WALLET, [sell, buy], f.client as never)).toEqual({ ok: true });
+    expect(f.sims).toHaveLength(1);
+  });
+  it("an RPC failure is a failed simulation (retry later), never ok", async () => {
+    const f = fakeClient(100_000_000n, () => new Error("socket hang up"));
+    expect(await simulateCalls(WALLET, [sell], f.client as never)).toEqual({ ok: false, code: "socket hang up" });
+  });
+});
+
+function swapLog(amountIn: bigint, amountOut: bigint): Log {
+  return {
+    address: GUARD,
+    topics: encodeEventTopics({ abi: guardAbi, eventName: "RebalanceSwap", args: { wallet: WALLET } }) as never,
+    data: encodeAbiParameters(
+      [{ type: "address" }, { type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "uint256" }],
+      [TOKENS.USDT.address, TOKENS.XAUT0.address, amountIn, amountOut, amountIn],
+    ),
+  } as unknown as Log;
+}
+function celoTransfer(from: `0x${string}`, to: `0x${string}`, value: bigint): Log {
+  return {
+    address: TOKENS.CELO.address,
+    topics: [
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", pad(from), pad(to),
+    ],
+    data: encodeAbiParameters([{ type: "uint256" }], [value]),
+  } as unknown as Log;
+}
+
+function fakeIo(over: Partial<Parameters<typeof executeOrders>[1]> = {}) {
+  const sent: { session: { walletAddress: string; publicKey: string; permissions: unknown }; calls: { to: string; data: `0x${string}` }[]; appCode: string }[] = [];
+  const io = {
+    execute: async (session: never, calls: never, appCode: string) => {
+      sent.push({ session, calls, appCode });
+      return { callsId: "0x01", status: "CONFIRMED", transactionHash: "0xabc" } as never;
+    },
+    isSessionValid: vi.fn(async () => true),
+    getReceipt: async () => ({ logs: [swapLog(5_000n, 18_500_000n), swapLog(20_000_000n, 5_400n), celoTransfer(WALLET, "0x00000000000000000000000000000000000000fe", 2n * 10n ** 16n)] }) as never,
+    ...over,
+  };
+  return { io, sent };
+}
+const args = { sessionSecret: SECRET, wallet: WALLET, sessionAddress: ACCOUNT.address, calls: [sell, buy], celoUsd: 0.5 };
+
+describe("executeOrders", () => {
+  it("refuses to send without ATTRIBUTION_CODE", async () => {
+    vi.stubEnv("ATTRIBUTION_CODE", "");
+    const { io, sent } = fakeIo();
+    await expect(executeOrders(args, io)).rejects.toThrow(/ATTRIBUTION_CODE/);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("sends one execute with every rebalanceSwap call, the app code and the session key", async () => {
+    const { io, sent } = fakeIo();
+    const r = await executeOrders(args, io);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].appCode).toBe("celo_400e6a5862d6");
+    expect(sent[0].session.walletAddress).toBe(WALLET);
+    expect(sent[0].session.publicKey).toBe(ACCOUNT.publicKey);
+    expect(sent[0].calls.map((c) => c.to)).toEqual([GUARD, GUARD]);
+    const decoded = sent[0].calls.map((c) => decodeFunctionData({ abi: guardAbi, data: c.data }));
+    expect(decoded.map((d) => d.functionName)).toEqual(["rebalanceSwap", "rebalanceSwap"]);
+    expect(decoded[1].args).toEqual([buy.path, buy.amountIn, buy.minOut, buy.deadline]);
+    expect(r).toEqual({ status: "ok", txHash: "0xabc", amountsOut: [18_500_000n, 5_400n], feeUsd: 0.01 });
+  });
+
+  it("a thrown AltanaError is classified after checking the session on-chain", async () => {
+    const { io } = fakeIo({ execute: async () => { throw altana("spend_limit_exceeded"); } });
+    expect(await executeOrders(args, io)).toEqual({ status: "failed", kind: "transient", code: "spend_limit_exceeded" });
+    expect(io.isSessionValid).toHaveBeenCalledWith(WALLET, sessionKeyId(ACCOUNT.publicKey));
+  });
+
+  it("a FAILED status with the key revoked on-chain is session_invalid", async () => {
+    const { io } = fakeIo({
+      execute: async () => ({ callsId: "0x01", status: "FAILED", statusCode: 500, transactionHash: "0xdef" }) as never,
+      isSessionValid: vi.fn(async () => false),
+    });
+    expect(await executeOrders(args, io)).toMatchObject({ status: "failed", kind: "session_invalid" });
+  });
+
+  it("a failing isSessionValid read never invalidates the session", async () => {
+    const { io } = fakeIo({
+      execute: async () => { throw new Error("fetch failed"); },
+      isSessionValid: vi.fn(async () => { throw new Error("rpc down"); }),
+    });
+    expect(await executeOrders(args, io)).toEqual({ status: "failed", kind: "transient", code: "fetch failed" });
+  });
+
+  it("a timed-out PENDING is transient, not ok", async () => {
+    const { io } = fakeIo({ execute: async () => ({ callsId: "0x01", status: "PENDING" }) as never });
+    expect(await executeOrders(args, io)).toMatchObject({ status: "failed", kind: "transient" });
+  });
+
+  it("a confirmed tx stays ok even when the receipt cannot be read", async () => {
+    const { io } = fakeIo({ getReceipt: async () => { throw new Error("rpc down"); } });
+    expect(await executeOrders(args, io)).toEqual({ status: "ok", txHash: "0xabc", amountsOut: [], feeUsd: 0 });
+  });
+
+  it("a secret that does not match the session address is never sent", async () => {
+    const { io, sent } = fakeIo();
+    const r = await executeOrders({ ...args, sessionAddress: WALLET }, io);
+    expect(r).toEqual({ status: "failed", kind: "session_invalid", code: "session_key_mismatch" });
+    expect(sent).toHaveLength(0);
+  });
+});
