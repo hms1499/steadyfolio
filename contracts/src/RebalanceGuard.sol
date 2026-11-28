@@ -4,7 +4,9 @@ pragma solidity 0.8.26;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IUniswapV3Factory} from "@uniswap/v3-core/contracts/interfaces/IUniswapV3Factory.sol";
+import {OracleLibrary} from "@uniswap/v3-periphery/contracts/libraries/OracleLibrary.sol";
 
 /// @dev SwapRouter02 (no deadline field, unlike the original SwapRouter).
 interface IV3SwapRouter {
@@ -112,6 +114,8 @@ contract RebalanceGuard is ReentrancyGuard {
         if (block.timestamp > deadline) revert Expired();
         (address tokenIn, address tokenOut) = _checkPath(path);
         if (!_limits[msg.sender].set) revert LimitsNotSet();
+        // Before the swap: the guard's own swap must not feed the oracle it is checked against.
+        (uint256 expectedOut, uint256 feeBps) = _expectedOut(path, amountIn);
 
         IERC20 tIn = IERC20(tokenIn);
         tIn.safeTransferFrom(msg.sender, address(this), amountIn);
@@ -124,6 +128,9 @@ contract RebalanceGuard is ReentrancyGuard {
         uint256 left = tIn.balanceOf(address(this));
         if (left != 0) tIn.safeTransfer(msg.sender, left);
 
+        if (amountOut * 10000 < expectedOut * (10000 - feeBps - extraBandBps)) {
+            revert PriceDeviation(expectedOut, amountOut);
+        }
         uint256 notional = tokenIn == usdt ? amountIn : amountOut;
         if (notional < minNotional) revert BelowMinNotional();
         emit RebalanceSwap(msg.sender, tokenIn, tokenOut, amountIn, amountOut, notional);
@@ -161,6 +168,21 @@ contract RebalanceGuard is ReentrancyGuard {
         b = address(bytes20(path[o + 23:o + 43]));
         pool = _hopPool[_hopKey(a, b, fee)];
         if (pool == address(0)) revert HopNotAllowed(a, b, fee);
+    }
+
+    /// @dev Chains each hop's `twapWindow` TWAP quote (no fees, no impact); `feeBps` = sum of hop fees in bps.
+    function _expectedOut(bytes calldata path, uint256 amountIn)
+        internal
+        view
+        returns (uint256 expectedOut, uint256 feeBps)
+    {
+        expectedOut = amountIn;
+        for (uint256 o; o < path.length - 20; o += 23) {
+            (address a, address b, uint24 fee, address pool) = _hop(path, o);
+            (int24 tick,) = OracleLibrary.consult(pool, twapWindow);
+            expectedOut = OracleLibrary.getQuoteAtTick(tick, SafeCast.toUint128(expectedOut), a, b);
+            feeBps += fee / 100;
+        }
     }
 
     function _hopKey(address a, address b, uint24 fee) internal pure returns (bytes32) {

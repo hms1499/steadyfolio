@@ -4,7 +4,31 @@ pragma solidity 0.8.26;
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IQuoterV2} from "@uniswap/v3-periphery/contracts/interfaces/IQuoterV2.sol";
-import {RebalanceGuard} from "../src/RebalanceGuard.sol";
+import {IV3SwapRouter, RebalanceGuard} from "../src/RebalanceGuard.sol";
+
+/// @dev Exposes the internal TWAP quote for tests.
+contract RebalanceGuardHarness is RebalanceGuard {
+    constructor(
+        address router_,
+        address factory,
+        address usdt_,
+        address intermediate_,
+        address[] memory portfolioTokens,
+        Hop[] memory hops,
+        address guardian_,
+        uint32 twapWindow_,
+        uint16 extraBandBps_,
+        uint256 minNotional_
+    )
+        RebalanceGuard(
+            router_, factory, usdt_, intermediate_, portfolioTokens, hops, guardian_, twapWindow_, extraBandBps_, minNotional_
+        )
+    {}
+
+    function expectedOut(bytes calldata path, uint256 amountIn) external view returns (uint256, uint256) {
+        return _expectedOut(path, amountIn);
+    }
+}
 
 // Fork tests against Celo mainnet at a pinned block (forno serves archive state).
 contract RebalanceGuardTest is Test {
@@ -27,13 +51,13 @@ contract RebalanceGuardTest is Test {
     uint16 constant EXTRA_BAND_BPS = 75;
     uint256 constant MIN_NOTIONAL = 1e6;
 
-    RebalanceGuard guard;
+    RebalanceGuardHarness guard;
     address guardian = makeAddr("guardian");
     address wallet = makeAddr("wallet");
 
     function setUp() public virtual {
         vm.createSelectFork(vm.envOr("CELO_RPC_URL", string("https://forno.celo.org")), FORK_BLOCK);
-        guard = new RebalanceGuard(
+        guard = new RebalanceGuardHarness(
             ROUTER, FACTORY, USDT, USDC, _portfolio(), _hops(), guardian, TWAP_WINDOW, EXTRA_BAND_BPS, MIN_NOTIONAL
         );
     }
@@ -303,4 +327,113 @@ contract RebalanceGuardTest is Test {
         guard.rebalanceSwap(_p1(USDT, 3000, XAUT0), 10e6, 0, _deadline());
         assertEq(IERC20(USDT).balanceOf(wallet), 10e6);
     }
+
+    // ---------- 3.3 fee-aware TWAP band ----------
+
+    /// @dev TWAP expectedOut is within the path's fees + 10 bps of the QuoterV2 quote
+    /// (catches token-order and 6/18-decimal mistakes, which would be off by orders of magnitude).
+    function _checkExpected(bytes memory path, uint256 amountIn, uint256 wantFeeBps) internal {
+        (uint256 expected, uint256 feeBps) = guard.expectedOut(path, amountIn);
+        assertEq(feeBps, wantFeeBps, "fee bps");
+        uint256 quoted = _quote(path, amountIn);
+        assertApproxEqRel(quoted, expected, (feeBps + 10) * 1e14, "expectedOut vs quoter");
+    }
+
+    function test_ExpectedOut_UsdtToXaut0() public {
+        _checkExpected(_p1(USDT, 3000, XAUT0), 10e6, 30);
+    }
+
+    function test_ExpectedOut_Xaut0ToUsdt() public {
+        _checkExpected(_p1(XAUT0, 3000, USDT), 10_000, 30);
+    }
+
+    function test_ExpectedOut_UsdtToCelo_Direct() public {
+        _checkExpected(_p1(USDT, 100, CELO), 10e6, 1);
+    }
+
+    function test_ExpectedOut_CeloToUsdt_Direct() public {
+        _checkExpected(_p1(CELO, 100, USDT), 150 ether, 1);
+    }
+
+    function test_ExpectedOut_UsdtToCelo_ViaUsdc() public {
+        // $1: the CELO/USDC pool is only ~$5k deep, so $10 already costs ~20 bps of impact
+        _checkExpected(_p2(USDT, 100, USDC, 100, CELO), 1e6, 2);
+    }
+
+    function test_ExpectedOut_CeloToUsdt_ViaUsdc() public {
+        _checkExpected(_p2(CELO, 100, USDC, 100, USDT), 20 ether, 2);
+    }
+
+    /// @dev Someone swaps `usdtIn` USDT -> XAUt0 straight on the router (not through the guard).
+    function _pushXaut0Price(uint256 usdtIn) internal {
+        address whale = makeAddr("whale");
+        deal(USDT, whale, usdtIn);
+        vm.startPrank(whale);
+        IERC20(USDT).approve(ROUTER, usdtIn);
+        IV3SwapRouter(ROUTER).exactInput(
+            IV3SwapRouter.ExactInputParams({
+                path: _p1(USDT, 3000, XAUT0), recipient: whale, amountIn: usdtIn, amountOutMinimum: 0
+            })
+        );
+        vm.stopPrank();
+    }
+
+    function test_RevertsWhen_SpotPushedBeyondBand() public {
+        _ready(wallet, 10e6);
+        bytes memory path = _p1(USDT, 3000, XAUT0);
+        (uint256 expectedBefore,) = guard.expectedOut(path, 10e6);
+        _pushXaut0Price(20_000e6);
+        (uint256 expectedAfter,) = guard.expectedOut(path, 10e6);
+        assertEq(expectedAfter, expectedBefore, "same-block push does not move the TWAP");
+        assertLt(_quote(path, 10e6) * 10000, expectedBefore * (10000 - 30 - 75), "push left spot beyond band");
+        vm.expectPartialRevert(RebalanceGuard.PriceDeviation.selector);
+        _swap(wallet, path, 10e6);
+    }
+
+    function test_AllowsTradeWithinBand() public {
+        _ready(wallet, 10e6);
+        bytes memory path = _p1(USDT, 3000, XAUT0);
+        uint256 quoteBefore = _quote(path, 10e6);
+        _pushXaut0Price(200e6);
+        uint256 quoteAfter = _quote(path, 10e6);
+        assertLt(quoteAfter, quoteBefore, "spot moved");
+        uint256 out = _swap(wallet, path, 10e6);
+        assertEq(out, quoteAfter);
+    }
+
+    /// @dev The literal "cardinality-1 pool" case, using a separate guard whose only hop is the
+    /// real CELO/USDT fee-3000 pool (cardinality 1, last observation ~13.5 h old at FORK_BLOCK; dust
+    /// liquidity, hence a 99% extra band). The guard's swap writes a new observation at
+    /// block.timestamp, after which observe([1800, 0]) reverts OLD; the guard swap succeeding
+    /// as the first swap in the block proves expectedOut is computed before the swap.
+    function test_ExpectedOutComputedBeforeSwap() public {
+        address pool = 0x1219b06380157f0eA0468F4f714D66e7F89D6956;
+        RebalanceGuard.Hop[] memory h = new RebalanceGuard.Hop[](1);
+        h[0] = RebalanceGuard.Hop(CELO, USDT, 3000, pool);
+        RebalanceGuardHarness g =
+            new RebalanceGuardHarness(ROUTER, FACTORY, USDT, USDC, _portfolio(), h, guardian, TWAP_WINDOW, 9900, MIN_NOTIONAL);
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 1);
+
+        (,,, uint16 cardinality,,,) = IUniswapV3PoolState(pool).slot0();
+        assertEq(cardinality, 1);
+        bytes memory path = _p1(USDT, 3000, CELO);
+        (uint256 expected,) = g.expectedOut(path, 1e6);
+        assertGt(expected, 0);
+
+        deal(USDT, wallet, 1e6);
+        vm.startPrank(wallet);
+        g.setLimits(1_000_000e6, 24);
+        IERC20(USDT).approve(address(g), 1e6);
+        uint256 out = g.rebalanceSwap(path, 1e6, 0, _deadline());
+        vm.stopPrank();
+        assertGt(out, 0);
+
+        vm.expectRevert(bytes("OLD")); // computing the TWAP after the swap would have failed
+        g.expectedOut(path, 1e6);
+    }
+}
+
+interface IUniswapV3PoolState {
+    function slot0() external view returns (uint160, int24, uint16, uint16, uint16, uint8, bool);
 }
