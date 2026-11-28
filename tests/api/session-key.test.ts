@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { privateKeyToAccount } from "viem/accounts";
+import { readAuthWallet } from "@/lib/auth";
+import { sessionKeyId } from "@/lib/chain/reads";
+import { PRESETS } from "@/lib/config";
+import { unseal } from "@/lib/crypto/sealed";
+import * as s from "@/lib/db/schema";
+import { freshDb } from "./pglite";
+
+const state = vi.hoisted(() => ({ repo: undefined as unknown }));
+vi.mock("@/lib/db/client", () => ({ getRepo: () => state.repo }));
+vi.mock("@/lib/chain/reads", async (orig) => ({
+  ...(await orig<typeof import("@/lib/chain/reads")>()),
+  readHoldings: vi.fn(async () => ({ USDT: 100_000_000n, XAUT0: 0n, CELO: 2n * 10n ** 18n })),
+  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, CELO: 0.5 })),
+  isSessionValid: vi.fn(async () => true),
+}));
+
+const { isSessionValid, readHoldings } = await import("@/lib/chain/reads");
+const { POST: create } = await import("@/app/api/session-key/route");
+const { POST: activate } = await import("@/app/api/session-key/activate/route");
+
+const KEY = Buffer.alloc(32, 7).toString("base64");
+const AUTH = "a".repeat(32);
+const W = "0x1111111111111111111111111111111111111111" as const;
+let ipN = 0;
+const post = (url: string, body: unknown, ip = `10.0.0.${++ipN}`) =>
+  new Request(`http://x${url}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) });
+
+let db: Awaited<ReturnType<typeof freshDb>>["db"];
+beforeEach(async () => {
+  const r = await freshDb();
+  db = r.db;
+  state.repo = r.repo;
+  vi.stubEnv("SESSION_ENC_KEY", KEY);
+  vi.stubEnv("AUTH_SECRET", AUTH);
+  vi.mocked(isSessionValid).mockResolvedValue(true);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+async function newKey(wallet: `0x${string}` = W) {
+  const res = await create(post("/api/session-key", { wallet }));
+  return { res, body: await res.json() };
+}
+
+describe("POST /api/session-key", () => {
+  it("returns the public address only, never the secret; the stored secret unseals to that address", async () => {
+    const { res, body } = await newKey();
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(body)).not.toMatch(/(^|[^0-9a-fA-F])(0x)?[0-9a-fA-F]{64}($|[^0-9a-fA-F])/);
+    expect(Object.keys(body).sort()).toEqual(["caps", "expiry", "sessionAddress", "sessionPublicKey"]);
+    const [row] = await db.select().from(s.sessionKeys);
+    expect(row.status).toBe("pending");
+    expect(row.walletAddress).toBe(W);
+    const secret = unseal(row.secretEnc!, KEY, body.sessionAddress.toLowerCase()) as `0x${string}`;
+    const acct = privateKeyToAccount(secret);
+    expect(acct.address).toBe(body.sessionAddress);
+    expect(acct.publicKey).toBe(body.sessionPublicKey);
+    expect(row.caps).toEqual(body.caps);
+    expect(row.expiresAt!.getTime()).toBe(body.expiry * 1000);
+  });
+
+  it("400 on a non-address wallet", async () => {
+    expect((await create(post("/api/session-key", { wallet: "0x123" }))).status).toBe(400);
+  });
+
+  it("400 when the wallet holds less than the minimum portfolio", async () => {
+    vi.mocked(readHoldings).mockResolvedValueOnce({ USDT: 10_000_000n, XAUT0: 0n, CELO: 10n ** 18n });
+    expect((await newKey()).res.status).toBe(400);
+    expect(await db.select().from(s.sessionKeys)).toHaveLength(0);
+  });
+
+  it("6th create for one wallet in an hour → 429 (even from new IPs)", async () => {
+    for (let i = 0; i < 5; i++) expect((await newKey()).res.status).toBe(200);
+    expect((await newKey()).res.status).toBe(429);
+  });
+
+  it("6th create from one IP in an hour → 429 (even for new wallets)", async () => {
+    const wallet = (i: number) => `0x${String(i + 2).repeat(40)}` as `0x${string}`;
+    for (let i = 0; i < 5; i++) expect((await create(post("/api/session-key", { wallet: wallet(i) }, "9.9.9.9"))).status).toBe(200);
+    expect((await create(post("/api/session-key", { wallet: wallet(5) }, "9.9.9.9"))).status).toBe(429);
+  });
+});
+
+describe("POST /api/session-key/activate", () => {
+  it("409 when the KeyStore does not hold the key; nothing is created", async () => {
+    const { body } = await newKey();
+    vi.mocked(isSessionValid).mockResolvedValueOnce(false);
+    const res = await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: body.sessionAddress, preset: "balanced" }));
+    expect(res.status).toBe(409);
+    expect(await db.select().from(s.portfolios)).toHaveLength(0);
+    const [row] = await db.select().from(s.sessionKeys);
+    expect(row.status).toBe("pending");
+  });
+
+  it("success: checks the keyId derived from the sealed secret, sets the auth cookie, creates one portfolio with the preset", async () => {
+    const { body } = await newKey();
+    const res = await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: body.sessionAddress, preset: "balanced" }));
+    expect(res.status).toBe(200);
+    expect(isSessionValid).toHaveBeenCalledWith(W, sessionKeyId(body.sessionPublicKey));
+    const cookie = res.headers.get("set-cookie")!;
+    expect(readAuthWallet(new Request("http://x", { headers: { cookie: cookie.split(";")[0] } }))).toBe(W);
+    const { portfolioId } = await res.json();
+    const ps = await db.select().from(s.portfolios);
+    expect(ps).toHaveLength(1);
+    expect([ps[0].id, ps[0].preset, ps[0].targets]).toEqual([portfolioId, "balanced", PRESETS.balanced]);
+    const [row] = await db.select().from(s.sessionKeys);
+    expect(row.status).toBe("active");
+    expect(row.caps).toEqual(body.caps);
+  });
+
+  it("second activate with a preset while a live portfolio exists → 409; the running session is untouched", async () => {
+    const a = (await newKey()).body;
+    await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: a.sessionAddress, preset: "balanced" }));
+    const b = (await newKey()).body;
+    const res = await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: b.sessionAddress, preset: "growth" }));
+    expect(res.status).toBe(409);
+    expect(await db.select().from(s.portfolios)).toHaveLength(1);
+    const [first] = await db.select().from(s.sessionKeys).where(eq(s.sessionKeys.address, a.sessionAddress.toLowerCase()));
+    expect(first.status).toBe("active");
+  });
+
+  it("renewal: activate without a preset keeps the portfolio and swaps the active session", async () => {
+    const a = (await newKey()).body;
+    await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: a.sessionAddress, preset: "balanced" }));
+    const b = (await newKey()).body;
+    const res = await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: b.sessionAddress }));
+    expect(res.status).toBe(200);
+    expect(await db.select().from(s.portfolios)).toHaveLength(1);
+    const rows = await db.select().from(s.sessionKeys);
+    expect(Object.fromEntries(rows.map((r) => [r.address, [r.status, r.secretEnc === null]]))).toEqual({
+      [a.sessionAddress.toLowerCase()]: ["revoked", true],
+      [b.sessionAddress.toLowerCase()]: ["active", false],
+    });
+  });
+
+  it("400 on an unknown preset or bad address; 404 for an unknown session; no-preset activate without a portfolio → 400", async () => {
+    const { body } = await newKey();
+    const act = (b: unknown) => activate(post("/api/session-key/activate", b)).then((r) => r.status);
+    expect(await act({ wallet: W, sessionAddress: body.sessionAddress, preset: "yolo" })).toBe(400);
+    expect(await act({ wallet: "nope", sessionAddress: body.sessionAddress, preset: "balanced" })).toBe(400);
+    expect(await act({ wallet: W, sessionAddress: `0x${"3".repeat(40)}`, preset: "balanced" })).toBe(404);
+    expect(await act({ wallet: W, sessionAddress: body.sessionAddress })).toBe(400);
+  });
+});

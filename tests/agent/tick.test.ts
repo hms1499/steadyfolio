@@ -90,7 +90,7 @@ describe("runTick", () => {
     expect(t.exec.mock.calls[0]).toEqual([expect.objectContaining({
       sessionSecret: SECRET, wallet: "0x1111111111111111111111111111111111111111", sessionAddress: SESSION_ADDR, calls,
       expiry: Date.parse("2026-12-20T00:00:00Z") / 1000, celoUsd: 0.5,
-      permissions: { spend: [{ token: "0x471EcE3750Da237f93B8E339c536989b8978a438", limit: 10n ** 18n, period: "day" }] },
+      caps: [{ token: "0x471EcE3750Da237f93B8E339c536989b8978a438", limit: 10n ** 18n, period: "day" }],
     })]);
     const [pid, orders, reason] = t.repo.insertPendingTrades.mock.calls[0] as unknown as [string, { asset: AssetId; side: string; amountIn: bigint }[], string];
     expect([pid, reason]).toEqual(["p1", "drift"]);

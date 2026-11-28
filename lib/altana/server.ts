@@ -1,11 +1,11 @@
 import {
-  CELO, NATIVE_TOKEN, altanaErrorOf, attributionCodes, attributionTag, createClient, signerFromPrivateKey, tagCalls,
-  type Call, type ExecuteResult, type Session, type SessionPermissions,
+  CELO, NATIVE_TOKEN, altanaErrorOf, createClient, signerFromPrivateKey,
+  type Call, type ExecuteResult, type Session, type SpendPermission,
 } from "@altananetwork/sdk";
 import {
-  BaseError, ContractFunctionRevertedError, encodeFunctionData, erc20Abi, formatUnits, parseEventLogs,
-  toFunctionSelector, type TransactionReceipt,
+  BaseError, ContractFunctionRevertedError, encodeFunctionData, erc20Abi, formatUnits, parseEventLogs, type TransactionReceipt,
 } from "viem";
+import { sessionPermissions, tagged } from "@/lib/altana/session";
 import { publicClient } from "@/lib/chain/client";
 import { guardAbi } from "@/lib/chain/guardAbi";
 import { isSessionValid, sessionKeyId } from "@/lib/chain/reads";
@@ -16,7 +16,6 @@ export type GuardCall = { path: Hex; amountIn: bigint; minOut: bigint; deadline:
 export type ExecResult = { status: "ok"; txHash: Hex; amountsOut: bigint[]; feeUsd: number }
   | { status: "failed"; kind: "session_invalid" | "transient"; code: string };
 
-const REBALANCE_SELECTOR = toFunctionSelector("rebalanceSwap(bytes,uint256,uint256,uint256)");
 const GUARD_MIN_NOTIONAL = 1_000_000n; // 1 USDT, the guard's minNotional
 // Fee in CELO: the 1 CELO fee reserve exists for this, and paying in USDT could starve the batch's buys.
 // The relay takes the first of these it accepts; the session must hold a spend cap on it (Task 8 grant).
@@ -102,10 +101,10 @@ const altanaIo: AltanaIo = {
 /**
  * One Altana `execute` from the user's wallet, signed by the session key, carrying every rebalanceSwap and the
  * ERC-8021 app code. The secret only lives in the SDK signer (non-enumerable); it never reaches a result or error.
- * `expiry`/`permissions` describe the grant (unix seconds; Task 8 caps) — the session-key descriptor the SDK sends.
+ * `expiry`/`caps` describe the grant (unix seconds; spend caps) — rebuilt into the same descriptor the browser granted.
  */
 export async function executeOrders(
-  a: { sessionSecret: Hex; wallet: Hex; sessionAddress: Hex; calls: GuardCall[]; expiry?: number; permissions?: SessionPermissions; celoUsd?: number },
+  a: { sessionSecret: Hex; wallet: Hex; sessionAddress: Hex; calls: GuardCall[]; expiry?: number; caps?: readonly SpendPermission[]; celoUsd?: number },
   io: AltanaIo = altanaIo,
 ): Promise<ExecResult> {
   const appCode = process.env.ATTRIBUTION_CODE;
@@ -118,15 +117,13 @@ export async function executeOrders(
     walletAddress: a.wallet,
     signer,
     publicKey: signer.publicKey,
-    permissions: { calls: [{ to: guard, signature: REBALANCE_SELECTOR }], ...(a.permissions?.spend ? { spend: a.permissions.spend } : {}) },
+    permissions: sessionPermissions(guard, a.caps ?? []),
     expiry: a.expiry ?? 0,
   };
-  const tag = attributionTag(attributionCodes(appCode)); // throws on a malformed code
-  const calls = tagCalls(a.calls.map((c) => ({
+  const calls = tagged(a.calls.map((c) => ({
     to: guard, value: 0n,
     data: encodeFunctionData({ abi: guardAbi, functionName: "rebalanceSwap", args: [c.path, c.amountIn, c.minOut, c.deadline] }),
-  })), tag, { session: true });
-  if (!calls.at(-1)?.data?.toLowerCase().endsWith(tag.slice(2).toLowerCase())) throw new Error("attribution tag missing: refusing to send");
+  })), appCode, { session: true });
 
   let res: ExecuteResult;
   try {

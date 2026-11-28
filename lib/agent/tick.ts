@@ -1,5 +1,5 @@
-import type { SessionPermissions } from "@altananetwork/sdk";
 import type { executeOrders, GuardCall, simulateCalls } from "@/lib/altana/server";
+import { capsFromJson } from "@/lib/altana/session";
 import { encodePath } from "@/lib/chain/path";
 import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
 import { ROUTES, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
@@ -51,12 +51,6 @@ function twapOut(asset: Risk, side: "buy" | "sell", price: number): (a: bigint) 
   const u = 10n ** BigInt(TOKENS.USDT.decimals);
   const x = 10n ** BigInt(TOKENS[asset].decimals);
   return side === "sell" ? (a) => (a * p * u) / (x * PRICE_SCALE) : (a) => (a * x * PRICE_SCALE) / (p * u);
-}
-
-/** Task 8 stores caps as JSON ({token, limit (decimal string), period}[]); the SDK wants bigint limits. */
-function permissionsFrom(caps: unknown): SessionPermissions | undefined {
-  if (!Array.isArray(caps)) return undefined;
-  return { spend: caps.map((c) => ({ limit: BigInt(c.limit), period: c.period, ...(c.token ? { token: c.token } : {}) })) };
 }
 
 async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
@@ -139,7 +133,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     const res = await d.exec({
       sessionSecret, wallet, sessionAddress: r.session.address as Hex, calls,
       expiry: r.session.expiresAt ? Math.floor(r.session.expiresAt.getTime() / 1000) : undefined,
-      permissions: permissionsFrom(r.session.caps), celoUsd: prices.CELO,
+      caps: capsFromJson(r.session.caps), celoUsd: prices.CELO,
     });
     const ids = pendingIds;
     pendingIds = []; // a result exists: never re-settle these as "failed" below

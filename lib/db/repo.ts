@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lt, lte, ne, notExists, or, sql, gt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, ne, notExists, or, sql, gt } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { Order } from "@/lib/rebalance/plan";
 import * as s from "./schema";
@@ -25,10 +25,44 @@ export function createRepo(db: Db) {
     ensureUser,
     createPortfolio,
 
-    async createPendingSession(wallet: `0x${string}`, address: `0x${string}`, secretEnc: string): Promise<string> {
-      const [r] = await db.insert(s.sessionKeys).values({ walletAddress: lc(wallet), address: lc(address), secretEnc })
+    // `grant` = the caps/expiry the browser will grant; activation copies them from this row.
+    async createPendingSession(wallet: `0x${string}`, address: `0x${string}`, secretEnc: string, grant?: { caps: unknown; expiresAt: Date }): Promise<string> {
+      const [r] = await db.insert(s.sessionKeys).values({ walletAddress: lc(wallet), address: lc(address), secretEnc, ...grant })
         .returning({ id: s.sessionKeys.id });
       return r.id;
+    },
+
+    async countSessionsSince(wallet: `0x${string}`, since: Date): Promise<number> {
+      const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(s.sessionKeys)
+        .where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), gte(s.sessionKeys.createdAt, since)));
+      return r.n;
+    },
+
+    async getPendingSession(wallet: `0x${string}`, address: `0x${string}`) {
+      const [r] = await db.select().from(s.sessionKeys)
+        .where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), eq(s.sessionKeys.address, lc(address)), eq(s.sessionKeys.status, "pending")));
+      return r;
+    },
+
+    async getActiveSession(wallet: `0x${string}`) {
+      const [r] = await db.select().from(s.sessionKeys).where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), eq(s.sessionKeys.status, "active")));
+      return r;
+    },
+
+    /** The wallet's active or paused portfolio (at most one, by unique index). */
+    async getLivePortfolio(wallet: `0x${string}`) {
+      const [r] = await db.select({ portfolio: s.portfolios }).from(s.portfolios)
+        .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
+        .where(and(eq(s.users.walletAddress, lc(wallet)), inArray(s.portfolios.status, ["active", "paused"])));
+      return r?.portfolio;
+    },
+
+    async updatePortfolio(id: string, set: { preset?: string; targets?: unknown; status?: "active" | "paused" | "revoked" }): Promise<void> {
+      await db.update(s.portfolios).set(set).where(eq(s.portfolios.id, id));
+    },
+
+    async recentTrades(portfolioId: string, limit = 50) {
+      return db.select().from(s.trades).where(eq(s.trades.portfolioId, portfolioId)).orderBy(desc(s.trades.createdAt)).limit(limit);
     },
 
     // Retires the wallet's other active sessions first so the one-active-per-wallet unique index never trips.
