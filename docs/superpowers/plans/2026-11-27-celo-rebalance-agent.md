@@ -119,7 +119,7 @@ Spikes, no TDD. Each subtask appends to `docs/verification-results.md`, which Ta
 
 #### 2.4 Organizer and exchange questions (user action)
 - [ ] **Step 1:** In t.me/celoagenthackathons ask: (a) does app-sponsored first-action gas keep a wallet "independent"; (b) the entry has ONE "Agent wallet" field ("the public address your agent sends its transactions from") — our agent acts from many users' Altana wallets under session keys; confirm that the team's own Altana wallet as the entry's agent wallet (ERC-8004 registered from it) plus tagged txs from user wallets is counted correctly. Record answers.
-- [ ] **Step 2:** Check Binance and one other exchange used in Vietnam for USDT and CELO withdrawals on the Celo network. Record.
+- [ ] **Step 2:** Check the major global exchanges (e.g. Binance, OKX, Bybit, Coinbase) for USDT and CELO withdrawals on the Celo network. Record.
 
 ---
 
@@ -421,7 +421,7 @@ export function sessionInvalidMessage(): string
 export function teamAlert(text: string): Promise<void>     // fetch Telegram sendMessage to TEAM_TELEGRAM_CHAT_ID; no-op if env missing
 ```
 
-- [ ] **Step 1: Failing tests:** a drift message lists each order's asset and USD (2 decimals), the drift in %, the fee, and a `https://celoscan.io/tx/` link; messages never contain "lợi nhuận đảm bảo" or "cam kết lãi".
+- [ ] **Step 1: Failing tests:** a drift message lists each order's asset and USD (2 decimals), the drift in %, the fee, and a `https://celoscan.io/tx/` link; messages never contain return promises such as "guaranteed profit" or "guaranteed returns".
 - [ ] **Step 2:** Run. Expected: FAIL. **Step 3:** Implement English templates and `teamAlert`; wire into tick deps. **Step 4:** Run. Expected: PASS.
 - [ ] **Step 5:** Manual: force a failing tick in preview; team chat receives the alert. Commit — `feat: notifications and team alerts`.
 
@@ -429,16 +429,16 @@ export function teamAlert(text: string): Promise<void>     // fetch Telegram sen
 
 ## Task 10: User interface (English)
 
-Each subtask ends with a manual check on the deployed preview with a fresh passkey wallet and small real funds, then a commit.
+Responsive: build every screen mobile-first and check it at 390 px and 1440 px (desktop: sidebar nav, onboarding stepper rail, two-column dashboard; see spec §5 Platforms/UX principles). Each subtask ends with a manual check on the deployed preview with a fresh passkey wallet and small real funds, then a commit.
 
 **Files:** `app/page.tsx`, `app/deposit/page.tsx`, `app/plan/page.tsx`, `app/approve/page.tsx`, `app/dashboard/page.tsx`, `app/_components/*`
 
 #### 10.1 Create wallet
-- [ ] **Step 1:** Landing: product in 3 lines (no return promises) + "Bắt đầu bằng Face ID" → `createPasskeyWallet` → store wallet address client-side → `/deposit`.
+- [ ] **Step 1:** Landing: product in 3 lines (no return promises) + "Create wallet with Face ID" → `createPasskeyWallet` → store wallet address client-side → `/deposit`.
 - [ ] **Step 2:** Manual: wallet address shown. Commit — `feat(ui): passkey wallet creation`.
 
 #### 10.2 Deposit
-- [ ] **Step 1:** Address + QR + copy; "Chỉ nạp USDT, chọn mạng CELO khi rút từ sàn"; "Nạp thêm 1–2 CELO để trả phí" (+ faucet link per 2.4); exchange guide per 2.4; poll `GET /api/holdings` until investable USDT ≥ 30 and CELO > fee reserve, then → `/plan`; warn if other tokens are detected.
+- [ ] **Step 1:** Address + QR + copy; "Send only USDT, and pick the Celo network when withdrawing from your exchange"; "Add 1–2 CELO for fees" (+ faucet link per 2.4); exchange guide per 2.4; poll `GET /api/holdings` until investable USDT ≥ 30 and CELO > fee reserve, then → `/plan`; warn if other tokens are detected.
 - [ ] **Step 2:** Manual with a real deposit. Commit — `feat(ui): deposit screen`.
 
 #### 10.3 Preset picker
@@ -450,12 +450,12 @@ Each subtask ends with a manual check on the deployed preview with a fresh passk
 - [ ] **Step 2:** Manual: KeyStore shows the grant; the next tick performs the initial allocation with tagged txs. Commit — `feat(ui): permission review and grant`.
 
 #### 10.5 Dashboard
-- [ ] **Step 1:** Total USD (investable), per-asset bars current vs target, max drift vs 5%, last rebalance, activity feed (trades + notifications, celoscan links), session expiry, "Cập nhật giới hạn" banner when `needsLimitUpdate`.
+- [ ] **Step 1:** Total USD (investable), per-asset bars current vs target, max drift vs 5%, last rebalance, activity feed (trades + notifications, celoscan links), session expiry, "Update limits" banner when `needsLimitUpdate`.
 - [ ] **Step 2:** Manual against on-chain balances. Commit — `feat(ui): dashboard`.
 
 #### 10.6 Owner actions
-- [ ] **Step 1:** "Nạp thêm" (address); "Đổi mẫu" (PATCH preset); "Rút về USDT" (amount + checksummed address + confirm → `planWithdrawToUsdt` → `buildWithdrawCalls`); "Dừng" (Altana revoke + `buildStopCalls` → PATCH `revoked`); "Cập nhật giới hạn" (`buildLimitUpdateCalls` + new session grant; note increases apply after 24 h).
-- [ ] **Step 2:** Manual each action on mainnet with small amounts; after "Dừng" the next tick does not process the portfolio. Commit — `feat(ui): owner actions`.
+- [ ] **Step 1:** "Deposit more" (address); "Change portfolio" (PATCH preset); "Withdraw to USDT" (amount + checksummed address + confirm → `planWithdrawToUsdt` → `buildWithdrawCalls`); "Stop agent" (Altana revoke + `buildStopCalls` → PATCH `revoked`); "Update limits" (`buildLimitUpdateCalls` + new session grant; note increases apply after 24 h).
+- [ ] **Step 2:** Manual each action on mainnet with small amounts; after "Stop agent" the next tick does not process the portfolio. Commit — `feat(ui): owner actions`.
 
 ---
 
@@ -477,7 +477,7 @@ Each subtask ends with a manual check on the deployed preview with a fresh passk
 
 ## Task 12: Pilot with real users (user-led)
 
-- [ ] **Step 1:** Recruit the first community and the named user; share the link and a short Vietnamese guide (USDT + 1–2 CELO on the Celo network).
+- [ ] **Step 1:** Recruit the first community and the named user; share the link and a short English guide (USDT + 1–2 CELO on the Celo network).
 - [ ] **Step 2:** For each wallet, confirm its funding source is not a team address (celoscan inbound transfers); list in README.
 - [ ] **Step 3:** Watch team alerts; spot-check tags with `verifyTx`; fix issues as new tasks.
 

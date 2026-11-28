@@ -6,7 +6,7 @@
 
 ## 1. Intent and why
 
-Everyday crypto users (starting with the Vietnamese community) want to hold a small portfolio of **USDT + gold (XAUt0) + CELO** at a preset allocation, but they don't have time to watch it and don't want to hand funds to an exchange or a custodial bot. An agent **rebalances the portfolio** automatically when weights drift, acting from the **user's own Altana wallet** under a tightly scoped **session key** (may only call our guard contract, daily cap, 30-day expiry, instant revoke).
+Everyday crypto users worldwide want to hold a small portfolio of **USDT + gold (XAUt0) + CELO** at a preset allocation, but they don't have time to watch it and don't want to hand funds to an exchange or a custodial bot. An agent **rebalances the portfolio** automatically when weights drift, acting from the **user's own Altana wallet** under a tightly scoped **session key** (may only call our guard contract, daily cap, 30-day expiry, instant revoke).
 
 This is a **real MVP** (real users, real funds on Celo mainnet), not a demo. Core value: keep the risk level the user chose, "sell high, buy low" automatically, funds never leave the wallet. **No return promises** (evidence that rebalancing beats buy-and-hold is weak; the credible benefits are risk control and discipline).
 
@@ -15,7 +15,7 @@ Track judging (25% each): quality of execution, clear value proposition, initial
 ## 2. Goals / Non-goals / Anti-goals
 
 **Goals**
-- A user without deep crypto knowledge onboards in minutes: create wallet with Face ID, deposit USDT (+ a little CELO for fees), pick a preset, approve permissions.
+- A user without deep crypto knowledge onboards in minutes, on phone or desktop: create wallet with Face ID, deposit USDT (+ a little CELO for fees), pick a preset, approve permissions.
 - The agent rebalances automatically, safely and transparently (every trade has a reason and a celoscan link).
 - Real users onboarding by ~2 Dec; by 7 Dec: 10–20 independent wallets (not funded by the team) running, with ERC-8021-tagged transactions; at least one named user.
 
@@ -87,10 +87,12 @@ Track judging (25% each): quality of execution, clear value proposition, initial
 | Slippage | `minOut` ≤ 1% below quote; guard band vs TWAP = Σ hop fee bps + 75 bps |
 | Trade size | Sized by quote impact: if QuoterV2 vs TWAP mid > 50 bps, halve the order (≤ 3 times); remainder next tick |
 | Execution | All orders of one rebalance go in **one** Altana `execute` (sells first, buys funded from the sells' `minOut`) |
-| Withdraw | "Rút về USDT": owner-signed batch of guard swaps (overweight first) → USDT, then `USDT.transfer(to)` to a checksummed address after a confirm step |
+| Withdraw | "Withdraw to USDT": owner-signed batch of guard swaps (overweight first) → USDT, then `USDT.transfer(to)` to a checksummed address after a confirm step |
 | Session | One session per portfolio; guard-only; 30-day expiry |
 | App fee | $0 during the hackathon |
 | Notifications | In-app activity feed (English, templated). Team gets Telegram alerts on errors. User Telegram is post-MVP |
+| Platforms | Responsive web app for a global audience: mobile-first; desktop (≥ 1024 px) gets a sidebar, an onboarding stepper rail and a two-column dashboard. Same flow and copy on both |
+| UX principles | Clear UI, easy-to-understand UX: plain language first (e.g. "Gold is 36% of your portfolio, target 30%"), protocol terms (TWAP, setLimits, session key, ERC-8021) only behind a "Technical details" disclosure; every main screen answers "is my money safe, what is the agent doing, what happens next"; every onboarding step has Back |
 | UI language | English (global audience); clearly state XAUt0 tracks world gold, not physical or local gold (e.g. SJC); no return promises |
 | First-time CELO | The team does not send funds/CELO to user wallets. Users bring a little CELO or claim it from the public hackathon faucet. If organizers confirm gas sponsorship keeps wallets "independent", the app may sponsor the first action |
 
@@ -171,7 +173,7 @@ Team alerts: Telegram (team chat only)
 6. Do popular exchanges support USDT and CELO withdrawals on the Celo network (deposit guide).
 
 ## 8. Tech stack
-- **Frontend:** Next.js (App Router, TypeScript), Tailwind, Altana passkey wallet in the browser.
+- **Frontend:** Next.js (App Router, TypeScript), Tailwind, Altana passkey wallet in the browser; responsive (mobile + desktop).
 - **Backend:** Next.js API routes on Vercel (Node runtime); auth cookie signed with HMAC (`AUTH_SECRET`), issued on session activation.
 - **Database:** Neon Postgres (Vercel Marketplace), Drizzle ORM + `@neondatabase/serverless` (HTTP driver).
 - **Scheduler:** GitHub Actions cron every 15 min + cron-job.org as a second caller (Vercel Schedules on Pro later).
