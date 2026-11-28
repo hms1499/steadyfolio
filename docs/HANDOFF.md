@@ -1,0 +1,72 @@
+# Handoff
+
+Living status file so any agent (any vendor) can pick up where the last one stopped.
+**Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
+
+Last updated: 2026-11-28, after commit `e95a9c1`.
+
+## Status by plan task
+
+Plan checkboxes are not ticked; this table and `git log` are the source of truth.
+
+| Task | State | Notes |
+|---|---|---|
+| 1 Setup / enrollment | done (code) | Loops entry not created yet: needs agent wallet, ERC-8004 id, named user, contacts, X handles (user action). |
+| 2.1 Altana spike | **not done** | Needs the user: passkey device + small real funds. See "Blockers". |
+| 2.2 Pools / 2.3 CELO fork | done | `docs/verification-results.md`. Decision: 3 assets; CELO fork transfers don't work in forge, so CELO paths are checked live (3.6). |
+| 2.4 Organizer / exchange questions | **not done** | User action. |
+| 3.1–3.5 Guard contract | done | `contracts/src/RebalanceGuard.sol`, tests pass. |
+| 3.6 Oracle prep, deploy, live checks | **not done** | Scripts exist (`contracts/script/`), nothing broadcast. Needs user OK + deployer/guardian keys. Sets `GUARD_ADDRESS`. |
+| 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
+| 5 Chain reads | done | `lib/chain/*`. |
+| 6 DB, sealed secrets, auth cookie | done | Neon/Drizzle, `lib/db/*`, `lib/crypto/sealed.ts`, `lib/auth.ts`. |
+| 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Not deployed to Vercel yet; cron-job.org job not created. |
+| 8 APIs + client call builders | done | `app/api/*`, `lib/altana/client.ts`. `POST /api/session-key` also returns `guard` and `maxNotionalPerDayUsdt` (decimal string, USDT raw) for the onboarding batch. |
+| 9 Notifications + team alerts | done | `lib/notify/messages.ts`, `lib/notify/alert.ts` (Telegram; logs to stderr if env missing). Manual check in preview pending. |
+| 10 UI | **in progress, nothing committed** | See "Next step". |
+| 11.1 ERC-8004 | route done | `app/agent-registration.json/route.ts` (reads `AGENT_ID` env). `scripts/register-agent.ts` not written; registering is a mainnet tx (user OK). |
+| 11.2 README / submission | not done | |
+| 12 Pilot | not started | User-led. |
+| 13 Post-MVP | not started | Only after 12 has real users. |
+
+Verified at `e95a9c1`: `npm test` 162 passed (5 skipped integration), `npm run build` ok, `npm run lint` 0 errors (1 old warning: unused `ne` import in `lib/db/repo.ts`). Local `main` is 38 commits ahead (with the handoff commit) of `origin/main` (not pushed).
+
+## Next step: Task 10 UI (start at 10.1–10.4, onboarding first)
+
+Pages per plan: `app/page.tsx` (create wallet), `app/deposit/page.tsx`, `app/plan/page.tsx` (preset), `app/approve/page.tsx` (permission + grant), `app/dashboard/page.tsx`, shared bits in `app/_components/`. Mobile-first, check 390 px and 1440 px.
+
+### Altana SDK facts (read from `node_modules/@altananetwork/sdk/dist/*.d.ts`, not yet tried live)
+- Browser client: `createClient({ chains: [CELO], attribution: false, agentIdentity: false })`.
+  - `attribution: false` because owner batches are already tagged by `lib/altana/client.ts` (`ownerTagged`).
+  - `agentIdentity: false` because the default auto-registers every new user wallet as an ERC-8004 agent in an extra, **untagged** tx.
+- Create: `client.createPasskeyWallet({ name: "Steadyfolio" })` → `{ wallet: { address }, signer }` (signer is a `PasskeySigner` with a public `credential` `{kind:"webauthn", id, publicKey, rpId}`).
+- Persist across reloads: store `wallet.address` + `signer.credential` (public data only) in `localStorage`; rebuild with `signerFromPasskey(credential)`. Other device: `client.recoverFromPasskey()` (one prompt).
+- Owner batch: `client.execute({ wallet, signer, calls })` → `{ status: "PENDING"|"CONFIRMED"|"FAILED", transactionHash }`.
+- Grant: `client.grantSession({ wallet, signer, ...buildSessionGrant({...}) })`. Pass no `feeToken`.
+- Revoke: `client.revokeSession({ wallet, signer, session: <Session | Hex> })`.
+- **Risk to verify in 2.1**: `grantSession` / `revokeSession` never receive the client's attribution (see `client.js`), so those legs are likely untagged. Record it; ask the user/organizers whether that matters.
+
+### Onboarding flow (10.4)
+1. `POST /api/session-key {wallet}` → `{sessionAddress, sessionPublicKey, caps, expiry, guard, maxNotionalPerDayUsdt}` (400 `below_minimum` if investable < $30).
+2. `client.execute` with `buildOnboardingCalls({ guard, tokens: ASSETS.map(a => TOKENS[a].address), maxNotionalPerDayUsdt: BigInt(...) })`; require `CONFIRMED`.
+3. `client.grantSession` with `buildSessionGrant({ sessionAddress, sessionPublicKey, guard, caps: capsFromJson(caps), expiry })`.
+4. `POST /api/session-key/activate {wallet, sessionAddress, preset}` (sets the auth cookie; retry a few times on 409 in case the RPC lags the grant) → `/dashboard`.
+Deposit gate (10.2): poll `GET /api/holdings?wallet=` until investable USDT ≥ 30 and CELO > 1 (fee reserve).
+
+### Known gaps to decide while building
+- Dashboard activity: `/api/portfolio` returns trades but not notifications.
+- No sign-in for a returning user on a new device: the auth cookie only comes from activate.
+- Withdraw (10.6) needs sized guard calls (quotes); `lib/chain/reads.ts` is server-side (`CELO_RPC_URL`), so likely a small server endpoint that returns the planned calls.
+- QR code on deposit: no QR library installed; mockup's desktop shows one.
+
+### Visual design (from the private mockup, summarized here)
+Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, pop `#f4eddd`, line `#bdb199` (1 px rules), muted `#655d4f`, ink `#322e25`, spot blue `#005fb0`, on-spot `#fff7e9`, danger `#b53124`, notice banner `#0667dc` with dot grid, gold `#d9a441`. Asset colours: USDT = ink, gold = `#d9a441`, CELO = spot; always with a text label. Radius 0, no soft shadows or gradients; button hover = 4 px solid offset shadow. Fonts: IBM Plex Mono (body 13 px), Pixelify Sans (logo + numbers only), Arial 700 (headings). Cards have a top "terminal bar" (`>_ agent.status`). Eyebrows like `01 / Create wallet`, step code `[ 01 / 04 ]`. Phone: bottom tab nav (Overview / Activity / Withdraw / Access). Desktop: top bar, onboarding step rail on the left, two-column dashboard. Copy: plain language first, protocol terms behind "Technical details"; every onboarding step has Back.
+
+## Blockers needing the user
+- 2.1 Altana spike (passkey device, ~$5 of USDT + some CELO), decides real fees and whether grant goes to an external address.
+- 3.6 guard deploy: keys `AGENT_OWNER_KEY` / `GUARDIAN_KEY` / `GUARDIAN_ADDRESS` local only, explicit OK before broadcasting.
+- 2.4 questions to organizers; Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
+- Funding of the team agent wallet and the payout wallet choice (ask the user; not recorded in the repo).
+
+## Env vars
+See `.env.example` (all names, comments). Server-only secrets never go to the browser; `NEXT_PUBLIC_ATTRIBUTION_CODE` is the only public one so far.
