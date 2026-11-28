@@ -1,4 +1,5 @@
-import { doublePrecision, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { doublePrecision, index, uniqueIndex, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const id = () => uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -21,11 +22,13 @@ export const portfolios = pgTable("portfolios", {
   failCount: integer("fail_count").notNull().default(0),
   lockedUntil: ts("locked_until"),
   createdAt: createdAt(),
-});
+}, (t) => [uniqueIndex("portfolios_one_live_per_user").on(t.userId).where(sql`${t.status} in ('active','paused')`)]);
 
 export const sessionKeys = pgTable("session_keys", {
   id: id(),
-  portfolioId: uuid("portfolio_id").references(() => portfolios.id), // null while pending (no portfolio yet)
+  // Unused for now: a session exists before its portfolio, so runnable portfolios are joined to sessions by
+  // wallet_address (users.wallet_address). Task 8 may fill this once the portfolio is created.
+  portfolioId: uuid("portfolio_id").references(() => portfolios.id),
   walletAddress: text("wallet_address").notNull(),
   address: text("address").notNull(),
   secretEnc: text("secret_enc"),
@@ -33,7 +36,7 @@ export const sessionKeys = pgTable("session_keys", {
   caps: jsonb("caps"),
   status: text("status", { enum: ["pending", "active", "invalid", "revoked"] }).notNull().default("pending"),
   createdAt: createdAt(),
-}, (t) => [index("session_keys_wallet_idx").on(t.walletAddress)]);
+}, (t) => [index("session_keys_wallet_idx").on(t.walletAddress), uniqueIndex("session_keys_one_active_per_wallet").on(t.walletAddress).where(sql`${t.status} = 'active'`)]);
 
 export const trades = pgTable("trades", {
   id: id(),

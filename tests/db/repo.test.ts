@@ -120,4 +120,53 @@ describe("repo", () => {
     await repo.addNotification(userId, "hi");
     expect(await db.select().from(s.notifications)).toHaveLength(1);
   });
+
+  it("expireSessions nulls secret of expired active sessions only", async () => {
+    const { sid } = await setup(at(100));
+    expect(await repo.expireSessions(at(99))).toBe(0);
+    expect(await repo.expireSessions(at(100))).toBe(1);
+    const [row] = await db.select().from(s.sessionKeys).where(eq(s.sessionKeys.id, sid));
+    expect([row.status, row.secretEnc]).toEqual(["invalid", null]);
+  });
+
+  it("tryLock re-checks runnability", async () => {
+    const { pid } = await setup(at(10 * 86400));
+    expect(await repo.tryLockPortfolio(pid, 600, t0)).toBe(true);
+    await repo.markRebalanced(pid, t0);
+    await repo.unlockPortfolio(pid);
+    expect(await repo.tryLockPortfolio(pid, 600, at(60))).toBe(false); // cooldown
+    expect(await repo.tryLockPortfolio(pid, 600, at(3600))).toBe(true);
+    await repo.unlockPortfolio(pid);
+    await repo.scheduleRetry(pid, at(9000));
+    expect(await repo.tryLockPortfolio(pid, 600, at(8000))).toBe(false);
+    expect(await repo.tryLockPortfolio(pid, 600, at(9000))).toBe(true);
+    await repo.unlockPortfolio(pid);
+    await repo.insertPendingTrades(pid, [{ asset: "CELO", side: "buy", amountIn: 1n, usd: 1 }], "drift");
+    expect(await repo.tryLockPortfolio(pid, 600, at(20000))).toBe(false);
+  });
+
+  it("tryLock false for paused portfolio or expired session", async () => {
+    const { pid } = await setup(at(100));
+    expect(await repo.tryLockPortfolio(pid, 600, at(100))).toBe(false);
+    await db.update(s.portfolios).set({ status: "paused" }).where(eq(s.portfolios.id, pid));
+    expect(await repo.tryLockPortfolio(pid, 600, t0)).toBe(false);
+  });
+
+  it("DB prevents two active sessions per wallet and two live portfolios per user", async () => {
+    const { userId } = await setup();
+    await expect(db.insert(s.sessionKeys).values({ walletAddress: W, address: "0x4", status: "active" })).rejects.toThrow();
+    await expect(repo.createPortfolio(userId, "balanced", {})).rejects.toThrow();
+    await db.update(s.portfolios).set({ status: "revoked" }).where(eq(s.portfolios.userId, userId));
+    await repo.createPortfolio(userId, "balanced", {}); // allowed once the old one is revoked
+  });
+
+  it("settleTrades records fee once, tx hash on all", async () => {
+    const { pid } = await setup();
+    const o = { asset: "CELO", side: "buy", amountIn: 1n, usd: 1 } as const;
+    const ids = await repo.insertPendingTrades(pid, [o, o], "drift");
+    await repo.settleTrades(ids, { status: "ok", txHash: "0xab", feeUsd: 0.5 });
+    const rows = await db.select().from(s.trades);
+    expect(rows.map((r) => r.txHash)).toEqual(["0xab", "0xab"]);
+    expect(rows.map((r) => r.feeUsd).sort()).toEqual([0.5, null]);
+  });
 });

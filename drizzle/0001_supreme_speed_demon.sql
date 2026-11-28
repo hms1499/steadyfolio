@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "portfolios_one_live_per_user" ON "portfolios" USING btree ("user_id") WHERE "portfolios"."status" in ('active','paused');--> statement-breakpoint
+CREATE UNIQUE INDEX "session_keys_one_active_per_wallet" ON "session_keys" USING btree ("wallet_address") WHERE "session_keys"."status" = 'active';

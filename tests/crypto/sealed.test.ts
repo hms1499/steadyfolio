@@ -17,4 +17,10 @@ describe("sealed", () => {
     expect(() => seal("a", randomBytes(16).toString("base64"))).toThrow();
     expect(() => unseal("v2:abc", key)).toThrow();
   });
+  it("aad must match", () => {
+    const s = seal("a", key, "0xabc");
+    expect(unseal(s, key, "0xabc")).toBe("a");
+    expect(() => unseal(s, key, "0xabd")).toThrow();
+    expect(() => unseal(s, key)).toThrow();
+  });
 });

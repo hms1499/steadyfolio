@@ -31,14 +31,22 @@ export function createRepo(db: Db) {
       return r.id;
     },
 
-    // Activates the pending key, then retires any other live session of the same wallet (one active key per wallet).
+    // Retires the wallet's other active sessions first so the one-active-per-wallet unique index never trips.
     async activateSession(wallet: `0x${string}`, address: `0x${string}`, expiresAt: Date, caps: unknown): Promise<void> {
-      const rows = await db.update(s.sessionKeys).set({ status: "active", expiresAt, caps })
-        .where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), eq(s.sessionKeys.address, lc(address)), eq(s.sessionKeys.status, "pending")))
-        .returning({ id: s.sessionKeys.id });
-      if (!rows.length) throw new Error("no pending session for wallet/address");
+      const w = lc(wallet);
+      const pending = and(eq(s.sessionKeys.walletAddress, w), eq(s.sessionKeys.address, lc(address)), eq(s.sessionKeys.status, "pending"));
+      const [p] = await db.select({ id: s.sessionKeys.id }).from(s.sessionKeys).where(pending);
+      if (!p) throw new Error("no pending session for wallet/address");
       await db.update(s.sessionKeys).set({ status: "revoked", secretEnc: null })
-        .where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), eq(s.sessionKeys.status, "active"), ne(s.sessionKeys.id, rows[0].id)));
+        .where(and(eq(s.sessionKeys.walletAddress, w), eq(s.sessionKeys.status, "active")));
+      await db.update(s.sessionKeys).set({ status: "active", expiresAt, caps }).where(eq(s.sessionKeys.id, p.id));
+    },
+
+    // Spec 6.1.6: expired sessions lose their secret.
+    async expireSessions(now: Date): Promise<number> {
+      const rows = await db.update(s.sessionKeys).set({ status: "invalid", secretEnc: null })
+        .where(and(eq(s.sessionKeys.status, "active"), lte(s.sessionKeys.expiresAt, now))).returning({ id: s.sessionKeys.id });
+      return rows.length;
     },
 
     async setSessionStatus(sessionId: string, status: "invalid" | "revoked"): Promise<void> {
@@ -67,10 +75,20 @@ export function createRepo(db: Db) {
       return rows;
     },
 
-    // One atomic statement (Neon HTTP has no interactive transactions).
+    // One atomic statement (Neon HTTP has no interactive transactions): lock condition + full runnability re-check.
     async tryLockPortfolio(id: string, ttlSec: number, now: Date): Promise<boolean> {
+      const cooled = new Date(now.getTime() - COOLDOWN_SEC * 1000);
       const rows = await db.update(s.portfolios).set({ lockedUntil: new Date(now.getTime() + ttlSec * 1000) })
-        .where(and(eq(s.portfolios.id, id), or(isNull(s.portfolios.lockedUntil), lt(s.portfolios.lockedUntil, now))))
+        .where(and(
+          eq(s.portfolios.id, id),
+          or(isNull(s.portfolios.lockedUntil), lt(s.portfolios.lockedUntil, now)),
+          eq(s.portfolios.status, "active"),
+          or(isNull(s.portfolios.lastRebalanceAt), lte(s.portfolios.lastRebalanceAt, cooled)),
+          or(isNull(s.portfolios.nextAttemptAt), lte(s.portfolios.nextAttemptAt, now)),
+          sql`not exists (select 1 from trades where trades.portfolio_id = portfolios.id and trades.status = 'pending')`,
+          sql`exists (select 1 from session_keys sk join users u on u.wallet_address = sk.wallet_address
+                      where u.id = portfolios.user_id and sk.status = 'active' and sk.expires_at > ${now.toISOString()}::timestamptz)`,
+        ))
         .returning({ id: s.portfolios.id });
       return rows.length === 1;
     },
@@ -87,11 +105,12 @@ export function createRepo(db: Db) {
       return rows.map((r) => r.id);
     },
 
+    // `ids` must be in insert order (amountsOut aligns by index). The tx fee is recorded once, on the first row.
     async settleTrades(ids: string[], r: { status: "ok" | "failed"; txHash?: string; amountsOut?: bigint[]; feeUsd?: number; error?: string }): Promise<void> {
       for (const [i, id] of ids.entries()) {
         await db.update(s.trades).set({
           status: r.status, txHash: r.txHash ?? null, amountOut: r.amountsOut?.[i]?.toString() ?? null,
-          feeUsd: r.feeUsd ?? null, error: r.error ?? null,
+          feeUsd: i === 0 ? (r.feeUsd ?? null) : null, error: r.error ?? null,
         }).where(eq(s.trades.id, id));
       }
     },
