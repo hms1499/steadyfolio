@@ -2,11 +2,112 @@
 
 > Set your mix. Stay steady.
 
-An agent that keeps a USDT / gold (XAUt0) / CELO portfolio at the allocation you chose, rebalancing from **your own Altana wallet** on Celo mainnet under a scoped session key and a non-custodial guard contract.
+Steadyfolio is an agent that keeps a USDT / gold (XAUt0) / CELO portfolio at the split you chose. It rebalances **inside your own Altana passkey wallet** on Celo mainnet. The agent holds only a scoped session key, and that key can call just one function: a non-custodial guard contract that swaps between your own assets.
 
-Built for the [Agents Open for Business](https://www.loops.house/agents-open-for-business) hackathon — track **Altana Smart Agentic Wallets**.
+**For whom:** people who hold savings in dollar stablecoins and want some gold and CELO exposure. They don't want to watch prices or hand their funds to anyone. **Why it beats today:** the usual way is to rebalance by hand on an exchange, which is custodial, skipped in practice, and costly in time. With Steadyfolio, funds never leave the user's wallet and the chain enforces what the agent may do. Every trade is tagged and visible on Celoscan.
 
-- Design: [`docs/superpowers/specs/2026-11-27-celo-rebalance-agent-design.md`](docs/superpowers/specs/2026-11-27-celo-rebalance-agent-design.md)
-- Implementation plan: [`docs/superpowers/plans/2026-11-27-celo-rebalance-agent.md`](docs/superpowers/plans/2026-11-27-celo-rebalance-agent.md)
+XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical or local gold such as SJC bars. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
 
-Status: work in progress.
+Built for [Agents Open for Business](https://www.loops.house/agents-open-for-business), track **Altana Smart Agentic Wallets**.
+
+| | |
+|---|---|
+| App | TBD (Vercel deploy pending) |
+| Guard contract | TBD (`contracts/src/RebalanceGuard.sol`, verified on Celoscan after deploy) |
+| ERC-8004 agent | TBD: registered from the agent wallet with `scripts/register-agent.mts` |
+| Agent wallet / payout | `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78` |
+| ERC-8021 attribution tag | `celo_400e6a5862d6` |
+
+## How it works
+
+1. **Create a wallet**: an Altana passkey wallet (Face ID / Touch ID / Windows Hello, no seed phrase).
+2. **Deposit**: at least 30 USDT plus 1–2 CELO for fees, sent on the Celo network. 1 CELO is always kept as a fee reserve and never sold.
+3. **Pick a preset** (USDT / gold / CELO): Defensive 60/30/10, Balanced 40/30/30, Growth 30/40/30.
+4. **Grant access** with your passkey:
+   - one owner batch approves the guard for each token and sets the guard's daily limits;
+   - a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry.
+5. **Every 15 minutes** the agent checks each portfolio. When any asset drifts more than 5 points from its target (at most once an hour), it sells the overweight assets and buys the underweight ones. All of this goes out as one tagged Altana `execute` from the user's wallet.
+6. **Owner actions** are always available from the dashboard, signed by the user's passkey: change preset, withdraw to USDT, update limits, and stop the agent (pause, revoke the session, remove the guard approvals).
+
+## Architecture
+
+```
+Browser (Next.js, passkey) ──► Vercel: UI + /api/session-key, /api/session-key/activate,
+                                       /api/portfolio, /api/holdings, /api/withdraw-plan, /api/tick
+                                         │        ▲ POST every 15 min (GitHub Actions + cron-job.org)
+                                         ├── Neon Postgres (portfolios, sealed session keys, trades)
+                                         └── Celo RPC
+Celo mainnet: Altana relay ─► user's Altana wallet ─► RebalanceGuard ─► Uniswap V3 SwapRouter02
+              Altana KeyStore (session permissions) · ERC-8004 identity · ERC-8021 tag on every tx
+```
+
+- **Relayer:** Altana's relay submits each user operation and pays gas from the user's wallet, in CELO. The agent never holds user funds or gas money, and the team never sends funds to user wallets, so every user wallet stays independent.
+- **Session keys** are generated on the server, sealed with AES-256-GCM, and never logged or returned by an API. They never reach the browser. The secret is deleted on revoke, invalidation or expiry. Activation is proven on-chain: the server checks the Altana KeyStore before it trusts a grant.
+- **Agent tick** (`lib/agent/tick.ts`):
+  - reads balances, 30-minute TWAP prices and the guard's remaining limits;
+  - plans sells first and funds buys from the sells' `minOut`;
+  - sizes each order by quote impact (≤ 50 bps) and simulates it;
+  - sends one tagged batch per wallet.
+  - A transient revert (price band, daily limit) leaves the session active and retries after an hour. Only an invalid, expired or revoked key stops the portfolio.
+- **Guard** (`contracts/src/RebalanceGuard.sol`) is immutable:
+  - the output of a swap always goes back to the caller (no recipient parameter);
+  - only allowlisted direct pools are used (XAUt0/USDT 0.3%, CELO/USDT 0.01%), and every path starts or ends in USDT;
+  - each swap must land within (pool fee + 0.75%) of the 30-minute TWAP;
+  - per-wallet daily notional and swap-count limits apply, and limit increases are delayed 24 h;
+  - a guardian may only pause and unpause.
+
+## Security model
+
+| Actor | Can | Cannot |
+|---|---|---|
+| Owner (passkey) | Deposit, withdraw, change preset, set limits, revoke | — |
+| Agent (server-held session key) | Call `guard.rebalanceSwap` within the session caps and guard limits | Move funds out, call any other function or contract, raise its limits |
+| Attacker holding a session key (or the DB plus `SESSION_ENC_KEY`) | Swap between the wallet's own assets near the TWAP price | Withdraw funds. Worst case: per swap ≤ pool fee + 75 bps vs TWAP (≈ 1.05% on XAUt0/USDT, ≈ 0.76% on CELO/USDT), times the daily notional cap (≈ 50% of the portfolio), so **≈ 0.5% of the portfolio per day** (≈ 1% across a UTC day boundary), plus up to 24 relay fees a day, until the user revokes or the guardian pauses |
+| Guardian | Pause / unpause swaps | Anything else |
+
+## Verify the tags
+
+Every transaction Steadyfolio causes carries the ERC-8021 tag `celo_400e6a5862d6`:
+- agent rebalances: the Altana `execute` `appCode`;
+- owner batches: tagged by `lib/altana/client.ts`, which refuses to build an untagged batch;
+- the ERC-8004 registration: viem `withAttribution`.
+
+To check any transaction:
+
+```ts
+import { verifyTx } from "@celo/attribution-tags";
+import { createPublicClient, http } from "viem";
+import { celo } from "viem/chains";
+
+const client = createPublicClient({ chain: celo, transport: http("https://forno.celo.org") });
+const r = await verifyTx({ client, hash: "0x…" });
+console.log(r?.codes.includes("celo_400e6a5862d6"));
+```
+
+Tagged transactions and the independent user wallets will be listed here during the pilot.
+
+## Run it locally
+
+```sh
+npm install
+cp .env.example .env.local      # fill DATABASE_URL, SESSION_ENC_KEY, AUTH_SECRET, TICK_SECRET, GUARD_ADDRESS, …
+npx drizzle-kit migrate         # applies drizzle/*.sql to DATABASE_URL
+npm run dev                     # http://localhost:3000
+npm test                        # Vitest (logic, APIs against an in-memory Postgres, agent tick)
+cd contracts && forge build && forge test
+```
+
+`POST /api/tick` with `Authorization: Bearer $TICK_SECRET` runs one agent cycle; `.github/workflows/tick.yml` calls it every 15 minutes.
+
+## Repository map
+
+| Path | What |
+|---|---|
+| `contracts/` | `RebalanceGuard.sol`, Foundry tests, oracle-prep and deploy scripts |
+| `lib/rebalance/` | Pure planning: valuation, fee reserve, drift, orders, withdraw-to-USDT |
+| `lib/chain/` | Reads: balances, TWAP prices, guard limits, quotes, KeyStore |
+| `lib/agent/` | The tick and order sizing |
+| `lib/altana/` | Session permissions, server execute + error classification, browser builders, onboarding |
+| `lib/db/`, `lib/crypto/` | Drizzle schema/repo, sealed secrets |
+| `app/` | UI (onboarding, dashboard) and API routes |
+| `docs/` | Design spec, implementation plan, on-chain verification results, handoff notes |

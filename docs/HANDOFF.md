@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-28, after commit `cdee84d`.
+Last updated: 2026-11-28, after the README commit.
 
 ## Status by plan task
 
@@ -23,20 +23,19 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Not deployed to Vercel yet; cron-job.org job not created. |
 | 8 APIs + client call builders | done | `app/api/*`, `lib/altana/client.ts`. `POST /api/session-key` also returns `guard` and `maxNotionalPerDayUsdt` (decimal string, USDT raw) for the onboarding batch. |
 | 9 Notifications + team alerts | done | `lib/notify/messages.ts`, `lib/notify/alert.ts` (Telegram; logs to stderr if env missing). Manual check in preview pending. |
-| 10 UI | 10.1–10.5 code done, 10.6 next | Onboarding (`app/page.tsx`, `deposit`, `plan`, `approve`), `app/dashboard`, shared `app/_components/*`, `lib/altana/browser.ts`, `lib/altana/onboard.ts` (tested). Checked locally at 390/1440 px with live RPC balances; not yet run against mainnet (needs deployed guard + DB). Dashboard populated state unchecked. |
+| 10 UI | code done (10.1–10.6) | Onboarding, dashboard, owner actions (`app/dashboard/actions.tsx`), `POST /api/withdraw-plan`, `session_keys.public_key` (migration 0002). Checked locally at 390/1440 px; nothing run on mainnet yet (needs 3.6 + DB + user). Unverified SDK detail: `revokeSession({ session: <secp256k1 public key> })`. |
 | 11.1 ERC-8004 | route + script done, **not registered** | `app/agent-registration.json/route.ts` (reads `AGENT_ID` env). `scripts/register-agent.mts`: dry run by default, `--send` broadcasts (user runs it, after the app is deployed). Then set `AGENT_ID` on Vercel. |
-| 11.2 README / submission | not done | |
+| 11.2 README / submission | README drafted | `README.md` is judge-facing; fill the TBD rows (app URL, guard, agent id) and the tagged-tx / independent-wallet list after deploy and pilot. Loops entry not created. |
 | 12 Pilot | not started | User-led. |
 | 13 Post-MVP | not started | Only after 12 has real users. |
 
 Verified at `e95a9c1`: `npm test` 162 passed (5 skipped integration), `npm run build` ok, `npm run lint` 0 errors (1 old warning: unused `ne` import in `lib/db/repo.ts`). Local `main` is 38 commits ahead (with the handoff commit) of `origin/main` (not pushed).
 
-## Next step: Task 10.6 owner actions
+## Next step
 
-Dashboard actions still missing: "Deposit more" (show address), "Change portfolio" (`PATCH /api/portfolio {preset}`), "Stop agent" (`client.revokeSession` + `client.execute(buildStopCalls)` + `PATCH {status:"revoked"}`), "Update limits" (`buildLimitUpdateCalls` + new session via `onboard`-like flow without preset), "Withdraw to USDT" (needs sized guard calls: add a small authed server route that runs `planWithdrawToUsdt` + `sizeByImpact` and returns `GuardCall`s, then `client.execute(buildWithdrawCalls)`).
-Then the manual mainnet pass for every 10.x step (user present, small funds, after 3.6 deploy).
+All code that does not need the user is written. Critical path now (user present): 2.1 Altana spike → 3.6 guard deploy → Vercel + Neon + env → 11.1 `register-agent.mts --send` → manual mainnet pass of every 10.x screen → 12 pilot. Meanwhile an agent can: research 2.4 (exchanges supporting USDT/CELO withdrawals on Celo), and polish UI copy.
 
-UI notes: Cache Components is on (`next.config.ts`), so client pages must not read the clock or randomness during render (lint `react-hooks/purity` and prerender both fail). Wallet + preset live in `localStorage` via `useSyncExternalStore` (`lib/altana/browser.ts`).
+UI notes: Cache Components is on (`next.config.ts`), so client pages must not read the clock or randomness during render (lint `react-hooks/purity` and prerender both fail). Wallet + preset live in `localStorage` via `useSyncExternalStore` (`lib/altana/browser.ts`). The repo sits in an iCloud-synced Desktop folder: duplicate files like `routes.d 2.ts` appear under `.next/types` and break `tsc`; delete them (`find .next -name "* [0-9].*" -delete`).
 
 ### Altana SDK facts (read from `node_modules/@altananetwork/sdk/dist/*.d.ts`, not yet tried live)
 - Browser client: `createClient({ chains: [CELO], attribution: false, agentIdentity: false })`.
