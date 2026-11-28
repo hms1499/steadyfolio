@@ -70,6 +70,12 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
 - The team's Altana passkey wallet (to be created in 2.1) goes in the entry's "Altana track details" (Altana XP is credited there).
 - Counting is by tag (user decision, 2026-11-28, no organizer question needed): any Celo mainnet tx carrying `celo_400e6a5862d6` counts for the entry, whichever wallet sends it, so rebalances from users' Altana wallets are the traction. What we must still prove ourselves in 2.1: `verifyTx` finds the tag in a relayed Altana tx (agent `execute`, owner batch, and check grant/revoke legs).
 
+- **Sessions stay KeyStore-registered (option A, user decision 2026-11-28)**, despite the cost measured in 2.1. Every KeyStore registration costs ~8.45 CELO (≈ $0.5, oracle-priced in USD), and the wallet must hold registration + 10% at send time. The user pays one for the wallet (first owner action) and one per session grant: onboarding, every 30-day renewal, every "Update limits".
+  Follow-ups:
+  - deposit copy and gate (10.2) must ask for ~20 CELO, not 1–2;
+  - renew / update-limits UI must check for ~9.3 CELO first and say so;
+  - consider `quoteGrantSession` to show the exact cost before the prompt.
+
 ## Blockers needing the user
 - 2.1 Altana spike (passkey device, ~$5 of USDT + some CELO), decides real fees and whether grant goes to an external address.
 - 3.6 guard deploy: keys `AGENT_OWNER_KEY` / `GUARDIAN_KEY` / `GUARDIAN_ADDRESS` local only, explicit OK before broadcasting.
