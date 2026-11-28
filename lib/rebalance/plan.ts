@@ -10,17 +10,20 @@ export type Plan =
 
 type Risk = Exclude<AssetId, "USDT">;
 
-// USD -> raw units, floored at 6 dp so we never round up past what we hold.
+// USD -> raw units. Round at 9 dp (absorbs float noise), then truncate to 6 dp so we never round up.
 function usdToRaw(asset: AssetId, usd: number, price: number): bigint {
-  const units = Math.floor((usd / price) * 1e6) / 1e6;
-  return parseUnits(units.toFixed(6), TOKENS[asset].decimals);
+  if (!Number.isFinite(usd) || usd < 0) throw new Error(`invalid usd amount: ${usd}`);
+  if (!Number.isFinite(price) || price <= 0) throw new Error(`invalid price for ${asset}: ${price}`);
+  const [whole, frac] = (usd / price).toFixed(9).split(".");
+  return parseUnits(`${whole}.${frac.slice(0, 6)}`, TOKENS[asset].decimals);
 }
 
-// Sell order for `usd` of `asset`, capped at holdings (selling it all returns exact holdings).
+// Sell order for `usd` of `asset`, capped at holdings; order.usd is the value of the raw amount actually sold.
 function sellOrder(asset: Risk, usd: number, h: Holdings, p: Prices): Order {
   const held = h[asset] ?? 0n;
-  const raw = usdToRaw(asset, usd, p[asset]!);
-  return raw >= held ? { asset, side: "sell", amountIn: held, usd: valuesUsd(h, p)[asset]! } : { asset, side: "sell", amountIn: raw, usd };
+  const want = usdToRaw(asset, usd, p[asset]!);
+  const amountIn = want >= held ? held : want;
+  return { asset, side: "sell", amountIn, usd: valuesUsd({ [asset]: amountIn }, p)[asset]! };
 }
 
 const risky = (t: Targets): Risk[] => (Object.keys(t) as AssetId[]).filter((a): a is Risk => a !== "USDT");
@@ -30,6 +33,7 @@ export function planRebalance(i: {
   remainingNotionalUsd: number; minTradeUsd: number;
 }): Plan {
   const { holdings, prices, targets } = i;
+  for (const a of risky(targets)) usdToRaw(a, 0, prices[a] ?? NaN); // throws on a missing/invalid price
   const total = totalUsd(holdings, prices);
   if (total < RULES.minPortfolioUsd) return { action: "skip", reason: "below_minimum" };
 
@@ -51,49 +55,59 @@ export function planRebalance(i: {
   let orders = [...sells, ...buys].filter((o) => o.usd >= i.minTradeUsd);
   if (orders.length === 0) return { action: "skip", reason: "orders_too_small" };
 
-  const notional = orders.reduce((s, o) => s + o.usd, 0);
   if (i.remainingNotionalUsd <= 0) return { action: "skip", reason: "no_notional_left" };
+  const notional = orders.reduce((s, o) => s + o.usd, 0);
   if (notional > i.remainingNotionalUsd) {
     const f = i.remainingNotionalUsd / notional;
     const scale = BigInt(Math.floor(f * 1e9));
-    orders = orders.map((o) => ({ ...o, amountIn: (o.amountIn * scale) / 1_000_000_000n, usd: o.usd * f }));
+    orders = orders
+      .map((o) => ({ ...o, amountIn: (o.amountIn * scale) / 1_000_000_000n, usd: o.usd * f }))
+      .filter((o) => o.amountIn > 0n && o.usd >= i.minTradeUsd);
+    if (orders.length === 0) return { action: "skip", reason: "no_notional_left" };
   }
   return { action: "trade", reason: initial ? "initial" : "drift", orders };
 }
 
-export function fundBuys(buys: Order[], usdtAvailableRaw: bigint): Order[] {
+export function fundBuys(buys: Order[], usdtAvailableRaw: bigint, minTradeUsd = 0): Order[] {
   const need = buys.reduce((s, o) => s + o.amountIn, 0n);
-  if (need <= usdtAvailableRaw) return buys;
-  return buys.map((o) => ({
-    ...o,
-    amountIn: (o.amountIn * usdtAvailableRaw) / need,
-    usd: o.usd * (Number(usdtAvailableRaw) / Number(need)),
-  }));
+  if (need <= usdtAvailableRaw) return buys.filter((o) => o.amountIn > 0n);
+  return buys
+    .map((o) => ({
+      ...o,
+      amountIn: (o.amountIn * usdtAvailableRaw) / need,
+      usd: o.usd * (Number(usdtAvailableRaw) / Number(need)),
+    }))
+    .filter((o) => o.amountIn > 0n && o.usd >= minTradeUsd);
 }
 
+// One owner batch: sells, then a fixed USDT.transfer. Sells are sized to cover the request after the
+// slippage haircut, and the transfer is capped at what USDT we are guaranteed to hold afterwards (R16).
 export function planWithdrawToUsdt(i: { holdings: Holdings; prices: Prices; targets: Targets; usd: number }): { sells: Order[]; transferUsdtRaw: bigint } {
   const { holdings, prices, targets } = i;
   const values = valuesUsd(holdings, prices);
   const usdtHeld = holdings.USDT ?? 0n;
-  const usdtUsd = values.USDT ?? 0;
   const total = totalUsd(holdings, prices);
+  const all = i.usd >= total;
+  const requestedRaw = usdToRaw("USDT", Math.min(i.usd, total), 1);
 
-  let need = Math.max(0, Math.min(i.usd, total) - usdtUsd);
+  let needRaw = all ? BigInt(Number.MAX_SAFE_INTEGER) * 10n ** 12n : requestedRaw - usdtHeld;
+  const keep = 1 - RULES.slippageBps / 10000;
   const sells: Order[] = [];
+  let proceeds = 0n;
   // Most overweight vs target first.
   const over = (a: Risk) => (values[a] ?? 0) - ((targets[a] ?? 0) / 10000) * total;
   for (const a of risky(holdings as Targets).sort((x, y) => over(y) - over(x))) {
-    if (need <= 0) break;
+    if (needRaw <= 0n) break;
     const v = values[a] ?? 0;
     if (v <= 0) continue;
-    const o = sellOrder(a, Math.min(need, v), holdings, prices);
+    const o = sellOrder(a, Math.min(Number(needRaw) / 1e6 / keep, v), holdings, prices);
+    if (o.amountIn === 0n) continue;
+    const got = (usdToRaw("USDT", o.usd, 1) * BigInt(10000 - RULES.slippageBps)) / 10000n;
     sells.push(o);
-    need -= o.usd;
+    proceeds += got;
+    needRaw -= got;
   }
 
-  if (i.usd >= total) {
-    const sold = sells.reduce((s, o) => s + o.usd, 0);
-    return { sells, transferUsdtRaw: usdtHeld + usdToRaw("USDT", sold, 1) };
-  }
-  return { sells, transferUsdtRaw: usdToRaw("USDT", i.usd, 1) };
+  const guaranteed = usdtHeld + proceeds;
+  return { sells, transferUsdtRaw: all || guaranteed < requestedRaw ? guaranteed : requestedRaw };
 }
