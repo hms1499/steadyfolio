@@ -77,7 +77,7 @@ async function main() {
       path.forEach((t, i) => { types.push('address'); vals.push(t); if (i < fees.length) { types.push('uint24'); vals.push(fees[i]) } })
       const { result } = await client.simulateContract({ address: QUOTER, abi: quoterAbi, functionName: 'quoteExactInput', args: [encodePacked(types, vals), amountIn] })
       return result[0]
-    } catch { return null }
+    } catch (e) { if (!/revert|reverted/i.test(String(e))) console.error('  quote RPC error:', String(e).slice(0, 200)); return null }
   }
   const dec = (a: Address) => meta[a.toLowerCase()].decimals
   // returns best route by $50 out; impact vs size `small` on same path
@@ -104,10 +104,10 @@ async function main() {
   const toC = await best('USDT>USDC>CELO', via, U50, U1)
 
   console.log('Reverse (amount received above, sold back) ->')
-  const rev = async (label: string, tokIn: Address, amt: bigint, small: bigint, routes: { path: Address[]; fees: number[] }[]) => { if (amt > 0n) await best(label, routes, amt, small) }
-  if (toX) await rev('XAUt0>USDT', XAUT, toX.out, toX.out / 50n, FEES.map((fee) => ({ path: [XAUT, USDT], fees: [fee] })))
-  if (toC) await rev('CELO>USDC>USDT', CELO, toC.out, toC.out / 50n, via.map((r) => ({ path: [CELO, USDC, USDT], fees: [r.fees[1], r.fees[0]] })))
-  if (celoDirect) await rev('CELO>USDT direct', CELO, celoDirect.out, celoDirect.out / 50n, FEES.map((fee) => ({ path: [CELO, USDT], fees: [fee] })))
+  const rev = async (label: string, amt: bigint, small: bigint, routes: { path: Address[]; fees: number[] }[]) => { if (amt > 0n) await best(label, routes, amt, small) }
+  if (toX) await rev('XAUt0>USDT', toX.out, toX.out / 50n, FEES.map((fee) => ({ path: [XAUT, USDT], fees: [fee] })))
+  if (toC) await rev('CELO>USDC>USDT', toC.out, toC.out / 50n, via.map((r) => ({ path: [CELO, USDC, USDT], fees: [r.fees[1], r.fees[0]] })))
+  if (celoDirect) await rev('CELO>USDT direct', celoDirect.out, celoDirect.out / 50n, FEES.map((fee) => ({ path: [CELO, USDT], fees: [fee] })))
 
   const cands = [toC, celoDirect].filter((x): x is NonNullable<typeof x> => !!x)
   const bestCelo = cands.sort((a, b) => (a.out > b.out ? -1 : 1))[0]

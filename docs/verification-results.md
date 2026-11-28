@@ -14,7 +14,7 @@ Reproduce 2.2: `npx tsx scripts/verify/pools.ts`. Reproduce 2.3: `cd contracts &
 | CELO (ERC-20 duality) | `0x471EcE3750Da237f93B8E339c536989b8978a438` | 18 |
 
 ### Pools (Uniswap V3 factory `0xAfE208a311B21f13EF87E33A90049fC17A7acDEc`)
-Only pools with usable liquidity are in bold. `observe([1800,0])` succeeded on every existing pool (including cardinality-1 pools, reason not investigated); for TWAP use only pools with cardinality > 1.
+Only pools with usable liquidity are in bold. `observe([1800,0])` succeeded on every existing pool (including cardinality-1 pools: a stale single observation extrapolates at the current tick, so `observe` succeeds but is manipulable; a usable TWAP pool needs cardinality >= 2 and an oldest observation older than the window); for TWAP use only pools with cardinality > 1.
 
 | Pair | Fee | Pool | Balances | Liquidity | Cardinality / next | observe ok |
 |---|---|---|---|---|---|---|
@@ -45,7 +45,7 @@ Impact = 1 - (out50/50)/(outSmall/small) on the same path (small = $1; $10 for X
 
 Reverse (sell back what was received): XAUt0 > USDT fee 3000: 0.013597 -> 49.693 USDT; CELO > USDC > USDT 100/100: 825.96 -> 49.314 USDT (65.3 bps); CELO > USDT direct 100: 831.50 -> 49.971 USDT (1.8 bps).
 
-Note: the 2-hop route's cost is mostly the USDC/CELO pool (only about $5k USDC deep); the direct CELO/USDT fee-100 pool is far deeper. Round trip XAUt0 costs about 0.6% each way (fee 0.3%).
+Note: the 2-hop route's cost is mostly the USDC/CELO pool (only about $5k USDC deep); the direct CELO/USDT fee-100 pool is far deeper. Round trip XAUt0 costs about 0.6% (50 USDT -> 0.013597 XAUt0 -> 49.693 USDT), i.e. about 0.3% each way (the pool fee).
 
 ### Asset decision
 Rule: best USDT>CELO route with $50 impact above 100 bps means 2-asset fallback.
@@ -109,8 +109,8 @@ Foundry 1.5.1, fork of `https://forno.celo.org`, file `contracts/test/CeloFork.t
 | Check | Result |
 |---|---|
 | `vm.deal(addr, 10 ether)` makes `IERC20(CELO).balanceOf(addr)` and `addr.balance` = 10 | pass |
-| `IERC20(CELO).approve` then `transferFrom` by spender moves balances | **FAIL**: calls return success and allowance is consumed, but neither `balanceOf` nor native balance changes (CELO transfer precompile is not emulated by forge; no `--celo` flag in 1.5.1). Test kept with `vm.skip(true)`. |
-| `deal(USDT, addr, 100e6)` (forge-std) | **yes**, works |
+| `IERC20(CELO).approve` then `transferFrom` by spender moves balances | **FAIL**: calls return success and allowance is consumed, but neither `balanceOf` nor native balance changes (CELO transfer precompile is not emulated by forge; no `--celo` flag in 1.5.1). The test now runs and asserts the balances do NOT move (it fails if a later forge emulates the precompile, which would let Task 3 fork-test CELO paths). |
+| `deal(USDT, addr, 100e6)` (forge-std), then a real `transfer` | **yes**, works |
 | `deal(XAUT0, addr, 1e6)` | **yes**, works |
 
 Consequence: **fail, so Task 3 uses live checks in 3.6 for CELO paths** (CELO approve/transferFrom/swap flows). Fork tests for USDT/XAUt0/USDC paths can rely on `deal`; CELO balances for tests can be set with `vm.deal` but cannot be moved by ERC-20 calls.

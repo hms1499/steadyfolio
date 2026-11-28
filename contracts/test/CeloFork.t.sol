@@ -14,33 +14,47 @@ contract CeloForkTest is Test {
     address spender = makeAddr("spender");
     address other = makeAddr("other");
 
-    function test_celoApproveTransferFrom() public {
-        // Fails on a plain forge fork: CELO transfer precompile is not emulated (calls succeed, balances do not move). See docs/verification-results.md.
-        vm.skip(true);
+    function setUp() public {
+        vm.createSelectFork(vm.envOr("CELO_RPC_URL", string("https://forno.celo.org")));
+    }
+
+    function test_dealCelo() public {
         vm.deal(owner, 10 ether);
         assertEq(owner.balance, 10 ether);
         assertEq(IERC20(CELO).balanceOf(owner), 10 ether);
+    }
 
+    // Documents CURRENT behaviour: approve/transferFrom succeed but balances do NOT move
+    // (the CELO transfer precompile is not emulated). If an assertion below starts failing,
+    // forge now emulates it and Task 3 can fork-test CELO paths.
+    function test_celoTransferFromDoesNotMoveBalances() public {
+        vm.deal(owner, 10 ether);
         vm.prank(owner);
         IERC20(CELO).approve(spender, 3 ether);
-        assertEq(IERC20(CELO).allowance(owner, spender), 3 ether);
-
         vm.prank(spender);
         IERC20(CELO).transferFrom(owner, other, 3 ether);
 
-        assertEq(IERC20(CELO).balanceOf(owner), 7 ether);
-        assertEq(IERC20(CELO).balanceOf(other), 3 ether);
-        assertEq(owner.balance, 7 ether);
-        assertEq(other.balance, 3 ether);
+        assertEq(IERC20(CELO).balanceOf(owner), 10 ether);
+        assertEq(IERC20(CELO).balanceOf(other), 0);
+        assertEq(owner.balance, 10 ether);
+        assertEq(other.balance, 0);
     }
 
     function test_dealUsdt() public {
         deal(USDT, owner, 100e6);
         assertEq(IERC20(USDT).balanceOf(owner), 100e6);
+        vm.prank(owner);
+        IERC20(USDT).transfer(other, 40e6); // USDT on Celo is an adapter
+        assertEq(IERC20(USDT).balanceOf(owner), 60e6);
+        assertEq(IERC20(USDT).balanceOf(other), 40e6);
     }
 
     function test_dealXaut0() public {
         deal(XAUT0, owner, 1e6);
         assertEq(IERC20(XAUT0).balanceOf(owner), 1e6);
+        vm.prank(owner);
+        IERC20(XAUT0).transfer(other, 4e5);
+        assertEq(IERC20(XAUT0).balanceOf(owner), 6e5);
+        assertEq(IERC20(XAUT0).balanceOf(other), 4e5);
     }
 }
