@@ -26,4 +26,4 @@ Before changing anything, read the current spec and plan — they hold every dec
 - Single developer: commit directly to `main`; prefixes `feat:`, `chore:`, `docs:`, scoped like `feat(guard): …`.
 - Next.js: read the relevant page in `node_modules/next/dist/docs/` before writing Next.js code.
 - Loops CLI is not installed globally: run it as `npx loopshouse@0.7.1 … -e agents-open-for-business`. Never pass `--confirm` (create/update of the entry) without the user approving the exact draft.
-- Build/test/lint commands: add them here once Task 1.2 scaffolds the app and Foundry project.
+- Commands: `npm run build`, `npm test` (Vitest), `npm run lint`; contracts: `cd contracts && forge build` and `forge test`. Foundry libs are vendored in `contracts/lib/` (no submodules).
