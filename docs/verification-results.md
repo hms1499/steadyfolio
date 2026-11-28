@@ -118,4 +118,26 @@ Consequence: **fail, so Task 3 uses live checks in 3.6 for CELO paths** (CELO ap
 ## Pending (not yet verified)
 
 - 2.1 Altana end-to-end: passkey wallet SDK calls, grant to external address (yes/no, else spec 6.1 fallback), batch `execute` and Face ID prompts per onboarding, `feeToken: USDT`, reverted calls charged, relay fee USD, registration fee, first-action CELO, tag via `verifyTx`, revoke behaviour. Needs the human, passkey and funds.
-- 2.4 Organizer and exchange questions: independence of app-sponsored first-action gas, agent wallet field semantics, exchange support for USDT/CELO on Celo. Human action.
+- 2.4 Organizer question on the agent wallet field: dropped (user decision 2026-11-28: counting is by tag). Independence of app-sponsored first-action gas: not asked; we sponsor nothing.
+
+## 2.4 Exchange support (desk research 2026-11-28, NOT confirmed in-app)
+
+| Exchange | CELO withdraw on Celo | USDT withdraw on Celo network | Source |
+|---|---|---|---|
+| Binance | yes (Valora names it) | unclear: a fee table lists a "CELO" network row, not clearly for USDT | Valora help; brokeralmanac.com USDT fee guide (11 Oct 2026) |
+| OKX | yes (Valora names it) | probably no (no Celo row in the same fee guide) | same |
+| Coinbase | yes (Valora names it) | unknown | Valora help |
+| Bybit | unknown | unknown | none found |
+| Phemex | delisted CELO 9 Sep 2026 | no | Phemex announcement |
+
+Valora's help article says "most centralized exchanges only support CELO" on the Celo network.
+**Risk for onboarding:** the deposit screen tells users to withdraw USDT on the Celo network, which many exchanges may not offer.
+Fallbacks to evaluate:
+- withdraw CELO and swap part of it to USDT;
+- bridge USDT from another chain (e.g. Squid Router).
+
+Confirm on the exchanges the pilot users actually use, in the app's withdraw screen, before writing the guide (10.2).
+Sources:
+- https://support.valoraapp.com/hc/en-us/articles/24796177023757-How-to-withdraw-Celo-tokens-through-a-crypto-exchange
+- https://brokeralmanac.com/guides/cheapest-way-to-withdraw-usdt/
+- https://phemex.com/announcements/phemex-will-delist-the-perp-usdt-spot-pair-100459
