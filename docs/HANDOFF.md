@@ -24,7 +24,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 8 APIs + client call builders | done | `app/api/*`, `lib/altana/client.ts`. `POST /api/session-key` also returns `guard` and `maxNotionalPerDayUsdt` (decimal string, USDT raw) for the onboarding batch. |
 | 9 Notifications + team alerts | done | `lib/notify/messages.ts`, `lib/notify/alert.ts` (Telegram; logs to stderr if env missing). Manual check in preview pending. |
 | 10 UI | **in progress, nothing committed** | See "Next step". |
-| 11.1 ERC-8004 | route done | `app/agent-registration.json/route.ts` (reads `AGENT_ID` env). `scripts/register-agent.ts` not written; registering is a mainnet tx (user OK). |
+| 11.1 ERC-8004 | route + script done, **not registered** | `app/agent-registration.json/route.ts` (reads `AGENT_ID` env). `scripts/register-agent.mts`: dry run by default, `--send` broadcasts (user runs it, after the app is deployed). Then set `AGENT_ID` on Vercel. |
 | 11.2 README / submission | not done | |
 | 12 Pilot | not started | User-led. |
 | 13 Post-MVP | not started | Only after 12 has real users. |
@@ -62,11 +62,17 @@ Deposit gate (10.2): poll `GET /api/holdings?wallet=` until investable USDT ≥ 
 ### Visual design (from the private mockup, summarized here)
 Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, pop `#f4eddd`, line `#bdb199` (1 px rules), muted `#655d4f`, ink `#322e25`, spot blue `#005fb0`, on-spot `#fff7e9`, danger `#b53124`, notice banner `#0667dc` with dot grid, gold `#d9a441`. Asset colours: USDT = ink, gold = `#d9a441`, CELO = spot; always with a text label. Radius 0, no soft shadows or gradients; button hover = 4 px solid offset shadow. Fonts: IBM Plex Mono (body 13 px), Pixelify Sans (logo + numbers only), Arial 700 (headings). Cards have a top "terminal bar" (`>_ agent.status`). Eyebrows like `01 / Create wallet`, step code `[ 01 / 04 ]`. Phone: bottom tab nav (Overview / Activity / Withdraw / Access). Desktop: top bar, onboarding step rail on the left, two-column dashboard. Copy: plain language first, protocol terms behind "Technical details"; every onboarding step has Back.
 
+## Decisions
+
+- **Agent wallet = Payout wallet = `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78`** (user's EOA, decided 2026-11-28). The new ERC-8004 agent is registered from it with `scripts/register-agent.mts` (tagged via `withAttribution`), so Loops' "Find it" sees a tagged tx under it. Its key stays in the user's local `.env.local` (`AGENT_OWNER_KEY`), never on Vercel. It already owns agents #9751 and #9884 from past events: the README must name the new id. Never send funds or CELO from it to user wallets.
+- The team's Altana passkey wallet (to be created in 2.1) goes in the entry's "Altana track details" (Altana XP is credited there).
+- Still to confirm with organizers (2.4): do tagged txs from users' Altana wallets count for an entry whose agent wallet is this EOA?
+
 ## Blockers needing the user
 - 2.1 Altana spike (passkey device, ~$5 of USDT + some CELO), decides real fees and whether grant goes to an external address.
 - 3.6 guard deploy: keys `AGENT_OWNER_KEY` / `GUARDIAN_KEY` / `GUARDIAN_ADDRESS` local only, explicit OK before broadcasting.
 - 2.4 questions to organizers; Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
-- Funding of the team agent wallet and the payout wallet choice (ask the user; not recorded in the repo).
+- Funding of the team Altana wallet for the 2.1 spike.
 
 ## Env vars
 See `.env.example` (all names, comments). Server-only secrets never go to the browser; `NEXT_PUBLIC_ATTRIBUTION_CODE` is the only public one so far.
