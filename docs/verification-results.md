@@ -146,6 +146,17 @@ Production follow-ups:
 3. Deposit asks for ~20 CELO.
 4. Grant/revoke can't be tagged through the SDK (candidate for an Altana product review).
 
+## 3.6 Guard deploy (2026-11-28)
+
+| Item | Value |
+|---|---|
+| RebalanceGuard | `0x78316fE341703DFCE5028Bb58fE02903AeB80116`, **verified** on Celoscan (Etherscan v2) |
+| Deploy tx | `0xd6728fd988a1c35afcde8a8182a526db6b14f0c2d6f458d35857a574e8c35060`, from `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78`, untagged by decision (AGENTS.md exception) |
+| Cost | 3,443,891 gas × 200 gwei = 0.6888 CELO |
+| On-chain immutables read back | router `0x5615…abc4`, usdt `0x4806…3D5e`, intermediate USDC `0xcebA…118C`, guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, twapWindow 1800, extraBandBps 75, minNotional 1e6, paused false |
+| Allowlist | XAUt0/USDT 3000 (`0xbb46…B4F9`), CELO/USDT 100 (`0x6cde…8Fac`) |
+| Oracle prep (3.6 Step 1) | Skipped: the plan raises cardinality only below 150; the pools have 1800 and 2000. `PrepareOracles.s.sol` (target 2000) would have cost ~1–2.5 CELO to add 200 slots to the XAUt0 pool. |
+
 ## Pending (not yet verified)
 
 - 2.1 leftovers: passkey prompt count (browser only, in the 10.4 pass).

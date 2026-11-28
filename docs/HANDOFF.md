@@ -16,7 +16,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 2.2 Pools / 2.3 CELO fork | done | `docs/verification-results.md`. Decision: 3 assets; CELO fork transfers don't work in forge, so CELO paths are checked live (3.6). |
 | 2.4 Organizer / exchange questions | **not done** | User action. |
 | 3.1–3.5 Guard contract | done | `contracts/src/RebalanceGuard.sol`, tests pass. |
-| 3.6 Oracle prep, deploy, live checks | **not done** | Scripts exist (`contracts/script/`), nothing broadcast. Needs user OK + deployer/guardian keys. Sets `GUARD_ADDRESS`. |
+| 3.6 Oracle prep, deploy, live checks | **deployed + verified**, live checks next | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). Oracle prep skipped (cardinality 1800/2000 ≥ plan's 150). Next: Step 3 live checks with the spike wallet (needs ~7 more CELO for a session registration). |
 | 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
 | 5 Chain reads | done | `lib/chain/*`. |
 | 6 DB, sealed secrets, auth cookie | done | Neon/Drizzle, `lib/db/*`, `lib/crypto/sealed.ts`, `lib/auth.ts`. |
@@ -33,7 +33,7 @@ Verified at `e95a9c1`: `npm test` 162 passed (5 skipped integration), `npm run b
 
 ## Next step
 
-All code that does not need the user is written. Critical path now (user present): 3.6 guard deploy → Vercel + Neon + env → 11.1 `register-agent.mts --send` → manual mainnet pass of every 10.x screen → 12 pilot. Meanwhile an agent can: research 2.4 (exchanges supporting USDT/CELO withdrawals on Celo), and polish UI copy.
+All code that does not need the user is written. Critical path now (user present): 3.6 live checks → Vercel + Neon + env → 11.1 `register-agent.mts --send` → manual mainnet pass of every 10.x screen → 12 pilot. Meanwhile an agent can: research 2.4 (exchanges supporting USDT/CELO withdrawals on Celo), and polish UI copy.
 
 UI notes: Cache Components is on (`next.config.ts`), so client pages must not read the clock or randomness during render (lint `react-hooks/purity` and prerender both fail). Wallet + preset live in `localStorage` via `useSyncExternalStore` (`lib/altana/browser.ts`). The repo sits in an iCloud-synced Desktop folder: duplicate files like `routes.d 2.ts` appear under `.next/types` and break `tsc`; delete them (`find .next -name "* [0-9].*" -delete`).
 

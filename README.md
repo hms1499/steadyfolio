@@ -13,7 +13,7 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 | | |
 |---|---|
 | App | TBD (Vercel deploy pending) |
-| Guard contract | TBD (`contracts/src/RebalanceGuard.sol`, verified on Celoscan after deploy) |
+| Guard contract | [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) (verified source: `contracts/src/RebalanceGuard.sol`) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
 | ERC-8004 agent | TBD: registered from the agent wallet with `scripts/register-agent.mts` |
 | Agent wallet / payout | `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78` |
 | ERC-8021 attribution tag | `celo_400e6a5862d6` |
