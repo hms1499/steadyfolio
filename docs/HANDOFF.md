@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-28, after the README commit.
+Last updated: 2026-11-28 end of session, after commit `24208d8`.
 
 ## Status by plan task
 
@@ -33,7 +33,20 @@ Verified at `e95a9c1`: `npm test` 162 passed (5 skipped integration), `npm run b
 
 ## Next step
 
-All code that does not need the user is written. Critical path now (user present): 3.6 live checks → Vercel + Neon + env → 11.1 `register-agent.mts --send` → manual mainnet pass of every 10.x screen → 12 pilot. Meanwhile an agent can: research 2.4 (exchanges supporting USDT/CELO withdrawals on Celo), and polish UI copy.
+1. User funds the spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` with ~7 CELO + ~2 USDT, then run in order (stop on any surprise):
+   - `node --import tsx scripts/verify/altana.mts guard-owner`
+   - `guard-grant`
+   - `guard-swap buy-xaut`
+   - `guard-swap buy-celo`
+   - `guard-swap sell-celo`
+   - `guard-negative`
+
+   Record the results in `docs/verification-results.md` (3.6). The guard's 1 USDT minimum notional means the plan's $0.50 swaps cannot work; the script uses ~1 USDT.
+2. Vercel project + Neon DB + env (`GUARD_ADDRESS` is in `.env.local`), run migrations, deploy, set up the tick schedulers.
+3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
+4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
+
+Local `main` is not pushed (user decides when).
 
 UI notes: Cache Components is on (`next.config.ts`), so client pages must not read the clock or randomness during render (lint `react-hooks/purity` and prerender both fail). Wallet + preset live in `localStorage` via `useSyncExternalStore` (`lib/altana/browser.ts`). The repo sits in an iCloud-synced Desktop folder: duplicate files like `routes.d 2.ts` appear under `.next/types` and break `tsc`; delete them (`find .next -name "* [0-9].*" -delete`).
 
