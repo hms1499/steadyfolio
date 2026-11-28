@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { encodePath } from "@/lib/chain/path";
 import { quoteExactInput, readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
-import { ROUTES, TOKENS } from "@/lib/config";
+import { ROUTES } from "@/lib/config";
 
-const POOL_XAU = "0xbb469A28f64C72aECC7d05Ca6e45B2FB1a63B4F9";
+const POOL_XAU = "0xbb469A28f64C72aECC7d05Ca6e45B2FB1a63B4F9"; // XAUt0/USDT 3000 pool
 const sellXau = encodePath(ROUTES.XAUT0.sell.tokens, ROUTES.XAUT0.sell.fees);
 const buyXau = encodePath(ROUTES.XAUT0.buy.tokens, ROUTES.XAUT0.buy.fees);
 
@@ -33,6 +33,6 @@ describe.skipIf(!process.env.CELO_RPC_URL)("chain reads (mainnet)", () => {
     const r = await sizeByImpact(buyXau, big, twapOut);
     console.log("sized", big, "->", r);
     expect(r.amountIn).toBeLessThan(big);
-    void TOKENS;
+    expect(typeof r.withinLimit).toBe("boolean");
   });
 });

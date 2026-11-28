@@ -60,7 +60,9 @@ export async function readTwapPrices(): Promise<Prices> {
     // Uniswap sorts token0 < token1 by address.
     const usdtIsToken0 = BigInt(TOKENS.USDT.address) < BigInt(TOKENS[a].address);
     const [d0, d1] = usdtIsToken0 ? [TOKENS.USDT.decimals, TOKENS[a].decimals] : [TOKENS[a].decimals, TOKENS.USDT.decimals];
-    prices[a] = tickToUsdtPrice(tick, usdtIsToken0, d0, d1);
+    const price = tickToUsdtPrice(tick, usdtIsToken0, d0, d1);
+    if (!Number.isFinite(price) || price <= 0) throw new OracleUnavailableError(`bad TWAP price for ${a}: ${price}`);
+    prices[a] = price;
   });
   return prices;
 }
@@ -77,9 +79,14 @@ export async function readGuardLimits(wallet: `0x${string}`) {
   };
 }
 
-/** `sessionKey` = 65-byte SEC1 public key (keyId = keccak256 of it, per Altana SDK) or the 32-byte keyId itself; an address cannot be mapped to a keyId. */
-export async function isSessionValid(wallet: `0x${string}`, sessionKey: `0x${string}`): Promise<boolean> {
-  const keyId = sessionKey.length === 66 ? sessionKey : keccak256(sessionKey);
+/** KeyStore keyId of a session: keccak256 of its 65-byte uncompressed (0x04...) public key, per the Altana SDK. */
+export function sessionKeyId(publicKey: `0x${string}`): `0x${string}` {
+  if (publicKey.length !== 132) throw new Error("sessionKeyId: expected a 65-byte uncompressed public key");
+  return keccak256(publicKey);
+}
+
+export async function isSessionValid(wallet: `0x${string}`, keyId: `0x${string}`): Promise<boolean> {
+  if (keyId.length !== 66) throw new Error("isSessionValid: keyId must be 32 bytes");
   return publicClient.readContract({ address: KEYSTORE, abi: keyStoreAbi, functionName: "isValidKey", args: [wallet, keyId] });
 }
 
@@ -88,15 +95,21 @@ export async function quoteExactInput(path: `0x${string}`, amountIn: bigint): Pr
   return result[0];
 }
 
-export async function sizeByImpact(path: `0x${string}`, amountIn: bigint, twapOut: (a: bigint) => bigint): Promise<{ amountIn: bigint; quote: bigint }> {
-  let a = amountIn;
-  let quote = await quoteExactInput(path, a);
-  for (let i = 0; i < RULES.maxHalvings; i++) {
+export async function sizeByImpact(
+  path: `0x${string}`,
+  amountIn: bigint,
+  twapOut: (a: bigint) => bigint,
+  quoteFn: (path: `0x${string}`, a: bigint) => Promise<bigint> = quoteExactInput,
+): Promise<{ amountIn: bigint; quote: bigint; withinLimit: boolean }> {
+  const within = (a: bigint, q: bigint) => {
     const ref = twapOut(a);
-    const impactBps = ref > 0n ? Number(((ref - quote) * 10000n) / ref) : 0;
-    if (impactBps <= RULES.impactLimitBps) break;
+    return ref <= 0n || Number(((ref - q) * 10000n) / ref) <= RULES.impactLimitBps;
+  };
+  let a = amountIn;
+  let quote = await quoteFn(path, a);
+  for (let i = 0; i < RULES.maxHalvings && !within(a, quote) && a / 2n > 0n; i++) {
     a /= 2n;
-    quote = await quoteExactInput(path, a);
+    quote = await quoteFn(path, a);
   }
-  return { amountIn: a, quote };
+  return { amountIn: a, quote, withinLimit: within(a, quote) };
 }
