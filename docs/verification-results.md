@@ -1,0 +1,121 @@
+# Verification results
+
+Read-only spikes against Celo mainnet (chain 42220) via `https://forno.celo.org`, run 2026-11-28.
+Reproduce 2.2: `npx tsx scripts/verify/pools.ts`. Reproduce 2.3: `cd contracts && forge test --match-contract CeloFork --fork-url https://forno.celo.org -vv`.
+
+## 2.2 Pools and tokens
+
+### Tokens
+| Token | Address | Decimals |
+|---|---|---|
+| XAUt0 | `0xaf37E8B6C9ED7f6318979f56Fc287d76c30847ff` (from pool `0xbb46...b4f9`) | **6** |
+| USDT (symbol `USD₮`) | `0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e` | 6 |
+| USDC | `0xcebA9300f2b948710d2653dD7B07f33A8B32118C` | 6 |
+| CELO (ERC-20 duality) | `0x471EcE3750Da237f93B8E339c536989b8978a438` | 18 |
+
+### Pools (Uniswap V3 factory `0xAfE208a311B21f13EF87E33A90049fC17A7acDEc`)
+Only pools with usable liquidity are in bold. `observe([1800,0])` succeeded on every existing pool (even cardinality 1, because 1800 s lookback fell within the stored observation or the pool is stale); for TWAP use only pools with cardinality > 1.
+
+| Pair | Fee | Pool | Balances | Liquidity | Cardinality / next | observe ok |
+|---|---|---|---|---|---|---|
+| **XAUt0/USDT** | 3000 | `0xbb469A28f64C72aECC7d05Ca6e45B2FB1a63B4F9` | 23.05 XAUt0 / 99,354 USDT | 1.99e10 | 1800 / 1800 | yes |
+| XAUt0/USDT | 100, 500, 10000 | none | | | | |
+| **CELO/USDC** | 100 | `0xA1777e082fA1746eB78DD9C1fbB515419CF6e538` | 31,891 CELO / 5,118 USDC | 3.02e16 | 2000 / 2000 | yes |
+| CELO/USDC | 500 | `0x0782614772D99c575DEe14DBCB9C4B79EA3cBDCE` | 20 CELO / 1.02 USDC | 4.0e12 | 1 / 1 | yes |
+| CELO/USDC | 3000 | `0xeCbc2F008c20729b9239317408367377c5473812` | 142 CELO / 19.0 USDC | 1.03e14 | 500 / 500 | yes |
+| CELO/USDC | 10000 | `0xc973c86aFC23Ed731cE1A14d7179003A1601205F` | 13 CELO / 0.85 USDC | 2.6e12 | 1 / 1 | yes |
+| **USDC/USDT** | 100 | `0x1a810e0B6c2dd5629AFa2f0c898b9512C6F78846` | 111,824 USDC / 88,858 USDT | 1.60e14 | 1500 / 1500 | yes |
+| USDC/USDT | 500 | `0x2392AE4Ba6Daf181CE7343d237b695CdF525E233` | dust | 0 | 1 / 1 | yes |
+| USDC/USDT | 3000 | `0x9AfAc41cbd701a184a74475Aa8BDcda6a1a564a1` | dust | 0 | 1 / 1 | yes |
+| USDC/USDT | 10000 | none | | | | |
+| **CELO/USDT (direct, info)** | 100 | `0x6cde5f5a192fBf3fD84df983aa6DC30dbd9f8Fac` | 1,709,831 CELO / 66,010 USDT | 1.10e18 | 2000 / 2000 | yes |
+| CELO/USDT | 500 / 3000 / 10000 | `0xB135...820E` / `0x1219...6956` / `0x0f44...bFF` | dust | tiny | 1 / 1 | yes |
+
+Ordering: XAUt0/USDT pool has token0 = USDT, token1 = XAUt0. CELO pools have token0 = CELO.
+
+### Quotes (QuoterV2 `0x82825d0554fA07f7FC52Ab63c961F330fdEFa8E8`), $50 USDT in
+Impact = 1 - (out50/50)/(outSmall/small) on the same path (small = $1; $10 for XAUt0 because $1 rounds badly in 6-decimal XAUt0). Negative values are rounding noise, i.e. about 0.
+
+| Route | Out | Impact |
+|---|---|---|
+| USDT > XAUt0 (fee 3000, only pool) | 0.013597 XAUt0 (~$3,677/oz implied) | about 0 bps (-1.5) |
+| USDT > CELO direct fee 100 | 831.50 CELO | 1.8 bps |
+| USDT > USDC > CELO fees 100/100 (best 2-hop) | 825.96 CELO | 65.7 bps |
+| other fee combos / direct 500, 3000, 10000 | useless (>8000 bps, dust pools) | |
+
+Reverse (sell back what was received): XAUt0 > USDT fee 3000: 0.013597 -> 49.693 USDT; CELO > USDC > USDT 100/100: 825.96 -> 49.314 USDT (65.3 bps); CELO > USDT direct 100: 831.50 -> 49.971 USDT (1.8 bps).
+
+Note: the 2-hop route's cost is mostly the USDC/CELO pool (only about $5k USDC deep); the direct CELO/USDT fee-100 pool is far deeper. Round trip XAUt0 costs about 0.6% each way (fee 0.3%).
+
+### Asset decision
+Rule: best USDT>CELO route with $50 impact above 100 bps means 2-asset fallback.
+Best route is the direct USDT>CELO fee 100 pool, 1.8 bps; even the planned USDT>USDC>CELO route is 65.7 bps, below 100 bps.
+**DECISION: 3 assets (USDT / XAUt0 / CELO).** Recommendation for Task 3/4.1: allow USDT<->CELO via the direct fee-100 pool (the 2-hop path is also under the threshold if the guard only supports multi-hop). Caveat: only XAUt0/USDT 3000 exists for gold, with about $99k depth; keep per-swap size small.
+
+### Raw script output
+```
+XAUt0 0xaf37E8B6C9ED7f6318979f56Fc287d76c30847ff { symbol: 'XAUt0', decimals: 6 }
+USD₮ 0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e 6
+USDC 0xcebA9300f2b948710d2653dD7B07f33A8B32118C 6
+CELO 0x471EcE3750Da237f93B8E339c536989b8978a438 18
+XAUt0/USDT fee 100: no pool
+XAUt0/USDT fee 500: no pool
+XAUt0/USDT fee 3000: pool 0xbb469A28f64C72aECC7d05Ca6e45B2FB1a63B4F9 token0=USD₮ token1=XAUt0 bal XAUt0=23.050846 USD₮=99354.478757 liquidity=19936263672 cardinality=1800 next=1800 observe1800=true
+XAUt0/USDT fee 10000: no pool
+CELO/USDC fee 100: pool 0xA1777e082fA1746eB78DD9C1fbB515419CF6e538 token0=CELO token1=USDC bal CELO=31891.135011335787286515 USDC=5117.912139 liquidity=30180194319426514 cardinality=2000 next=2000 observe1800=true
+CELO/USDC fee 500: pool 0x0782614772D99c575DEe14DBCB9C4B79EA3cBDCE token0=CELO token1=USDC bal CELO=20.225899228807537416 USDC=1.018084 liquidity=4007980816603 cardinality=1 next=1 observe1800=true
+CELO/USDC fee 3000: pool 0xeCbc2F008c20729b9239317408367377c5473812 token0=CELO token1=USDC bal CELO=142.288563572565845701 USDC=19.010968 liquidity=103124470039214 cardinality=500 next=500 observe1800=true
+CELO/USDC fee 10000: pool 0xc973c86aFC23Ed731cE1A14d7179003A1601205F token0=CELO token1=USDC bal CELO=13.253217854100480827 USDC=0.8498 liquidity=2600184056967 cardinality=1 next=1 observe1800=true
+USDC/USDT fee 100: pool 0x1a810e0B6c2dd5629AFa2f0c898b9512C6F78846 token0=USD₮ token1=USDC bal USDC=111823.574169 USD₮=88857.865113 liquidity=160119962137783 cardinality=1500 next=1500 observe1800=true
+USDC/USDT fee 500: pool 0x2392AE4Ba6Daf181CE7343d237b695CdF525E233 token0=USD₮ token1=USDC bal USDC=0.000253 USD₮=0.000258 liquidity=0 cardinality=1 next=1 observe1800=true
+USDC/USDT fee 3000: pool 0x9AfAc41cbd701a184a74475Aa8BDcda6a1a564a1 token0=USD₮ token1=USDC bal USDC=0.000046 USD₮=0.00004 liquidity=0 cardinality=1 next=1 observe1800=true
+USDC/USDT fee 10000: no pool
+CELO/USDT fee 100: pool 0x6cde5f5a192fBf3fD84df983aa6DC30dbd9f8Fac token0=CELO token1=USD₮ bal CELO=1709831.235499749490577097 USD₮=66009.610927 liquidity=1100719382284198907 cardinality=2000 next=2000 observe1800=true
+CELO/USDT fee 500: pool 0xB135EbdE27d366b0D62E579baE4118cB991b820E token0=CELO token1=USD₮ bal CELO=7.616207332031935819 USD₮=0.430504 liquidity=380468713528 cardinality=1 next=1 observe1800=true
+CELO/USDT fee 3000: pool 0x1219b06380157f0eA0468F4f714D66e7F89D6956 token0=CELO token1=USD₮ bal CELO=61.833875676947628445 USD₮=5.382956 liquidity=7649156800908 cardinality=1 next=1 observe1800=true
+CELO/USDT fee 10000: pool 0x0f44A1c2b66418F784607D2067fE695703809bFF token0=CELO token1=USD₮ bal CELO=0.058216216886891814 USD₮=0.00054 liquidity=0 cardinality=1 next=1 observe1800=true
+Quotes: $50 USDT ->
+  USDT>XAUt0 USD₮>XAUt0 fees 3000: in 50 -> out 0.013597, impact -1.5 bps
+  BEST USDT>XAUt0: USD₮>XAUt0 fees 3000 out=0.013597 impact=-1.5 bps
+  USDT>CELO direct USD₮>CELO fees 100: in 50 -> out 831.504498947917049761, impact 1.8 bps
+  USDT>CELO direct USD₮>CELO fees 500: in 50 -> out 7.539564409152610869, impact 9687.4 bps
+  USDT>CELO direct USD₮>CELO fees 3000: in 50 -> out 40.969233906839518295, impact 9236.1 bps
+  USDT>CELO direct USD₮>CELO fees 10000: in 50 -> out 0.057871424718020452, impact 9800.0 bps
+  BEST USDT>CELO direct: USD₮>CELO fees 100 out=831.504498947917049761 impact=1.8 bps
+  USDT>USDC>CELO USD₮>USDC>CELO fees 100/100: in 50 -> out 825.959396731756661971, impact 65.7 bps
+  USDT>USDC>CELO USD₮>USDC>CELO fees 100/500: in 50 -> out 19.758660376085968274, impact 9557.9 bps
+  USDT>USDC>CELO USD₮>USDC>CELO fees 100/3000: in 50 -> out 119.529548238416443164, impact 8389.0 bps
+  USDT>USDC>CELO USD₮>USDC>CELO fees 100/10000: in 50 -> out 12.250994902491228234, impact 9629.7 bps
+  BEST USDT>USDC>CELO: USD₮>USDC>CELO fees 100/100 out=825.959396731756661971 impact=65.7 bps
+Reverse (amount received above, sold back) ->
+  XAUt0>USDT XAUt0>USD₮ fees 3000: in 0.013597 -> out 49.693158, impact -6.4 bps
+  BEST XAUt0>USDT: XAUt0>USD₮ fees 3000 out=49.693158 impact=-6.4 bps
+  CELO>USDC>USDT CELO>USDC>USD₮ fees 100/100: in 825.959396731756661971 -> out 49.31402, impact 65.3 bps
+  CELO>USDC>USDT CELO>USDC>USD₮ fees 500/100: in 825.959396731756661971 -> out 0.957946, impact 9595.8 bps
+  CELO>USDC>USDT CELO>USDC>USD₮ fees 3000/100: in 825.959396731756661971 -> out 16.404026, impact 6600.9 bps
+  CELO>USDC>USDT CELO>USDC>USD₮ fees 10000/100: in 825.959396731756661971 -> out 0.618321, impact 9672.2 bps
+  BEST CELO>USDC>USDT: CELO>USDC>USD₮ fees 100/100 out=49.31402 impact=65.3 bps
+  CELO>USDT direct CELO>USD₮ fees 100: in 831.504498947917049761 -> out 49.971486, impact 1.8 bps
+  CELO>USDT direct CELO>USD₮ fees 500: in 831.504498947917049761 -> out 0.091554, impact 9781.5 bps
+  CELO>USDT direct CELO>USD₮ fees 3000: in 831.504498947917049761 -> out 1.818255, impact 9446.5 bps
+  BEST CELO>USDT direct: CELO>USD₮ fees 100 out=49.971486 impact=1.8 bps
+DECISION: best USDT->CELO USD₮>CELO fees 100 impact 1.8 bps; threshold 100 bps => 3 assets (USDT/XAUt0/CELO)
+```
+
+## 2.3 Foundry CELO fork spike
+
+Foundry 1.5.1, fork of `https://forno.celo.org`, file `contracts/test/CeloFork.t.sol`.
+
+| Check | Result |
+|---|---|
+| `vm.deal(addr, 10 ether)` makes `IERC20(CELO).balanceOf(addr)` and `addr.balance` = 10 | pass |
+| `IERC20(CELO).approve` then `transferFrom` by spender moves balances | **FAIL**: calls return success and allowance is consumed, but neither `balanceOf` nor native balance changes (CELO transfer precompile is not emulated by forge; no `--celo` flag in 1.5.1). Test kept with `vm.skip(true)`. |
+| `deal(USDT, addr, 100e6)` (forge-std) | **yes**, works |
+| `deal(XAUT0, addr, 1e6)` | **yes**, works |
+
+Consequence: **fail, so Task 3 uses live checks in 3.6 for CELO paths** (CELO approve/transferFrom/swap flows). Fork tests for USDT/XAUt0/USDC paths can rely on `deal`; CELO balances for tests can be set with `vm.deal` but cannot be moved by ERC-20 calls.
+
+## Pending (not yet verified)
+
+- 2.1 Altana end-to-end: passkey wallet SDK calls, grant to external address (yes/no, else spec 6.1 fallback), batch `execute` and Face ID prompts per onboarding, `feeToken: USDT`, reverted calls charged, relay fee USD, registration fee, first-action CELO, tag via `verifyTx`, revoke behaviour. Needs the human, passkey and funds.
+- 2.4 Organizer and exchange questions: independence of app-sponsored first-action gas, agent wallet field semantics, exchange support for USDT/CELO on Celo. Human action.
