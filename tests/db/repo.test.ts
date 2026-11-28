@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { readFileSync, readdirSync } from "node:fs";
+import { eq } from "drizzle-orm";
+import { createRepo, type Db } from "@/lib/db/repo";
+import * as s from "@/lib/db/schema";
+
+const W = "0x1111111111111111111111111111111111111111" as const;
+const K = "0x2222222222222222222222222222222222222222" as const;
+const t0 = new Date("2026-12-01T12:00:00Z");
+const at = (secFromT0: number) => new Date(t0.getTime() + secFromT0 * 1000);
+
+let db: Db & ReturnType<typeof drizzle<typeof s>>;
+let repo: ReturnType<typeof createRepo>;
+
+beforeEach(async () => {
+  const pg = new PGlite();
+  for (const f of readdirSync("drizzle").filter((f) => f.endsWith(".sql")).sort())
+    for (const stmt of readFileSync(`drizzle/${f}`, "utf8").split("--> statement-breakpoint")) await pg.exec(stmt);
+  db = drizzle(pg, { schema: s }) as typeof db;
+  repo = createRepo(db);
+});
+
+async function setup(exp = at(86400)) {
+  const userId = await repo.ensureUser(W);
+  const pid = await repo.createPortfolio(userId, "balanced", { USDT: 5000 });
+  const sid = await repo.createPendingSession(W, K, "v1:xx");
+  await repo.activateSession(W, K, exp, {});
+  return { userId, pid, sid };
+}
+const runnable = async (now = t0) => (await repo.getRunnablePortfolios(now)).map((r) => r.portfolio.id);
+
+describe("repo", () => {
+  it("runnable happy path returns portfolio, session, user", async () => {
+    const { pid, sid, userId } = await setup();
+    const r = await repo.getRunnablePortfolios(t0);
+    expect(r).toHaveLength(1);
+    expect([r[0].portfolio.id, r[0].session.id, r[0].userId]).toEqual([pid, sid, userId]);
+  });
+
+  it("second lock returns false; works after expiry or unlock", async () => {
+    const { pid } = await setup();
+    expect(await repo.tryLockPortfolio(pid, 600, t0)).toBe(true);
+    expect(await repo.tryLockPortfolio(pid, 600, at(1))).toBe(false);
+    expect(await repo.tryLockPortfolio(pid, 600, at(601))).toBe(true);
+    await repo.unlockPortfolio(pid);
+    expect(await repo.tryLockPortfolio(pid, 600, at(602))).toBe(true);
+  });
+
+  it("concurrent locks: exactly one wins", async () => {
+    const { pid } = await setup();
+    const r = await Promise.all([1, 2, 3, 4].map(() => repo.tryLockPortfolio(pid, 600, t0)));
+    expect(r.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("pending trade blocks runnable until settled", async () => {
+    const { pid } = await setup();
+    const ids = await repo.insertPendingTrades(pid, [{ asset: "CELO", side: "buy", amountIn: 10n ** 30n, usd: 12.5 }], "drift");
+    expect(await runnable()).toEqual([]);
+    await repo.settleTrades(ids, { status: "ok", txHash: "0xab", amountsOut: [123n], feeUsd: 0.01 });
+    expect(await runnable()).toEqual([pid]);
+    const [t] = await db.select().from(s.trades);
+    expect([t.amountIn, t.amountOut, t.status]).toEqual([(10n ** 30n).toString(), "123", "ok"]);
+  });
+
+  it("revoked / invalid nulls secret and excludes", async () => {
+    const { sid } = await setup();
+    await repo.setSessionStatus(sid, "revoked");
+    const [row] = await db.select().from(s.sessionKeys).where(eq(s.sessionKeys.id, sid));
+    expect(row.secretEnc).toBeNull();
+    expect(await runnable()).toEqual([]);
+  });
+
+  it("excludes expired sessions", async () => {
+    const { pid } = await setup(at(1000));
+    expect(await runnable(at(1000))).toEqual([]); // expires_at > now is strict
+    expect(await runnable(at(999))).toEqual([pid]);
+
+  });
+
+  it("cooldown boundary and next_attempt_at", async () => {
+    const { pid } = await setup(at(10 * 86400));
+    await repo.markRebalanced(pid, t0);
+    expect(await runnable(at(3599))).toEqual([]);
+    expect(await runnable(at(3600))).toEqual([pid]);
+    expect(await repo.scheduleRetry(pid, at(7200))).toBe(1);
+    expect(await repo.scheduleRetry(pid, at(7200))).toBe(2);
+    expect(await runnable(at(7199))).toEqual([]);
+    expect(await runnable(at(7200))).toEqual([pid]);
+    await repo.markRebalanced(pid, at(7200));
+    const [p] = await db.select().from(s.portfolios);
+    expect([p.failCount, p.nextAttemptAt]).toEqual([0, null]);
+  });
+
+  it("excludes paused portfolios", async () => {
+    const { pid } = await setup();
+    await db.update(s.portfolios).set({ status: "paused" }).where(eq(s.portfolios.id, pid));
+    expect(await runnable()).toEqual([]);
+  });
+
+  it("new activation retires the older active session", async () => {
+    const { sid } = await setup();
+    const K2 = "0x3333333333333333333333333333333333333333" as const;
+    await repo.createPendingSession(W, K2, "v1:yy");
+    await repo.activateSession(W, K2, at(86400), {});
+    const [old] = await db.select().from(s.sessionKeys).where(eq(s.sessionKeys.id, sid));
+    expect([old.status, old.secretEnc]).toEqual(["revoked", null]);
+    expect(await runnable()).toHaveLength(1);
+  });
+
+  it("gcPendingSessions deletes only old pending", async () => {
+    await repo.createPendingSession(W, K, "v1:xx");
+    expect(await repo.gcPendingSessions(new Date(0))).toBe(0);
+    expect(await repo.gcPendingSessions(new Date(Date.now() + 1000))).toBe(1);
+  });
+
+  it("notifications", async () => {
+    const { userId } = await setup();
+    await repo.addNotification(userId, "hi");
+    expect(await db.select().from(s.notifications)).toHaveLength(1);
+  });
+});

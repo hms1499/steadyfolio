@@ -1,0 +1,115 @@
+import { and, eq, inArray, isNull, lt, lte, ne, notExists, or, sql, gt } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import type { Order } from "@/lib/rebalance/plan";
+import * as s from "./schema";
+
+export type Db = PgDatabase<PgQueryResultHKT, typeof s>;
+export type RunnablePortfolio = { portfolio: typeof s.portfolios.$inferSelect; session: typeof s.sessionKeys.$inferSelect; userId: string };
+
+export const COOLDOWN_SEC = 3600;
+const lc = (a: string) => a.toLowerCase();
+
+export function createRepo(db: Db) {
+  async function ensureUser(wallet: `0x${string}`): Promise<string> {
+    const [u] = await db.insert(s.users).values({ walletAddress: lc(wallet) })
+      .onConflictDoUpdate({ target: s.users.walletAddress, set: { walletAddress: lc(wallet) } }).returning({ id: s.users.id });
+    return u.id;
+  }
+
+  async function createPortfolio(userId: string, preset: string, targets: unknown): Promise<string> {
+    const [p] = await db.insert(s.portfolios).values({ userId, preset, targets }).returning({ id: s.portfolios.id });
+    return p.id;
+  }
+
+  return {
+    ensureUser,
+    createPortfolio,
+
+    async createPendingSession(wallet: `0x${string}`, address: `0x${string}`, secretEnc: string): Promise<string> {
+      const [r] = await db.insert(s.sessionKeys).values({ walletAddress: lc(wallet), address: lc(address), secretEnc })
+        .returning({ id: s.sessionKeys.id });
+      return r.id;
+    },
+
+    // Activates the pending key, then retires any other live session of the same wallet (one active key per wallet).
+    async activateSession(wallet: `0x${string}`, address: `0x${string}`, expiresAt: Date, caps: unknown): Promise<void> {
+      const rows = await db.update(s.sessionKeys).set({ status: "active", expiresAt, caps })
+        .where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), eq(s.sessionKeys.address, lc(address)), eq(s.sessionKeys.status, "pending")))
+        .returning({ id: s.sessionKeys.id });
+      if (!rows.length) throw new Error("no pending session for wallet/address");
+      await db.update(s.sessionKeys).set({ status: "revoked", secretEnc: null })
+        .where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), eq(s.sessionKeys.status, "active"), ne(s.sessionKeys.id, rows[0].id)));
+    },
+
+    async setSessionStatus(sessionId: string, status: "invalid" | "revoked"): Promise<void> {
+      await db.update(s.sessionKeys).set({ status, secretEnc: null }).where(eq(s.sessionKeys.id, sessionId));
+    },
+
+    async gcPendingSessions(olderThan: Date): Promise<number> {
+      const rows = await db.delete(s.sessionKeys)
+        .where(and(eq(s.sessionKeys.status, "pending"), lt(s.sessionKeys.createdAt, olderThan))).returning({ id: s.sessionKeys.id });
+      return rows.length;
+    },
+
+    // Session is matched to the portfolio by wallet (session rows exist before the portfolio does).
+    async getRunnablePortfolios(now: Date): Promise<RunnablePortfolio[]> {
+      const cooled = new Date(now.getTime() - COOLDOWN_SEC * 1000);
+      const rows = await db.select({ portfolio: s.portfolios, session: s.sessionKeys, userId: s.users.id })
+        .from(s.portfolios)
+        .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
+        .innerJoin(s.sessionKeys, and(eq(s.sessionKeys.walletAddress, s.users.walletAddress), eq(s.sessionKeys.status, "active"), gt(s.sessionKeys.expiresAt, now)))
+        .where(and(
+          eq(s.portfolios.status, "active"),
+          or(isNull(s.portfolios.lastRebalanceAt), lte(s.portfolios.lastRebalanceAt, cooled)),
+          or(isNull(s.portfolios.nextAttemptAt), lte(s.portfolios.nextAttemptAt, now)),
+          notExists(db.select({ x: sql`1` }).from(s.trades).where(and(eq(s.trades.portfolioId, s.portfolios.id), eq(s.trades.status, "pending")))),
+        ));
+      return rows;
+    },
+
+    // One atomic statement (Neon HTTP has no interactive transactions).
+    async tryLockPortfolio(id: string, ttlSec: number, now: Date): Promise<boolean> {
+      const rows = await db.update(s.portfolios).set({ lockedUntil: new Date(now.getTime() + ttlSec * 1000) })
+        .where(and(eq(s.portfolios.id, id), or(isNull(s.portfolios.lockedUntil), lt(s.portfolios.lockedUntil, now))))
+        .returning({ id: s.portfolios.id });
+      return rows.length === 1;
+    },
+
+    async unlockPortfolio(id: string): Promise<void> {
+      await db.update(s.portfolios).set({ lockedUntil: null }).where(eq(s.portfolios.id, id));
+    },
+
+    async insertPendingTrades(portfolioId: string, orders: Order[], reason: string): Promise<string[]> {
+      if (!orders.length) return [];
+      const rows = await db.insert(s.trades).values(orders.map((o) => ({
+        portfolioId, asset: o.asset, side: o.side, amountIn: o.amountIn.toString(), usd: o.usd, reason,
+      }))).returning({ id: s.trades.id });
+      return rows.map((r) => r.id);
+    },
+
+    async settleTrades(ids: string[], r: { status: "ok" | "failed"; txHash?: string; amountsOut?: bigint[]; feeUsd?: number; error?: string }): Promise<void> {
+      for (const [i, id] of ids.entries()) {
+        await db.update(s.trades).set({
+          status: r.status, txHash: r.txHash ?? null, amountOut: r.amountsOut?.[i]?.toString() ?? null,
+          feeUsd: r.feeUsd ?? null, error: r.error ?? null,
+        }).where(eq(s.trades.id, id));
+      }
+    },
+
+    async markRebalanced(portfolioId: string, at: Date): Promise<void> {
+      await db.update(s.portfolios).set({ lastRebalanceAt: at, failCount: 0, nextAttemptAt: null }).where(eq(s.portfolios.id, portfolioId));
+    },
+
+    async scheduleRetry(portfolioId: string, at: Date): Promise<number> {
+      const [r] = await db.update(s.portfolios).set({ nextAttemptAt: at, failCount: sql`${s.portfolios.failCount} + 1` })
+        .where(eq(s.portfolios.id, portfolioId)).returning({ n: s.portfolios.failCount });
+      return r.n;
+    },
+
+    async addNotification(userId: string, body: string): Promise<void> {
+      await db.insert(s.notifications).values({ userId, body });
+    },
+  };
+}
+
+export type Repo = ReturnType<typeof createRepo>;
