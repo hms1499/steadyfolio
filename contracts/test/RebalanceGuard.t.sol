@@ -604,6 +604,59 @@ contract RebalanceGuardTest is Test {
         vm.expectRevert(RebalanceGuard.LimitsNotSet.selector);
         _swap(fresh, _p1(USDT, 3000, XAUT0), 5e6);
     }
+
+    // ---------- 3.5 guardian pause ----------
+
+    function test_GuardianCanPauseAndUnpause() public {
+        _ready(wallet, 10e6);
+        vm.prank(guardian);
+        guard.pause();
+        assertTrue(guard.paused());
+        vm.prank(guardian);
+        guard.unpause();
+        assertFalse(guard.paused());
+        assertGt(_swap(wallet, _p1(USDT, 3000, XAUT0), 10e6), 0);
+    }
+
+    function test_RevertsWhen_Paused() public {
+        _ready(wallet, 10e6);
+        vm.prank(guardian);
+        guard.pause();
+        vm.expectRevert(RebalanceGuard.Paused.selector);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 10e6);
+        // owners can still tighten their limits while paused
+        _set(wallet, 1e6, 1);
+        assertEq(_limits(wallet).max, 1e6);
+    }
+
+    function test_NonGuardianCannotPause() public {
+        vm.prank(wallet);
+        vm.expectRevert(RebalanceGuard.NotGuardian.selector);
+        guard.pause();
+        vm.prank(guardian);
+        guard.pause();
+        vm.prank(wallet);
+        vm.expectRevert(RebalanceGuard.NotGuardian.selector);
+        guard.unpause();
+        assertTrue(guard.paused());
+    }
+
+    function test_GuardianHasNoOtherPowers() public {
+        _ready(wallet, 10e6);
+        _set(wallet, 5e6, 24);
+        // setLimits from the guardian only touches the guardian's own entry
+        _set(guardian, 0, 0);
+        assertEq(_limits(wallet).max, 5e6);
+        assertEq(_limits(wallet).swaps, 24);
+        assertEq(_limits(guardian).max, 0);
+        // rebalanceSwap from the guardian pulls from the guardian (empty), never from the wallet
+        _set(guardian, 1_000_000e6, 24);
+        vm.prank(guardian);
+        vm.expectRevert();
+        guard.rebalanceSwap(_p1(USDT, 3000, XAUT0), 10e6, 0, _deadline());
+        assertEq(IERC20(USDT).balanceOf(wallet), 10e6);
+        assertEq(_limits(wallet).used, 0);
+    }
 }
 
 interface IUniswapV3PoolState {

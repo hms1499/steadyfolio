@@ -70,6 +70,7 @@ contract RebalanceGuard is ReentrancyGuard {
     uint16 public immutable extraBandBps;
     uint256 public immutable minNotional;
 
+    bool public paused;
     mapping(address => bool) public isPortfolioToken;
     /// @dev keccak256(sorted tokens, fee) => pool
     mapping(bytes32 => address) internal _hopPool;
@@ -111,6 +112,7 @@ contract RebalanceGuard is ReentrancyGuard {
         nonReentrant
         returns (uint256 amountOut)
     {
+        if (paused) revert Paused();
         if (block.timestamp > deadline) revert Expired();
         (address tokenIn, address tokenOut) = _checkPath(path);
         Limits memory l = _current(_limits[msg.sender]);
@@ -185,6 +187,17 @@ contract RebalanceGuard is ReentrancyGuard {
             l.pendingMaxSwaps,
             l.pendingEffectiveAt
         );
+    }
+
+    /// @notice Guardian only: stop / resume swaps. The guardian has no other power.
+    function pause() external {
+        if (msg.sender != guardian) revert NotGuardian();
+        paused = true;
+    }
+
+    function unpause() external {
+        if (msg.sender != guardian) revert NotGuardian();
+        paused = false;
     }
 
     // ---------- internals ----------
