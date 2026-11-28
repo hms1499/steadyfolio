@@ -90,8 +90,8 @@ Track judging (25% each): quality of execution, clear value proposition, initial
 | Withdraw | "Rút về USDT": owner-signed batch of guard swaps (overweight first) → USDT, then `USDT.transfer(to)` to a checksummed address after a confirm step |
 | Session | One session per portfolio; guard-only; 30-day expiry |
 | App fee | $0 during the hackathon |
-| Notifications | In-app activity feed (Vietnamese, templated). Team gets Telegram alerts on errors. User Telegram is post-MVP |
-| UI language | Vietnamese; clearly state XAUt0 tracks world gold, not SJC; no return promises |
+| Notifications | In-app activity feed (English, templated). Team gets Telegram alerts on errors. User Telegram is post-MVP |
+| UI language | English (global audience); clearly state XAUt0 tracks world gold, not physical or local gold (e.g. SJC); no return promises |
 | First-time CELO | The team does not send funds/CELO to user wallets. Users bring a little CELO or claim it from the public hackathon faucet. If organizers confirm gas sponsorship keeps wallets "independent", the app may sponsor the first action |
 
 ## 6. Architecture

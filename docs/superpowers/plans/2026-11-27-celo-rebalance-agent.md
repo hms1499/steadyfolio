@@ -20,7 +20,7 @@
 - Rules (spec §5): drift 500 bps absolute; tick 15 min; cooldown 3600 s; retry after failure ≥ 3600 s; min portfolio 30 USD (excluding fee reserve); min trade `max(2, 20 × relayFeeUsd)` USD; `minOut` = quote × 9900 / 10000; quote-impact limit 50 bps (halve ≤ 3 times); CELO fee reserve 1 CELO; session 30 days; caps = 50% of portfolio value per token + 1000 bps buffer, plus a CELO fee cap; guard `maxSwapsPerDay` 24, `maxNotionalPerDay` = 50% of portfolio value (USDT units); TWAP window 1800 s; guard band Σ hop fee bps + 75; limit increases delayed 86400 s.
 - Presets (USDT/XAUt0/CELO bps): defensive 6000/3000/1000, balanced 4000/3000/3000, growth 3000/4000/3000. 2-asset fallback (USDT/XAUt0): 7000/3000, 5000/5000, 4000/6000.
 - Every swap path: 1–2 hops, starts or ends in USDT, USDC only as intermediate.
-- UI copy in Vietnamese; state that XAUt0 tracks world gold, not SJC; no return promises. Code, comments, docs, commits in English.
+- UI copy in English (global audience); state that XAUt0 tracks world gold, not physical or local gold (e.g. SJC); no return promises. Code, comments, docs, commits in English.
 - Next.js: read the relevant page in `node_modules/next/dist/docs/` before writing Next.js code.
 
 ## Review Focus
@@ -422,12 +422,12 @@ export function teamAlert(text: string): Promise<void>     // fetch Telegram sen
 ```
 
 - [ ] **Step 1: Failing tests:** a drift message lists each order's asset and USD (2 decimals), the drift in %, the fee, and a `https://celoscan.io/tx/` link; messages never contain "lợi nhuận đảm bảo" or "cam kết lãi".
-- [ ] **Step 2:** Run. Expected: FAIL. **Step 3:** Implement Vietnamese templates and `teamAlert`; wire into tick deps. **Step 4:** Run. Expected: PASS.
+- [ ] **Step 2:** Run. Expected: FAIL. **Step 3:** Implement English templates and `teamAlert`; wire into tick deps. **Step 4:** Run. Expected: PASS.
 - [ ] **Step 5:** Manual: force a failing tick in preview; team chat receives the alert. Commit — `feat: notifications and team alerts`.
 
 ---
 
-## Task 10: User interface (Vietnamese)
+## Task 10: User interface (English)
 
 Each subtask ends with a manual check on the deployed preview with a fresh passkey wallet and small real funds, then a commit.
 
@@ -442,7 +442,7 @@ Each subtask ends with a manual check on the deployed preview with a fresh passk
 - [ ] **Step 2:** Manual with a real deposit. Commit — `feat(ui): deposit screen`.
 
 #### 10.3 Preset picker
-- [ ] **Step 1:** Three preset cards with % per asset; note "Vàng ở đây theo giá vàng thế giới (XAUt0), không phải giá vàng SJC"; "Cân lại khi lệch quá 5%".
+- [ ] **Step 1:** Three preset cards with % per asset; note "Gold here is XAUt0: it tracks the world gold price, not physical or local gold such as SJC"; "Rebalances when any asset drifts more than 5 pts". Every onboarding step has a Back button to the previous step.
 - [ ] **Step 2:** Manual. Commit — `feat(ui): preset picker`.
 
 #### 10.4 Permission review, grant, activate

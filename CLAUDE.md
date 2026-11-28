@@ -11,7 +11,7 @@ Before changing anything, read the current spec and plan — they hold every dec
 ## Language
 - Talk to the user in Vietnamese (including questions and option lists).
 - Code, comments, docs (specs, plans, README) and commit messages in English.
-- UI copy in Vietnamese. Always state that XAUt0 tracks the world gold price, not SJC gold. Never promise returns.
+- UI copy in English (global audience). Always state that XAUt0 tracks the world gold price, not physical or local gold (e.g. SJC). Never promise returns.
 - Plans are split by task (big tasks → small subtasks), never by day.
 
 ## Non-negotiable invariants (real user funds)
