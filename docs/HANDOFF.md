@@ -66,12 +66,12 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
 
 - **Agent wallet = Payout wallet = `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78`** (user's EOA, decided 2026-11-28). The new ERC-8004 agent is registered from it with `scripts/register-agent.mts` (tagged via `withAttribution`), so Loops' "Find it" sees a tagged tx under it. Its key stays in the user's local `.env.local` (`AGENT_OWNER_KEY`), never on Vercel. It already owns agents #9751 and #9884 from past events: the README must name the new id. Never send funds or CELO from it to user wallets.
 - The team's Altana passkey wallet (to be created in 2.1) goes in the entry's "Altana track details" (Altana XP is credited there).
-- Still to confirm with organizers (2.4): do tagged txs from users' Altana wallets count for an entry whose agent wallet is this EOA?
+- Counting is by tag (user decision, 2026-11-28, no organizer question needed): any Celo mainnet tx carrying `celo_400e6a5862d6` counts for the entry, whichever wallet sends it, so rebalances from users' Altana wallets are the traction. What we must still prove ourselves in 2.1: `verifyTx` finds the tag in a relayed Altana tx (agent `execute`, owner batch, and check grant/revoke legs).
 
 ## Blockers needing the user
 - 2.1 Altana spike (passkey device, ~$5 of USDT + some CELO), decides real fees and whether grant goes to an external address.
 - 3.6 guard deploy: keys `AGENT_OWNER_KEY` / `GUARDIAN_KEY` / `GUARDIAN_ADDRESS` local only, explicit OK before broadcasting.
-- 2.4 questions to organizers; Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
+- 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
 - Funding of the team Altana wallet for the 2.1 spike.
 
 ## Env vars
