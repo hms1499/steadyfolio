@@ -35,6 +35,9 @@ export const TOKENS: Record<AssetId | "USDC", { address: Addr; decimals: number 
 };
 
 export const CELO_FEE_RESERVE = 10n ** 18n;
+// Onboarding pays two Altana KeyStore registrations (wallet + session, ~8.45 CELO each, USD-priced; the wallet must
+// hold ~9.3 CELO at each send) on top of the reserve (spike 2.1). shortcut: fixed CELO amount, use quoteGrantSession if CELO moves a lot.
+export const ONBOARDING_CELO = 19n * 10n ** 18n;
 
 export const RULES = {
   driftBps: 500,

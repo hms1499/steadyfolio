@@ -148,7 +148,7 @@ export function OwnerActions(p: {
 
       <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
         <span className="micro">Limits</span>
-        <p className="muted" style={{ fontSize: 12 }}>Re-sets the daily limits to your current portfolio size with a new 30-day session. Increases apply after 24 h.</p>
+        <p className="muted" style={{ fontSize: 12 }}>Re-sets the daily limits to your current portfolio size with a new 30-day session. Increases apply after 24 h. A new session pays Altana&apos;s registration fee again: about 8.5 CELO (≈ $0.50), and your wallet must hold about 9.5 CELO first.</p>
         <button className="btn ghost compact" type="button" disabled={!p.sessionActive || !!busy} onClick={() => renew("Limits updated with a new 30-day session. Increases take effect after 24 hours.")}><span>Update limits</span><span aria-hidden="true">→</span></button>
       </div>
 
@@ -166,7 +166,7 @@ export function OwnerActions(p: {
         {p.sessionActive && p.status === "paused" && <button className="btn compact" type="button" disabled={!!busy} onClick={resume}><span>Resume agent</span><span aria-hidden="true">→</span></button>}
         {!p.sessionActive && (
           <>
-            <p style={{ fontSize: 12 }}>The agent has no valid permission on your wallet (stopped, expired or revoked), so it is not trading.</p>
+            <p style={{ fontSize: 12 }}>The agent has no valid permission on your wallet (stopped, expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee of about 8.5 CELO; deposit about 9.5 CELO first.</p>
             <button className="btn compact" type="button" disabled={!!busy} onClick={() => renew("Access granted again. The agent resumes on its next check.")}><span>Grant access again</span><span aria-hidden="true">→</span></button>
           </>
         )}

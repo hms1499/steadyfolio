@@ -45,7 +45,7 @@ export function Onboarding({ step, children }: { step: 1 | 2 | 3 | 4; children: 
           <div className="card">
             <div className="bar"><span className="micro">What you need</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>At least 30 USDT, on the Celo network</span></div>
-            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>1–2 CELO to pay network fees</span></div>
+            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>About 20 CELO for one-time setup fees</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>Face ID, Touch ID or Windows Hello</span></div>
           </div>
           <p className="muted" style={{ fontSize: 12 }}>Non-custodial: your funds never leave your own wallet. No returns are promised.</p>

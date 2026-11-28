@@ -67,7 +67,7 @@ export default function Approve() {
         <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Raise its own limits.</span></div>
       </div>
       <p className="muted" style={{ fontSize: 12 }}>Every swap must stay close to the 30-minute average price. If the price is off, the swap is cancelled and retried an hour later.</p>
-      <p className="micro">Your device will ask you to confirm 2–3 times: approvals + daily limits, then the session.</p>
+      <p className="micro">Your device will ask you to confirm 2–3 times: approvals + daily limits, then the session. Each step pays a one-time Altana registration fee of about 8.5 CELO (≈ $0.50) from your wallet.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn" type="button" disabled={!wallet || !preset || working} onClick={grant}>
         <span>{working ? "Working…" : "Grant access"}</span><span aria-hidden="true">→</span>
