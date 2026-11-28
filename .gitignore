@@ -25,5 +25,3 @@ next-env.d.ts
 .vercel
 *.pem
 npm-debug.log*
-contracts/cache/
-contracts/out/

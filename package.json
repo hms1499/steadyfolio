@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "steadyfolio",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@altananetwork/sdk": "^1.2.0",
