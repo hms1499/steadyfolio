@@ -7,6 +7,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IUniswapV3Factory} from "@uniswap/v3-core/contracts/interfaces/IUniswapV3Factory.sol";
 import {OracleLibrary} from "@uniswap/v3-periphery/contracts/libraries/OracleLibrary.sol";
+import {IPeripheryImmutableState} from "@uniswap/v3-periphery/contracts/interfaces/IPeripheryImmutableState.sol";
 
 /// @dev SwapRouter02 (no deadline field, unlike the original SwapRouter).
 interface IV3SwapRouter {
@@ -49,6 +50,7 @@ contract RebalanceGuard is ReentrancyGuard {
         address indexed wallet, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 notionalUsdt
     );
     event LimitsSet(address indexed wallet, uint256 maxNotionalPerDay, uint16 maxSwapsPerDay, uint64 effectiveAt);
+    event PauseSet(bool paused);
 
     error BadPath();
     error HopNotAllowed(address a, address b, uint24 fee);
@@ -61,6 +63,7 @@ contract RebalanceGuard is ReentrancyGuard {
     error Paused();
     error NotGuardian();
     error PoolMismatch();
+    error BadConfig();
 
     address public immutable router;
     address public immutable usdt;
@@ -88,6 +91,9 @@ contract RebalanceGuard is ReentrancyGuard {
         uint16 extraBandBps_,
         uint256 minNotional_
     ) {
+        if (
+            guardian_ == address(0) || twapWindow_ == 0 || IPeripheryImmutableState(router_).factory() != factory
+        ) revert BadConfig();
         router = router_;
         usdt = usdt_;
         intermediate = intermediate_;
@@ -100,6 +106,8 @@ contract RebalanceGuard is ReentrancyGuard {
         }
         for (uint256 i; i < hops.length; ++i) {
             Hop memory h = hops[i];
+            // band sanity: 10000 - (fees + extra) must stay positive even on a 2-hop path
+            if (uint256(h.fee) / 100 * 2 + extraBandBps_ >= 10000) revert BadConfig();
             if (h.pool == address(0) || IUniswapV3Factory(factory).getPool(h.tokenA, h.tokenB, h.fee) != h.pool) {
                 revert PoolMismatch();
             }
@@ -114,6 +122,8 @@ contract RebalanceGuard is ReentrancyGuard {
     {
         if (paused) revert Paused();
         if (block.timestamp > deadline) revert Expired();
+        // amountIn 0 would put SwapRouter02 in "use contract balance" mode
+        if (amountIn == 0) revert BelowMinNotional();
         (address tokenIn, address tokenOut) = _checkPath(path);
         Limits memory l = _current(_limits[msg.sender]);
         if (!l.set) revert LimitsNotSet();
@@ -193,11 +203,13 @@ contract RebalanceGuard is ReentrancyGuard {
     function pause() external {
         if (msg.sender != guardian) revert NotGuardian();
         paused = true;
+        emit PauseSet(true);
     }
 
     function unpause() external {
         if (msg.sender != guardian) revert NotGuardian();
         paused = false;
+        emit PauseSet(false);
     }
 
     // ---------- internals ----------

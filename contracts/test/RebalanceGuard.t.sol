@@ -71,12 +71,23 @@ contract RebalanceGuardTest is Test {
         t[2] = CELO;
     }
 
+    /// @dev Production allowlist (R12): direct hops only.
     function _hops() internal pure returns (RebalanceGuard.Hop[] memory h) {
-        h = new RebalanceGuard.Hop[](4);
+        h = new RebalanceGuard.Hop[](2);
+        h[0] = RebalanceGuard.Hop(XAUT0, USDT, 3000, POOL_XAUT0_USDT_3000);
+        h[1] = RebalanceGuard.Hop(CELO, USDT, 100, POOL_CELO_USDT_100);
+    }
+
+    /// @dev Swaps `guard` for one that also allowlists the USDC hops, to keep the 2-hop logic tested.
+    function _useUsdcHops() internal {
+        RebalanceGuard.Hop[] memory h = new RebalanceGuard.Hop[](4);
         h[0] = RebalanceGuard.Hop(XAUT0, USDT, 3000, POOL_XAUT0_USDT_3000);
         h[1] = RebalanceGuard.Hop(CELO, USDT, 100, POOL_CELO_USDT_100);
         h[2] = RebalanceGuard.Hop(CELO, USDC, 100, POOL_CELO_USDC_100);
         h[3] = RebalanceGuard.Hop(USDC, USDT, 100, POOL_USDC_USDT_100);
+        guard = new RebalanceGuardHarness(
+            ROUTER, FACTORY, USDT, USDC, _portfolio(), h, guardian, TWAP_WINDOW, EXTRA_BAND_BPS, MIN_NOTIONAL
+        );
     }
 
     function _p1(address a, uint24 f, address b) internal pure returns (bytes memory) {
@@ -132,6 +143,42 @@ contract RebalanceGuardTest is Test {
         h[0].fee = 500; // no XAUt0/USDT 500 pool: getPool returns 0
         vm.expectRevert(RebalanceGuard.PoolMismatch.selector);
         new RebalanceGuard(ROUTER, FACTORY, USDT, USDC, _portfolio(), h, guardian, TWAP_WINDOW, EXTRA_BAND_BPS, MIN_NOTIONAL);
+    }
+
+    function test_Constructor_RevertsOnBadConfig() public {
+        address[] memory t = _portfolio();
+        RebalanceGuard.Hop[] memory h = _hops();
+        // factory differs from the router's factory
+        vm.expectRevert(RebalanceGuard.BadConfig.selector);
+        new RebalanceGuard(ROUTER, makeAddr("factory"), USDT, USDC, t, h, guardian, TWAP_WINDOW, EXTRA_BAND_BPS, MIN_NOTIONAL);
+        vm.expectRevert(RebalanceGuard.BadConfig.selector);
+        new RebalanceGuard(ROUTER, FACTORY, USDT, USDC, t, h, address(0), TWAP_WINDOW, EXTRA_BAND_BPS, MIN_NOTIONAL);
+        vm.expectRevert(RebalanceGuard.BadConfig.selector);
+        new RebalanceGuard(ROUTER, FACTORY, USDT, USDC, t, h, guardian, 0, EXTRA_BAND_BPS, MIN_NOTIONAL);
+        // fee 3000: 30 * 2 + 9940 = 10000 is rejected, 9939 is the largest accepted extra band
+        vm.expectRevert(RebalanceGuard.BadConfig.selector);
+        new RebalanceGuard(ROUTER, FACTORY, USDT, USDC, t, h, guardian, TWAP_WINDOW, 9940, MIN_NOTIONAL);
+        new RebalanceGuard(ROUTER, FACTORY, USDT, USDC, t, h, guardian, TWAP_WINDOW, 9939, MIN_NOTIONAL);
+    }
+
+    function test_RevertsWhen_ViaUsdcNotAllowlisted() public {
+        // production allowlist (R12) has no USDC hops
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.HopNotAllowed.selector, USDT, USDC, uint24(100)));
+        _swap(wallet, _p2(USDT, 100, USDC, 100, CELO), 1e6);
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.HopNotAllowed.selector, CELO, USDC, uint24(100)));
+        _swap(wallet, _p2(CELO, 100, USDC, 100, USDT), 1e6);
+    }
+
+    function test_RevertsWhen_SecondHopNotAllowed() public {
+        _useUsdcHops();
+        vm.expectRevert(abi.encodeWithSelector(RebalanceGuard.HopNotAllowed.selector, USDC, CELO, uint24(500)));
+        _swap(wallet, _p2(USDT, 100, USDC, 500, CELO), 1e6);
+    }
+
+    function test_RevertsWhen_AmountInZero() public {
+        _ready(wallet, 10e6);
+        vm.expectRevert(RebalanceGuard.BelowMinNotional.selector);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 0);
     }
 
     function test_RevertsWhen_ThreeHops() public {
@@ -240,6 +287,7 @@ contract RebalanceGuardTest is Test {
     }
 
     function test_UsdtToCelo_ViaUsdc() public {
+        _useUsdcHops();
         _ready(wallet, 10e6);
         bytes memory path = _p2(USDT, 100, USDC, 100, CELO);
         uint256 quoted = _quote(path, 10e6);
@@ -267,6 +315,7 @@ contract RebalanceGuardTest is Test {
 
     function test_CeloToUsdt_ViaUsdc() public {
         vm.skip(true); // CELO precompile not emulated by forge; covered by live check 3.6 Step 4
+        _useUsdcHops();
         _ready(wallet, 0);
         vm.deal(wallet, 200 ether);
         bytes memory path = _p2(CELO, 100, USDC, 100, USDT);
@@ -323,7 +372,7 @@ contract RebalanceGuardTest is Test {
         guard.setLimits(1_000_000e6, 24);
         // the guard only pulls from msg.sender: the attacker has nothing, so the pull fails
         vm.prank(attacker);
-        vm.expectRevert();
+        vm.expectRevert(bytes("ERC20: transfer amount exceeds balance"));
         guard.rebalanceSwap(_p1(USDT, 3000, XAUT0), 10e6, 0, _deadline());
         assertEq(IERC20(USDT).balanceOf(wallet), 10e6);
     }
@@ -356,23 +405,25 @@ contract RebalanceGuardTest is Test {
     }
 
     function test_ExpectedOut_UsdtToCelo_ViaUsdc() public {
+        _useUsdcHops();
         // $1: the CELO/USDC pool is only ~$5k deep, so $10 already costs ~20 bps of impact
         _checkExpected(_p2(USDT, 100, USDC, 100, CELO), 1e6, 2);
     }
 
     function test_ExpectedOut_CeloToUsdt_ViaUsdc() public {
+        _useUsdcHops();
         _checkExpected(_p2(CELO, 100, USDC, 100, USDT), 20 ether, 2);
     }
 
-    /// @dev Someone swaps `usdtIn` USDT -> XAUt0 straight on the router (not through the guard).
-    function _pushXaut0Price(uint256 usdtIn) internal {
+    /// @dev Someone swaps `usdtIn` USDT along `path` straight on the router (not through the guard).
+    function _push(bytes memory path, uint256 usdtIn) internal {
         address whale = makeAddr("whale");
         deal(USDT, whale, usdtIn);
         vm.startPrank(whale);
         IERC20(USDT).approve(ROUTER, usdtIn);
         IV3SwapRouter(ROUTER).exactInput(
             IV3SwapRouter.ExactInputParams({
-                path: _p1(USDT, 3000, XAUT0), recipient: whale, amountIn: usdtIn, amountOutMinimum: 0
+                path: path, recipient: whale, amountIn: usdtIn, amountOutMinimum: 0
             })
         );
         vm.stopPrank();
@@ -382,10 +433,22 @@ contract RebalanceGuardTest is Test {
         _ready(wallet, 10e6);
         bytes memory path = _p1(USDT, 3000, XAUT0);
         (uint256 expectedBefore,) = guard.expectedOut(path, 10e6);
-        _pushXaut0Price(20_000e6);
+        _push(path, 20_000e6);
         (uint256 expectedAfter,) = guard.expectedOut(path, 10e6);
         assertEq(expectedAfter, expectedBefore, "same-block push does not move the TWAP");
         assertLt(_quote(path, 10e6) * 10000, expectedBefore * (10000 - 30 - 75), "push left spot beyond band");
+        vm.expectPartialRevert(RebalanceGuard.PriceDeviation.selector);
+        _swap(wallet, path, 10e6);
+    }
+
+    function test_RevertsWhen_CeloSpotPushedBeyondBand() public {
+        _ready(wallet, 10e6);
+        bytes memory path = _p1(USDT, 100, CELO);
+        (uint256 expectedBefore,) = guard.expectedOut(path, 10e6);
+        _push(path, 20_000e6);
+        (uint256 expectedAfter,) = guard.expectedOut(path, 10e6);
+        assertEq(expectedAfter, expectedBefore, "same-block push does not move the TWAP");
+        assertLt(_quote(path, 10e6) * 10000, expectedBefore * (10000 - 1 - 75), "push left spot beyond band");
         vm.expectPartialRevert(RebalanceGuard.PriceDeviation.selector);
         _swap(wallet, path, 10e6);
     }
@@ -394,7 +457,7 @@ contract RebalanceGuardTest is Test {
         _ready(wallet, 10e6);
         bytes memory path = _p1(USDT, 3000, XAUT0);
         uint256 quoteBefore = _quote(path, 10e6);
-        _pushXaut0Price(200e6);
+        _push(path, 200e6);
         uint256 quoteAfter = _quote(path, 10e6);
         assertLt(quoteAfter, quoteBefore, "spot moved");
         uint256 out = _swap(wallet, path, 10e6);
@@ -609,9 +672,13 @@ contract RebalanceGuardTest is Test {
 
     function test_GuardianCanPauseAndUnpause() public {
         _ready(wallet, 10e6);
+        vm.expectEmit(false, false, false, true, address(guard));
+        emit RebalanceGuard.PauseSet(true);
         vm.prank(guardian);
         guard.pause();
         assertTrue(guard.paused());
+        vm.expectEmit(false, false, false, true, address(guard));
+        emit RebalanceGuard.PauseSet(false);
         vm.prank(guardian);
         guard.unpause();
         assertFalse(guard.paused());
@@ -645,14 +712,13 @@ contract RebalanceGuardTest is Test {
         _ready(wallet, 10e6);
         _set(wallet, 5e6, 24);
         // setLimits from the guardian only touches the guardian's own entry
-        _set(guardian, 0, 0);
+        _set(guardian, 1_000_000e6, 24);
         assertEq(_limits(wallet).max, 5e6);
         assertEq(_limits(wallet).swaps, 24);
-        assertEq(_limits(guardian).max, 0);
+        assertEq(_limits(guardian).max, 1_000_000e6);
         // rebalanceSwap from the guardian pulls from the guardian (empty), never from the wallet
-        _set(guardian, 1_000_000e6, 24);
         vm.prank(guardian);
-        vm.expectRevert();
+        vm.expectRevert(bytes("ERC20: transfer amount exceeds balance"));
         guard.rebalanceSwap(_p1(USDT, 3000, XAUT0), 10e6, 0, _deadline());
         assertEq(IERC20(USDT).balanceOf(wallet), 10e6);
         assertEq(_limits(wallet).used, 0);
