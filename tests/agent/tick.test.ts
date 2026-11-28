@@ -1,0 +1,211 @@
+import { describe, expect, it, vi } from "vitest";
+import { randomBytes } from "node:crypto";
+import { privateKeyToAccount } from "viem/accounts";
+import { seal } from "@/lib/crypto/sealed";
+import { OracleUnavailableError } from "@/lib/chain/reads";
+import { encodePath } from "@/lib/chain/path";
+import { ROUTES, type AssetId } from "@/lib/config";
+import { runTick, type TickDeps } from "@/lib/agent/tick";
+import type { ExecResult, GuardCall } from "@/lib/altana/server";
+
+const KEY = randomBytes(32).toString("base64");
+const SECRET = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as const;
+const SESSION_ADDR = privateKeyToAccount(SECRET).address.toLowerCase();
+const NOW = new Date("2026-12-01T12:00:00Z");
+const DEADLINE = BigInt(NOW.getTime() / 1000 + 600);
+const SELL_XAUT = encodePath(ROUTES.XAUT0.sell.tokens, ROUTES.XAUT0.sell.fees);
+const BUY_CELO = encodePath(ROUTES.CELO.buy.tokens, ROUTES.CELO.buy.fees);
+
+function row(n: number) {
+  const wallet = `0x${String(n).repeat(40)}`;
+  return {
+    userId: `u${n}`,
+    portfolio: { id: `p${n}`, userId: `u${n}`, preset: "balanced", targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 }, status: "active", lastRebalanceAt: new Date("2026-11-01T00:00:00Z"), nextAttemptAt: null, failCount: 0, lockedUntil: null, createdAt: NOW },
+    session: { id: `s${n}`, portfolioId: null, walletAddress: wallet, address: SESSION_ADDR, secretEnc: seal(SECRET, KEY, SESSION_ADDR), expiresAt: new Date("2026-12-20T00:00:00Z"), caps: [{ token: "0x471EcE3750Da237f93B8E339c536989b8978a438", limit: "1000000000000000000", period: "day" }], status: "active", createdAt: NOW },
+  };
+}
+
+// $100 all in XAUt0 at $4000 (+ exactly the 1 CELO fee reserve) → sell $70 XAUt0, buy $30 CELO.
+const HOLDINGS = { USDT: 0n, XAUT0: 25_000n, CELO: 10n ** 18n };
+const PRICES = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
+
+function deps(over: { rows?: ReturnType<typeof row>[]; exec?: () => Promise<ExecResult>; sim?: () => Promise<{ ok: true } | { ok: false; code: string }>; failCount?: number } = {}) {
+  const repo = {
+    expireSessions: vi.fn(async () => 0),
+    getRunnablePortfolios: vi.fn(async () => over.rows ?? [row(1)]),
+    tryLockPortfolio: vi.fn(async () => true),
+    unlockPortfolio: vi.fn(async () => {}),
+    insertPendingTrades: vi.fn(async (_p: string, orders: unknown[]) => orders.map((_, i) => `t${i}`)),
+    settleTrades: vi.fn(async () => {}),
+    markRebalanced: vi.fn(async () => {}),
+    scheduleRetry: vi.fn(async () => over.failCount ?? 1),
+    setSessionStatus: vi.fn(async () => {}),
+    addNotification: vi.fn(async () => {}),
+  };
+  const reads = {
+    readHoldings: vi.fn<(w: string) => Promise<typeof HOLDINGS>>(async () => ({ ...HOLDINGS })),
+    readTwapPrices: vi.fn(async () => ({ ...PRICES })),
+    readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 1000, swapsLeft: 24, limitsSet: true })),
+    // Sells come back quartered (impact), buys as asked; quote = TWAP output (no impact).
+    sizeByImpact: vi.fn(async (path: `0x${string}`, a: bigint, twapOut: (x: bigint) => bigint) => {
+      const amountIn = path === SELL_XAUT ? a / 4n : a;
+      return { amountIn, quote: twapOut(amountIn), withinLimit: true };
+    }),
+  };
+  const exec = vi.fn(over.exec ?? (async (): Promise<ExecResult> => ({ status: "ok", txHash: "0xabc", amountsOut: [17_400_000n, 34_000_000_000_000_000_000n], feeUsd: 0.01 })));
+  const simulate = vi.fn(over.sim ?? (async () => ({ ok: true }) as const));
+  const alert = vi.fn(async () => {});
+  const d = { repo, reads, exec, simulate, alert, now: () => NOW, env: { paused: false, minTradeUsd: 2, sessionEncKey: KEY } } as unknown as TickDeps;
+  return { d, repo, reads, exec, simulate, alert };
+}
+
+describe("runTick", () => {
+  it("AGENT_PAUSED returns [] and reads nothing", async () => {
+    const t = deps();
+    t.d.env.paused = true;
+    expect(await runTick(t.d)).toEqual([]);
+    expect(t.repo.getRunnablePortfolios).not.toHaveBeenCalled();
+    expect(t.repo.expireSessions).not.toHaveBeenCalled();
+    expect(t.reads.readHoldings).not.toHaveBeenCalled();
+  });
+
+  it("drift: simulate, pending trades, one exec with sells before buys funded by sell minOut, settle, mark, notify", async () => {
+    const t = deps();
+    expect(await runTick(t.d)).toEqual([{ portfolioId: "p1", outcome: "traded", detail: "0xabc" }]);
+    expect(t.repo.expireSessions).toHaveBeenCalledWith(NOW);
+    expect(t.repo.tryLockPortfolio).toHaveBeenCalledWith("p1", 600, NOW);
+
+    // sell 17500 raw quartered → 4375 raw = 17.5 USDT quote; minOut = quote * 9900 / 10000
+    const sellMinOut = (17_500_000n * 9900n) / 10000n;
+    // buy wanted 30 USDT but only Σ sell minOut (wallet holds 0 USDT) is available → fundBuys scales it down
+    const buyIn = sellMinOut;
+    const buyQuote = buyIn * 2n * 10n ** 12n; // CELO at $0.5
+    const calls: GuardCall[] = [
+      { path: SELL_XAUT, amountIn: 4_375n, minOut: sellMinOut, deadline: DEADLINE },
+      { path: BUY_CELO, amountIn: buyIn, minOut: (buyQuote * 9900n) / 10000n, deadline: DEADLINE },
+    ];
+    expect(t.simulate).toHaveBeenCalledWith("0x1111111111111111111111111111111111111111", calls);
+    expect(t.exec).toHaveBeenCalledTimes(1);
+    expect(t.exec.mock.calls[0]).toEqual([expect.objectContaining({
+      sessionSecret: SECRET, wallet: "0x1111111111111111111111111111111111111111", sessionAddress: SESSION_ADDR, calls,
+      expiry: Date.parse("2026-12-20T00:00:00Z") / 1000, celoUsd: 0.5,
+      permissions: { spend: [{ token: "0x471EcE3750Da237f93B8E339c536989b8978a438", limit: 10n ** 18n, period: "day" }] },
+    })]);
+    const [pid, orders, reason] = t.repo.insertPendingTrades.mock.calls[0] as unknown as [string, { asset: AssetId; side: string; amountIn: bigint }[], string];
+    expect([pid, reason]).toEqual(["p1", "drift"]);
+    expect(orders.map((o) => [o.asset, o.side, o.amountIn])).toEqual([["XAUT0", "sell", 4_375n], ["CELO", "buy", buyIn]]);
+    expect(t.simulate.mock.invocationCallOrder[0]).toBeLessThan(t.repo.insertPendingTrades.mock.invocationCallOrder[0]);
+    expect(t.repo.insertPendingTrades.mock.invocationCallOrder[0]).toBeLessThan(t.exec.mock.invocationCallOrder[0]);
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "ok", txHash: "0xabc", amountsOut: [17_400_000n, 34_000_000_000_000_000_000n], feeUsd: 0.01 });
+    expect(t.repo.markRebalanced).toHaveBeenCalledWith("p1", NOW);
+    expect(t.repo.addNotification).toHaveBeenCalledTimes(1);
+    expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p1");
+  });
+
+  it("locked portfolio → locked, no reads, no exec, no unlock of someone else's lock", async () => {
+    const t = deps();
+    t.repo.tryLockPortfolio.mockResolvedValue(false);
+    expect(await runTick(t.d)).toEqual([{ portfolioId: "p1", outcome: "locked" }]);
+    expect(t.reads.readHoldings).not.toHaveBeenCalled();
+    expect(t.exec).not.toHaveBeenCalled();
+    expect(t.repo.unlockPortfolio).not.toHaveBeenCalled();
+  });
+
+  it("OracleUnavailableError → oracle_unavailable, scheduleRetry, no exec", async () => {
+    const t = deps();
+    t.reads.readTwapPrices.mockRejectedValue(new OracleUnavailableError("observe failed"));
+    const r = await runTick(t.d);
+    expect(r[0].outcome).toBe("oracle_unavailable");
+    expect(t.repo.scheduleRetry).toHaveBeenCalledWith("p1", new Date(NOW.getTime() + 3600_000));
+    expect(t.exec).not.toHaveBeenCalled();
+    expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p1");
+  });
+
+  it("simulation fails with PriceDeviation → retry_scheduled, session untouched, nothing inserted or sent", async () => {
+    const t = deps({ sim: async () => ({ ok: false, code: "PriceDeviation" }) });
+    expect(await runTick(t.d)).toEqual([{ portfolioId: "p1", outcome: "retry_scheduled", detail: "PriceDeviation" }]);
+    expect(t.repo.scheduleRetry).toHaveBeenCalledTimes(1);
+    expect(t.repo.setSessionStatus).not.toHaveBeenCalled();
+    expect(t.repo.insertPendingTrades).not.toHaveBeenCalled();
+    expect(t.exec).not.toHaveBeenCalled();
+  });
+
+  it("exec transient → trades failed, retry, session untouched; no alert at fail_count 3", async () => {
+    const t = deps({ exec: async () => ({ status: "failed", kind: "transient", code: "spend_limit_exceeded" }), failCount: 3 });
+    expect(await runTick(t.d)).toEqual([{ portfolioId: "p1", outcome: "retry_scheduled", detail: "spend_limit_exceeded" }]);
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "spend_limit_exceeded" });
+    expect(t.repo.scheduleRetry).toHaveBeenCalledWith("p1", new Date(NOW.getTime() + 3600_000));
+    expect(t.repo.setSessionStatus).not.toHaveBeenCalled();
+    expect(t.repo.markRebalanced).not.toHaveBeenCalled();
+    expect(t.alert).not.toHaveBeenCalled();
+  });
+
+  it("fail_count > 3 alerts the team", async () => {
+    const t = deps({ exec: async () => ({ status: "failed", kind: "transient", code: "OLD" }), failCount: 4 });
+    await runTick(t.d);
+    expect(t.alert).toHaveBeenCalledTimes(1);
+    expect(t.alert.mock.calls[0]).toEqual([expect.stringContaining("p1")]);
+  });
+
+  it("exec session_invalid → session invalid, one notification, no retry", async () => {
+    const t = deps({ exec: async () => ({ status: "failed", kind: "session_invalid", code: "call_not_permitted" }) });
+    expect((await runTick(t.d))[0].outcome).toBe("session_invalid");
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "call_not_permitted" });
+    expect(t.repo.setSessionStatus).toHaveBeenCalledWith("s1", "invalid");
+    expect(t.repo.addNotification).toHaveBeenCalledTimes(1);
+    expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["limits not set", { remainingNotionalUsd: 0, swapsLeft: 24, limitsSet: false }],
+    ["no notional left", { remainingNotionalUsd: 0, swapsLeft: 24, limitsSet: true }],
+    ["no swaps left", { remainingNotionalUsd: 100, swapsLeft: 0, limitsSet: true }],
+  ])("%s → skipped, no exec", async (_n, limits) => {
+    const t = deps();
+    t.reads.readGuardLimits.mockResolvedValue(limits);
+    expect((await runTick(t.d))[0].outcome).toBe("skipped");
+    expect(t.simulate).not.toHaveBeenCalled();
+    expect(t.exec).not.toHaveBeenCalled();
+  });
+
+  it("orders beyond swapsLeft are dropped, sells first", async () => {
+    const t = deps();
+    t.reads.readGuardLimits.mockResolvedValue({ remainingNotionalUsd: 1000, swapsLeft: 1, limitsSet: true });
+    await runTick(t.d);
+    expect((t.exec.mock.calls[0] as unknown as [{ calls: GuardCall[] }])[0].calls.map((c) => c.path)).toEqual([SELL_XAUT]);
+  });
+
+  it("orders whose impact stays over the limit are dropped", async () => {
+    const t = deps();
+    t.reads.sizeByImpact.mockImplementation(async (_p, a, twapOut) => ({ amountIn: a, quote: twapOut(a), withinLimit: false }));
+    expect((await runTick(t.d))[0]).toMatchObject({ outcome: "skipped" });
+    expect(t.exec).not.toHaveBeenCalled();
+  });
+
+  it("an exception in one portfolio → error + alert + unlock; the others still run", async () => {
+    const t = deps({ rows: [row(1), row(2)] });
+    t.reads.readHoldings.mockImplementation(async (w: string) => {
+      if (w.startsWith("0x1")) throw new Error("boom");
+      return { ...HOLDINGS };
+    });
+    const r = await runTick(t.d);
+    expect(r).toEqual([{ portfolioId: "p1", outcome: "error", detail: "boom" }, { portfolioId: "p2", outcome: "traded", detail: "0xabc" }]);
+    expect(t.alert).toHaveBeenCalledWith(expect.stringContaining("p1"));
+    expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p1");
+    expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p2");
+  });
+
+  it("an exec that throws leaves no pending trade behind", async () => {
+    const t = deps({ exec: async () => { throw new Error("ATTRIBUTION_CODE not set"); } });
+    expect((await runTick(t.d))[0].outcome).toBe("error");
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "ATTRIBUTION_CODE not set" });
+    expect(t.repo.scheduleRetry).toHaveBeenCalled();
+  });
+
+  it("never puts the session secret in the report or alerts", async () => {
+    const t = deps({ rows: [row(1)] });
+    t.reads.readHoldings.mockRejectedValue(new Error("boom"));
+    const r = JSON.stringify(await runTick(t.d)) + JSON.stringify(t.alert.mock.calls);
+    expect(r).not.toContain(SECRET.slice(2));
+  });
+});
