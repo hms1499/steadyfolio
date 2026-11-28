@@ -5,6 +5,7 @@ import {
   pad, parseAbi, type Log,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { toDataSuffix } from "@celo/attribution-tags";
 import { guardAbi } from "@/lib/chain/guardAbi";
 import { sessionKeyId } from "@/lib/chain/reads";
 import { TOKENS } from "@/lib/config";
@@ -38,8 +39,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("classifyError", () => {
-  it("call_not_permitted invalidates the session", () => {
-    expect(classifyError(altana("call_not_permitted"), true)).toEqual({ kind: "session_invalid", code: "call_not_permitted" });
+  it("call_not_permitted invalidates the session only when the key is also invalid on-chain (R25)", () => {
+    expect(classifyError(altana("call_not_permitted"), false)).toEqual({ kind: "session_invalid", code: "call_not_permitted" });
+    expect(classifyError(altana("call_not_permitted"), true)).toEqual({ kind: "transient", code: "call_not_permitted" });
   });
   it("session_expired invalidates the session", () => {
     expect(classifyError(altana("session_expired"), true).kind).toBe("session_invalid");
@@ -130,10 +132,10 @@ function celoTransfer(from: `0x${string}`, to: `0x${string}`, value: bigint): Lo
 }
 
 function fakeIo(over: Partial<Parameters<typeof executeOrders>[1]> = {}) {
-  const sent: { session: { walletAddress: string; publicKey: string; permissions: unknown }; calls: { to: string; data: `0x${string}` }[]; appCode: string }[] = [];
+  const sent: { session: { walletAddress: string; publicKey: string; permissions: unknown }; calls: { to: string; data: `0x${string}` }[] }[] = [];
   const io = {
-    execute: async (session: never, calls: never, appCode: string) => {
-      sent.push({ session, calls, appCode });
+    execute: async (session: never, calls: never) => {
+      sent.push({ session, calls });
       return { callsId: "0x01", status: "CONFIRMED", transactionHash: "0xabc" } as never;
     },
     isSessionValid: vi.fn(async () => true),
@@ -152,11 +154,25 @@ describe("executeOrders", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("sends one execute with every rebalanceSwap call, the app code and the session key", async () => {
+  it("refuses a malformed ATTRIBUTION_CODE", async () => {
+    vi.stubEnv("ATTRIBUTION_CODE", "Bad Code");
+    const { io, sent } = fakeIo();
+    await expect(executeOrders(args, io)).rejects.toThrow();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("the calls handed to the adapter already carry the ERC-8021 tag on the last call (R23)", async () => {
+    const { io, sent } = fakeIo();
+    await executeOrders(args, io);
+    const tag = toDataSuffix(["altana", "celo_400e6a5862d6"]).slice(2).toLowerCase();
+    expect(sent[0].calls.at(-1)!.data.toLowerCase().endsWith(tag)).toBe(true);
+    expect(sent[0].calls[0].data.toLowerCase().endsWith(tag)).toBe(false);
+  });
+
+  it("sends one execute with every rebalanceSwap call and the session key", async () => {
     const { io, sent } = fakeIo();
     const r = await executeOrders(args, io);
     expect(sent).toHaveLength(1);
-    expect(sent[0].appCode).toBe("celo_400e6a5862d6");
     expect(sent[0].session.walletAddress).toBe(WALLET);
     expect(sent[0].session.publicKey).toBe(ACCOUNT.publicKey);
     expect(sent[0].calls.map((c) => c.to)).toEqual([GUARD, GUARD]);
@@ -186,6 +202,11 @@ describe("executeOrders", () => {
       isSessionValid: vi.fn(async () => { throw new Error("rpc down"); }),
     });
     expect(await executeOrders(args, io)).toEqual({ status: "failed", kind: "transient", code: "fetch failed" });
+  });
+
+  it("a FAILED status with the session still valid is transient", async () => {
+    const { io } = fakeIo({ execute: async () => ({ callsId: "0x01", status: "FAILED", statusCode: 500, transactionHash: "0xdef" }) as never });
+    expect(await executeOrders(args, io)).toMatchObject({ status: "failed", kind: "transient" });
   });
 
   it("a timed-out PENDING is transient, not ok", async () => {

@@ -12,7 +12,7 @@ type Hex = `0x${string}`;
 type Risk = Exclude<AssetId, "USDT">;
 
 export type TickDeps = {
-  repo: Pick<Repo, "expireSessions" | "getRunnablePortfolios" | "tryLockPortfolio" | "unlockPortfolio" | "insertPendingTrades"
+  repo: Pick<Repo, "expireSessions" | "settleStalePending" | "getRunnablePortfolios" | "tryLockPortfolio" | "unlockPortfolio" | "insertPendingTrades"
     | "settleTrades" | "markRebalanced" | "scheduleRetry" | "setSessionStatus" | "addNotification">;
   reads: { readHoldings: typeof readHoldings; readTwapPrices: typeof readTwapPrices; readGuardLimits: typeof readGuardLimits; sizeByImpact: typeof sizeByImpact };
   exec: typeof executeOrders;
@@ -33,6 +33,9 @@ const DEADLINE_SEC = 600;
 const CONCURRENCY = 4;
 const MAX_FAILS_BEFORE_ALERT = 3;
 const PRICE_SCALE = 10n ** 12n;
+const START_BUDGET_MS = 45_000; // R24: no new portfolio after this, so started ones finish within maxDuration 300
+// A pending row older than lock TTL + maxDuration can only come from a killed tick.
+const STALE_PENDING_SEC = LOCK_TTL_SEC + 300;
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
 
@@ -68,13 +71,13 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
   return out;
 }
 
-async function runOne(d: TickDeps, r: RunnablePortfolio): Promise<Entry> {
+async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Entry> {
   const id = r.portfolio.id;
-  const now = d.now();
   const retryAt = new Date(now.getTime() + RULES.retrySec * 1000);
   const wallet = r.session.walletAddress as Hex;
   let locked = false;
-  let pendingIds: string[] = []; // trade rows inserted but not yet settled
+  let pendingIds: string[] = []; // trade rows inserted, no exec result yet
+  let sent = false;
 
   const retry = async (outcome: Entry["outcome"], code: string): Promise<Entry> => {
     const n = await d.repo.scheduleRetry(id, retryAt);
@@ -140,6 +143,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio): Promise<Entry> {
     });
     const ids = pendingIds;
     pendingIds = []; // a result exists: never re-settle these as "failed" below
+    sent = true;
 
     if (res.status === "ok") {
       await d.repo.settleTrades(ids, { status: "ok", txHash: res.txHash, amountsOut: res.amountsOut, feeUsd: res.feeUsd });
@@ -156,6 +160,11 @@ async function runOne(d: TickDeps, r: RunnablePortfolio): Promise<Entry> {
     return await retry("retry_scheduled", res.code);
   } catch (e) {
     const detail = firstLine(e);
+    // After exec returned, rows we could not settle stay pending (the swap may have landed); the stale sweep fails them later.
+    if (sent) {
+      await d.alert(`Tick error on portfolio ${id} after execute; trades may be left pending: ${detail}`).catch(() => {});
+      return { portfolioId: id, outcome: "error", detail };
+    }
     if (pendingIds.length) await d.repo.settleTrades(pendingIds, { status: "failed", error: detail }).catch(() => {});
     if (locked) await d.repo.scheduleRetry(id, retryAt).catch(() => {});
     await d.alert(`Tick error on portfolio ${id}: ${detail}`).catch(() => {});
@@ -168,8 +177,15 @@ async function runOne(d: TickDeps, r: RunnablePortfolio): Promise<Entry> {
 /** One agent tick (spec 6.3). Wallets run with bounded concurrency; each wallet's work is sequential. */
 export async function runTick(d: TickDeps): Promise<TickReport> {
   if (d.env.paused) return [];
-  const now = d.now();
-  await d.repo.expireSessions(now);
-  const rows = await d.repo.getRunnablePortfolios(now);
-  return pool(rows, CONCURRENCY, (r) => runOne(d, r));
+  const start = d.now();
+  await d.repo.expireSessions(start);
+  const stale = await d.repo.settleStalePending(new Date(start.getTime() - STALE_PENDING_SEC * 1000));
+  if (stale.length)
+    await d.alert(`Settled unresolved pending trades as failed: ${stale.map((x) => `${x.portfolioId} [${x.ids.join(", ")}]`).join("; ")}`);
+  const rows = await d.repo.getRunnablePortfolios(start);
+  return pool(rows, CONCURRENCY, async (r) => {
+    const now = d.now();
+    if (now.getTime() - start.getTime() >= START_BUDGET_MS) return { portfolioId: r.portfolio.id, outcome: "skipped", detail: "time_budget" };
+    return runOne(d, r, now);
+  });
 }

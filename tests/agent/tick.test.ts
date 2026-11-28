@@ -32,6 +32,7 @@ const PRICES = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
 function deps(over: { rows?: ReturnType<typeof row>[]; exec?: () => Promise<ExecResult>; sim?: () => Promise<{ ok: true } | { ok: false; code: string }>; failCount?: number } = {}) {
   const repo = {
     expireSessions: vi.fn(async () => 0),
+    settleStalePending: vi.fn(async (): Promise<{ portfolioId: string; ids: string[] }[]> => []),
     getRunnablePortfolios: vi.fn(async () => over.rows ?? [row(1)]),
     tryLockPortfolio: vi.fn(async () => true),
     unlockPortfolio: vi.fn(async () => {}),
@@ -207,5 +208,43 @@ describe("runTick", () => {
     t.reads.readHoldings.mockRejectedValue(new Error("boom"));
     const r = JSON.stringify(await runTick(t.d)) + JSON.stringify(t.alert.mock.calls);
     expect(r).not.toContain(SECRET.slice(2));
+  });
+
+  it("settles stale pending trades (older than lock TTL + maxDuration) and alerts once", async () => {
+    const t = deps();
+    t.repo.settleStalePending.mockResolvedValue([{ portfolioId: "p9", ids: ["a", "b"] }, { portfolioId: "p8", ids: ["c"] }]);
+    await runTick(t.d);
+    expect(t.repo.settleStalePending).toHaveBeenCalledWith(new Date(NOW.getTime() - 900_000));
+    expect(t.repo.settleStalePending.mock.invocationCallOrder[0]).toBeLessThan(t.repo.getRunnablePortfolios.mock.invocationCallOrder[0]);
+    expect(t.alert).toHaveBeenCalledTimes(1);
+    expect(t.alert.mock.calls[0]).toEqual([expect.stringMatching(/p9.*a, b.*p8.*c/)]);
+  });
+
+  it("no stale trades → no alert", async () => {
+    const t = deps();
+    await runTick(t.d);
+    expect(t.alert).not.toHaveBeenCalled();
+  });
+
+  it("stops starting portfolios 45 s after tick start (time_budget)", async () => {
+    const t = deps({ rows: [row(1), row(2), row(3)] });
+    const times = [NOW, NOW, new Date(NOW.getTime() + 44_999), new Date(NOW.getTime() + 45_000)];
+    t.d.now = () => times.shift() ?? new Date(NOW.getTime() + 60_000);
+    const r = await runTick(t.d);
+    expect(r.map((x) => [x.portfolioId, x.outcome, x.detail])).toEqual([
+      ["p1", "traded", "0xabc"], ["p2", "traded", "0xabc"], ["p3", "skipped", "time_budget"],
+    ]);
+    expect(t.repo.tryLockPortfolio).toHaveBeenCalledTimes(2);
+  });
+
+  it("ok exec then a failing settleTrades leaves rows pending (never failed) and alerts", async () => {
+    const t = deps();
+    t.repo.settleTrades.mockRejectedValue(new Error("db down"));
+    expect((await runTick(t.d))[0]).toEqual({ portfolioId: "p1", outcome: "error", detail: "db down" });
+    expect(t.repo.settleTrades).toHaveBeenCalledTimes(1);
+    expect(t.repo.settleTrades.mock.calls[0]).toEqual([["t0", "t1"], expect.objectContaining({ status: "ok" })]);
+    expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
+    expect(t.alert).toHaveBeenCalledWith(expect.stringContaining("pending"));
+    expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p1");
   });
 });

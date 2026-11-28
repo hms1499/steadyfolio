@@ -1,5 +1,5 @@
 import {
-  CELO, NATIVE_TOKEN, altanaErrorOf, createClient, signerFromPrivateKey,
+  CELO, NATIVE_TOKEN, altanaErrorOf, attributionCodes, attributionTag, createClient, signerFromPrivateKey, tagCalls,
   type Call, type ExecuteResult, type Session, type SessionPermissions,
 } from "@altananetwork/sdk";
 import {
@@ -41,11 +41,15 @@ function errorCode(e: unknown): string {
   return firstLine(e instanceof Error ? e.message : String(e));
 }
 
-/** Only a key the chain no longer accepts invalidates a session; everything else is retried later. */
+/**
+ * Only a key the chain no longer accepts invalidates a session; everything else is retried later.
+ * R25 (deliberate deviation from spec 6.3): the SDK infers `call_not_permitted` by regex over relay text, so a
+ * descriptor mismatch could invalidate every user's session. It counts only when isValidKey is also false;
+ * with a still-valid key it is transient (retry in 1 h, team alert after 3 failures).
+ */
 export function classifyError(e: unknown, sessionStillValid: boolean): { kind: "session_invalid" | "transient"; code: string } {
   const code = errorCode(e);
-  const alt = altanaErrorOf(e)?.code;
-  if (!sessionStillValid || alt === "call_not_permitted" || alt === "session_expired") return { kind: "session_invalid", code };
+  if (!sessionStillValid || altanaErrorOf(e)?.code === "session_expired") return { kind: "session_invalid", code };
   return { kind: "transient", code };
 }
 
@@ -79,14 +83,17 @@ export async function simulateCalls(wallet: Hex, calls: GuardCall[], client: Sim
 }
 
 export type AltanaIo = {
-  execute(session: Session, calls: Call[], appCode: string): Promise<ExecuteResult>;
+  /** Sends `calls` exactly as given: they are already tagged. */
+  execute(session: Session, calls: readonly Call[]): Promise<ExecuteResult>;
   isSessionValid(wallet: Hex, keyId: Hex): Promise<boolean>;
   getReceipt(hash: Hex): Promise<Pick<TransactionReceipt, "logs">>;
 };
 
 const altanaIo: AltanaIo = {
-  execute: (session, calls, appCode) =>
-    createClient({ chains: [CELO], appCode, agentIdentity: false }).execute({ session, calls, feeToken: FEE_TOKENS }),
+  // R23: SDK attribution off. With it on, the SDK retries a refused tagged prepare with the untagged calls
+  // (internal/relay.js prepareTaggedIntent), which could land an untagged swap. We tag the calls ourselves.
+  execute: (session, calls) =>
+    createClient({ chains: [CELO], attribution: false, agentIdentity: false }).execute({ session, calls, feeToken: FEE_TOKENS }),
   isSessionValid,
   getReceipt: (hash) => publicClient.getTransactionReceipt({ hash }),
 };
@@ -113,14 +120,16 @@ export async function executeOrders(
     permissions: { calls: [{ to: guard, signature: REBALANCE_SELECTOR }], ...(a.permissions?.spend ? { spend: a.permissions.spend } : {}) },
     expiry: a.expiry ?? 0,
   };
-  const calls: Call[] = a.calls.map((c) => ({
+  const tag = attributionTag(attributionCodes(appCode)); // throws on a malformed code
+  const calls = tagCalls(a.calls.map((c) => ({
     to: guard, value: 0n,
     data: encodeFunctionData({ abi: guardAbi, functionName: "rebalanceSwap", args: [c.path, c.amountIn, c.minOut, c.deadline] }),
-  }));
+  })), tag, { session: true });
+  if (!calls.at(-1)?.data?.toLowerCase().endsWith(tag.slice(2).toLowerCase())) throw new Error("attribution tag missing: refusing to send");
 
   let res: ExecuteResult;
   try {
-    res = await io.execute(session, calls, appCode);
+    res = await io.execute(session, calls);
     // PENDING = the SDK's wait timed out; it may still land, the next tick re-reads balances either way.
     if (res.status !== "CONFIRMED" || !res.transactionHash)
       throw new Error(`relay ${res.status} (status ${res.statusCode ?? "-"}, tx ${res.transactionHash ?? "-"}, calls ${res.callsId})`);

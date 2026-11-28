@@ -14,4 +14,5 @@ jobs:
         env:
           TICK_SECRET: ${{ secrets.TICK_SECRET }}
           APP_URL: ${{ secrets.APP_URL }}
-        run: curl -fsS --max-time 310 -X POST -H "Authorization: Bearer $TICK_SECRET" "$APP_URL/api/tick"
+        # -o /dev/null: keep the report out of the Actions log; -f still fails the job on HTTP errors.
+        run: curl -fsS -o /dev/null --max-time 310 -X POST -H "Authorization: Bearer $TICK_SECRET" "$APP_URL/api/tick"

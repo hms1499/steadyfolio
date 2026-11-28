@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { readFileSync, readdirSync } from "node:fs";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { createRepo, type Db } from "@/lib/db/repo";
 import * as s from "@/lib/db/schema";
 
@@ -168,5 +168,25 @@ describe("repo", () => {
     const rows = await db.select().from(s.trades);
     expect(rows.map((r) => r.txHash)).toEqual(["0xab", "0xab"]);
     expect(rows.map((r) => r.feeUsd).sort()).toEqual([0.5, null]);
+  });
+
+  it("settleStalePending fails only pending trades older than the cutoff, grouped by portfolio", async () => {
+    const { pid } = await setup();
+    const o = { asset: "CELO" as const, side: "buy" as const, amountIn: 1n, usd: 1 };
+    const [oldA, oldB] = await repo.insertPendingTrades(pid, [o, o], "drift");
+    const [fresh] = await repo.insertPendingTrades(pid, [o], "drift");
+    const [done] = await repo.insertPendingTrades(pid, [o], "drift");
+    await repo.settleTrades([done], { status: "ok", txHash: "0x1" });
+    await db.update(s.trades).set({ createdAt: at(-2000) }).where(inArray(s.trades.id, [oldA, oldB, done]));
+    await db.update(s.trades).set({ createdAt: at(-100) }).where(eq(s.trades.id, fresh));
+
+    const r = await repo.settleStalePending(at(-900));
+    expect(r).toHaveLength(1);
+    expect(r[0].portfolioId).toBe(pid);
+    expect([...r[0].ids].sort()).toEqual([oldA, oldB].sort());
+    const rows = Object.fromEntries((await db.select().from(s.trades)).map((t) => [t.id, t]));
+    expect([rows[oldA].status, rows[oldA].error, rows[oldB].status]).toEqual(["failed", "unresolved", "failed"]);
+    expect([rows[fresh].status, rows[done].status]).toEqual(["pending", "ok"]);
+    expect(await repo.settleStalePending(at(-900))).toEqual([]);
   });
 });

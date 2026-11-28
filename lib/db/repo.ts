@@ -115,6 +115,16 @@ export function createRepo(db: Db) {
       }
     },
 
+    // Trades left pending by a killed tick (spec 6.3: no unresolved pending trade) would block the portfolio forever.
+    async settleStalePending(olderThan: Date): Promise<{ portfolioId: string; ids: string[] }[]> {
+      const rows = await db.update(s.trades).set({ status: "failed", error: "unresolved" })
+        .where(and(eq(s.trades.status, "pending"), lt(s.trades.createdAt, olderThan)))
+        .returning({ id: s.trades.id, portfolioId: s.trades.portfolioId });
+      const by = new Map<string, string[]>();
+      for (const r of rows) by.set(r.portfolioId, [...(by.get(r.portfolioId) ?? []), r.id]);
+      return [...by].map(([portfolioId, ids]) => ({ portfolioId, ids }));
+    },
+
     async markRebalanced(portfolioId: string, at: Date): Promise<void> {
       await db.update(s.portfolios).set({ lastRebalanceAt: at, failCount: 0, nextAttemptAt: null }).where(eq(s.portfolios.id, portfolioId));
     },
