@@ -24,6 +24,7 @@ Steadyfolio: an agent that rebalances a preset USDT / XAUt0 (gold) / CELO portfo
 ## Non-negotiable invariants (real user funds)
 - Celo mainnet only (chain id 42220); testnet activity doesn't count.
 - Every transaction we cause must carry the ERC-8021 tag `celo_400e6a5862d6` (Altana `execute` → `appCode`; viem → `withAttribution`). Untagged transactions can never be credited later — check the first one with `verifyTx`.
+  Exception (user decision 2026-11-28): contract deployments (e.g. the guard) go untagged via forge so source verification works; organizers only credit tagged txs, they don't require tags, and deploys earn no traction. The Altana SDK's grant/revoke txs are untagged too (SDK limitation, spike 2.1).
 - A session key may only call `RebalanceGuard.rebalanceSwap` (`{to, signature}` lock). Never grant a session `approve`, `transfer` or `setLimits`.
 - Session secrets: generated server-side, sealed with AES-256-GCM, never logged, never returned by an API, never stored in the browser, deleted on revoke/invalid/expiry.
 - The team never sends funds or CELO to user wallets (they would stop counting as independent users).
