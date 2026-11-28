@@ -4,6 +4,7 @@ import { executeOrders, simulateCalls } from "@/lib/altana/server";
 import { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
 import { RULES } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
+import { teamAlert } from "@/lib/notify/alert";
 
 export const maxDuration = 300;
 
@@ -26,8 +27,7 @@ export async function POST(req: Request) {
     reads: { readHoldings, readTwapPrices, readGuardLimits, sizeByImpact },
     exec: executeOrders,
     simulate: simulateCalls,
-    // Task 9 replaces this with the Telegram team alert.
-    alert: async (text) => console.error(`[team-alert] ${text}`),
+    alert: teamAlert,
     now: () => new Date(),
     env: {
       paused: process.env.AGENT_PAUSED === "true",

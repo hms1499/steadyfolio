@@ -1,0 +1,22 @@
+import type { AssetId } from "@/lib/config";
+
+const NAMES: Record<AssetId, string> = { USDT: "USDT", XAUT0: "gold (XAUt0)", CELO: "CELO" };
+
+/** User-facing trade notice. Plain facts only: no return promises. */
+export function tradeMessage(t: {
+  orders: { asset: AssetId; side: "buy" | "sell"; usd: number }[];
+  reason: "initial" | "drift";
+  driftBps?: number;
+  txHash: string;
+  feeUsd: number;
+}): string {
+  const head = t.reason === "initial"
+    ? "Initial allocation done."
+    : `Rebalanced: an asset drifted ${((t.driftBps ?? 0) / 100).toFixed(2)}% from its target weight.`;
+  const lines = t.orders.map((o) => `${o.side === "sell" ? "Sold" : "Bought"} ${NAMES[o.asset]}: $${o.usd.toFixed(2)}`);
+  return [head, ...lines, `Network fee: $${t.feeUsd.toFixed(2)}`, `https://celoscan.io/tx/${t.txHash}`].join("\n");
+}
+
+export function sessionInvalidMessage(): string {
+  return "The agent's permission on your wallet is no longer valid, so automatic rebalancing has stopped. Grant a new permission to resume.";
+}

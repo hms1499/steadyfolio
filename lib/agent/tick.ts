@@ -6,7 +6,8 @@ import { ROUTES, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config"
 import { unseal } from "@/lib/crypto/sealed";
 import type { Repo, RunnablePortfolio } from "@/lib/db/repo";
 import { fundBuys, planRebalance, type Order } from "@/lib/rebalance/plan";
-import { investable, type Prices } from "@/lib/rebalance/weights";
+import { investable, maxDriftBps, weightsBps, type Prices } from "@/lib/rebalance/weights";
+import { sessionInvalidMessage, tradeMessage } from "@/lib/notify/messages";
 
 type Hex = `0x${string}`;
 type Risk = Exclude<AssetId, "USDT">;
@@ -38,12 +39,6 @@ const START_BUDGET_MS = 45_000; // R24: no new portfolio after this, so started 
 const STALE_PENDING_SEC = LOCK_TTL_SEC + 300;
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
-
-// Minimal texts until Task 9 replaces them. No return promises.
-const tradedText = (orders: Order[], txHash: string) =>
-  `Your portfolio was rebalanced: ${orders.map((o) => `${o.side === "sell" ? "sold" : "bought"} ${o.asset} (~$${o.usd.toFixed(2)})`).join(", ")}. Transaction ${txHash}.`;
-const SESSION_INVALID_TEXT =
-  "The agent's permission on your wallet is no longer valid, so automatic rebalancing has stopped. Grant a new permission to resume.";
 
 /** Expected output at the TWAP price, in raw units of the output token (reference for sizeByImpact). */
 function twapOut(asset: Risk, side: "buy" | "sell", price: number): (a: bigint) => bigint {
@@ -142,13 +137,14 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     if (res.status === "ok") {
       await d.repo.settleTrades(ids, { status: "ok", txHash: res.txHash, amountsOut: res.amountsOut, feeUsd: res.feeUsd });
       await d.repo.markRebalanced(id, now);
-      await d.repo.addNotification(r.userId, tradedText(orders, res.txHash));
+      const driftBps = plan.reason === "drift" ? maxDriftBps(weightsBps(holdings, prices), r.portfolio.targets as Targets) : undefined;
+      await d.repo.addNotification(r.userId, tradeMessage({ orders, reason: plan.reason, driftBps, txHash: res.txHash, feeUsd: res.feeUsd }));
       return { portfolioId: id, outcome: "traded", detail: res.txHash };
     }
     await d.repo.settleTrades(ids, { status: "failed", error: res.code });
     if (res.kind === "session_invalid") {
       await d.repo.setSessionStatus(r.session.id, "invalid"); // also deletes the secret
-      await d.repo.addNotification(r.userId, SESSION_INVALID_TEXT);
+      await d.repo.addNotification(r.userId, sessionInvalidMessage());
       return { portfolioId: id, outcome: "session_invalid", detail: res.code };
     }
     return await retry("retry_scheduled", res.code);
