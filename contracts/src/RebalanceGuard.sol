@@ -1,12 +1,29 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IUniswapV3Factory} from "@uniswap/v3-core/contracts/interfaces/IUniswapV3Factory.sol";
+
+/// @dev SwapRouter02 (no deadline field, unlike the original SwapRouter).
+interface IV3SwapRouter {
+    struct ExactInputParams {
+        bytes path;
+        address recipient;
+        uint256 amountIn;
+        uint256 amountOutMinimum;
+    }
+
+    function exactInput(ExactInputParams calldata params) external payable returns (uint256 amountOut);
+}
 
 /// @title RebalanceGuard
 /// @notice Immutable, non-custodial swap guard. A wallet swaps its own portfolio assets through
 /// allowlisted Uniswap V3 hops; the output always goes back to the calling wallet.
-contract RebalanceGuard {
+contract RebalanceGuard is ReentrancyGuard {
+    using SafeERC20 for IERC20;
+
     struct Hop {
         address tokenA;
         address tokenB;
@@ -25,6 +42,11 @@ contract RebalanceGuard {
         uint16 swapsToday;
         bool set;
     }
+
+    event RebalanceSwap(
+        address indexed wallet, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 notionalUsdt
+    );
+    event LimitsSet(address indexed wallet, uint256 maxNotionalPerDay, uint16 maxSwapsPerDay, uint64 effectiveAt);
 
     error BadPath();
     error HopNotAllowed(address a, address b, uint24 fee);
@@ -84,14 +106,27 @@ contract RebalanceGuard {
 
     function rebalanceSwap(bytes calldata path, uint256 amountIn, uint256 minOut, uint256 deadline)
         external
+        nonReentrant
         returns (uint256 amountOut)
     {
         if (block.timestamp > deadline) revert Expired();
-        _checkPath(path);
+        (address tokenIn, address tokenOut) = _checkPath(path);
         if (!_limits[msg.sender].set) revert LimitsNotSet();
-        amountIn;
-        minOut;
-        amountOut;
+
+        IERC20 tIn = IERC20(tokenIn);
+        tIn.safeTransferFrom(msg.sender, address(this), amountIn);
+        tIn.forceApprove(router, amountIn);
+        amountOut = IV3SwapRouter(router).exactInput(
+            IV3SwapRouter.ExactInputParams({path: path, recipient: msg.sender, amountIn: amountIn, amountOutMinimum: minOut})
+        );
+        tIn.forceApprove(router, 0);
+        // A partial fill (pool hit its price limit) or a stray donation must not stay here.
+        uint256 left = tIn.balanceOf(address(this));
+        if (left != 0) tIn.safeTransfer(msg.sender, left);
+
+        uint256 notional = tokenIn == usdt ? amountIn : amountOut;
+        if (notional < minNotional) revert BelowMinNotional();
+        emit RebalanceSwap(msg.sender, tokenIn, tokenOut, amountIn, amountOut, notional);
     }
 
     function setLimits(uint256 maxNotionalPerDay, uint16 maxSwapsPerDay) external {

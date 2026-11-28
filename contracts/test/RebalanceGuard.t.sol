@@ -3,6 +3,7 @@ pragma solidity 0.8.26;
 
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IQuoterV2} from "@uniswap/v3-periphery/contracts/interfaces/IQuoterV2.sol";
 import {RebalanceGuard} from "../src/RebalanceGuard.sol";
 
 // Fork tests against Celo mainnet at a pinned block (forno serves archive state).
@@ -64,6 +65,30 @@ contract RebalanceGuardTest is Test {
 
     function _deadline() internal view returns (uint256) {
         return block.timestamp + 60;
+    }
+
+    function _quote(bytes memory path, uint256 amountIn) internal returns (uint256 out) {
+        (out,,,) = IQuoterV2(QUOTER).quoteExactInput(path, amountIn);
+    }
+
+    /// @dev Big limits, max approvals for every portfolio token, and `usdtAmount` USDT in the wallet.
+    function _ready(address w, uint256 usdtAmount) internal {
+        deal(USDT, w, usdtAmount);
+        vm.startPrank(w);
+        guard.setLimits(1_000_000e6, 24);
+        IERC20(USDT).approve(address(guard), type(uint256).max);
+        IERC20(XAUT0).approve(address(guard), type(uint256).max);
+        IERC20(CELO).approve(address(guard), type(uint256).max);
+        vm.stopPrank();
+    }
+
+    /// @dev The guard never keeps tokens or a router allowance after a call.
+    function _assertGuardClean() internal view {
+        address[4] memory tokens = [USDT, XAUT0, CELO, USDC];
+        for (uint256 i; i < 4; ++i) {
+            assertEq(IERC20(tokens[i]).balanceOf(address(guard)), 0, "guard balance");
+            assertEq(IERC20(tokens[i]).allowance(address(guard), ROUTER), 0, "router allowance");
+        }
     }
 
     function _swap(address w, bytes memory path, uint256 amountIn) internal returns (uint256) {
@@ -147,5 +172,135 @@ contract RebalanceGuardTest is Test {
     function test_RevertsWhen_LimitsNotSet() public {
         vm.expectRevert(RebalanceGuard.LimitsNotSet.selector);
         _swap(wallet, _p1(USDT, 3000, XAUT0), 1e6);
+    }
+
+    // ---------- 3.2 swap with pinned recipient ----------
+
+    function test_UsdtToXaut0_OutputToCaller() public {
+        _ready(wallet, 50e6);
+        bytes memory path = _p1(USDT, 3000, XAUT0);
+        uint256 quoted = _quote(path, 10e6);
+        uint256 out = _swap(wallet, path, 10e6);
+        assertEq(out, quoted);
+        assertGt(out, 0);
+        assertEq(IERC20(XAUT0).balanceOf(wallet), out);
+        assertEq(IERC20(USDT).balanceOf(wallet), 40e6);
+        _assertGuardClean();
+    }
+
+    function test_Xaut0ToUsdt() public {
+        _ready(wallet, 0);
+        deal(XAUT0, wallet, 10_000); // 0.01 XAUt0, about $37
+        bytes memory path = _p1(XAUT0, 3000, USDT);
+        uint256 quoted = _quote(path, 10_000);
+        uint256 out = _swap(wallet, path, 10_000);
+        assertEq(out, quoted);
+        assertEq(IERC20(USDT).balanceOf(wallet), out);
+        assertEq(IERC20(XAUT0).balanceOf(wallet), 0);
+        _assertGuardClean();
+    }
+
+    // R11: CELO output cannot be observed via balanceOf on a forge fork (precompile not
+    // emulated), so CELO-output tests assert the returned amount and the event instead.
+    function test_UsdtToCelo_Direct() public {
+        _ready(wallet, 10e6);
+        bytes memory path = _p1(USDT, 100, CELO);
+        uint256 quoted = _quote(path, 10e6);
+        vm.expectEmit(true, false, false, true, address(guard));
+        emit RebalanceGuard.RebalanceSwap(wallet, USDT, CELO, 10e6, quoted, 10e6);
+        uint256 out = _swap(wallet, path, 10e6);
+        assertEq(out, quoted);
+        assertGt(out, 100 ether);
+        assertEq(IERC20(USDT).balanceOf(wallet), 0);
+        _assertGuardClean();
+    }
+
+    function test_UsdtToCelo_ViaUsdc() public {
+        _ready(wallet, 10e6);
+        bytes memory path = _p2(USDT, 100, USDC, 100, CELO);
+        uint256 quoted = _quote(path, 10e6);
+        vm.expectEmit(true, false, false, true, address(guard));
+        emit RebalanceGuard.RebalanceSwap(wallet, USDT, CELO, 10e6, quoted, 10e6);
+        uint256 out = _swap(wallet, path, 10e6);
+        assertEq(out, quoted);
+        assertEq(IERC20(USDT).balanceOf(wallet), 0);
+        _assertGuardClean();
+        assertEq(IERC20(USDC).balanceOf(ROUTER), 0, "router keeps no intermediate");
+    }
+
+    function test_CeloToUsdt_Direct() public {
+        vm.skip(true); // CELO precompile not emulated by forge; covered by live check 3.6 Step 4
+        _ready(wallet, 0);
+        vm.deal(wallet, 200 ether);
+        bytes memory path = _p1(CELO, 100, USDT);
+        uint256 quoted = _quote(path, 200 ether);
+        uint256 out = _swap(wallet, path, 200 ether);
+        assertEq(out, quoted);
+        assertEq(IERC20(USDT).balanceOf(wallet), out);
+        assertEq(IERC20(CELO).balanceOf(wallet), 0);
+        _assertGuardClean();
+    }
+
+    function test_CeloToUsdt_ViaUsdc() public {
+        vm.skip(true); // CELO precompile not emulated by forge; covered by live check 3.6 Step 4
+        _ready(wallet, 0);
+        vm.deal(wallet, 200 ether);
+        bytes memory path = _p2(CELO, 100, USDC, 100, USDT);
+        uint256 quoted = _quote(path, 200 ether);
+        uint256 out = _swap(wallet, path, 200 ether);
+        assertEq(out, quoted);
+        assertEq(IERC20(USDT).balanceOf(wallet), out);
+        assertEq(IERC20(CELO).balanceOf(wallet), 0);
+        _assertGuardClean();
+    }
+
+    function test_RevertsWhen_MinOutNotMet() public {
+        _ready(wallet, 10e6);
+        bytes memory path = _p1(USDT, 3000, XAUT0);
+        uint256 quoted = _quote(path, 10e6);
+        vm.prank(wallet);
+        vm.expectRevert(bytes("Too little received"));
+        guard.rebalanceSwap(path, 10e6, quoted + 1, _deadline());
+    }
+
+    function test_RevertsWhen_BelowMinNotional() public {
+        _ready(wallet, 10e6);
+        vm.expectRevert(RebalanceGuard.BelowMinNotional.selector);
+        _swap(wallet, _p1(USDT, 3000, XAUT0), 999_999);
+        // sell side: notional is the USDT received (100 XAUt0 units is about $0.37)
+        deal(XAUT0, wallet, 100);
+        vm.expectRevert(RebalanceGuard.BelowMinNotional.selector);
+        _swap(wallet, _p1(XAUT0, 3000, USDT), 100);
+    }
+
+    function test_EmitsRebalanceSwap_WithNotional() public {
+        _ready(wallet, 0);
+        deal(XAUT0, wallet, 10_000);
+        bytes memory path = _p1(XAUT0, 3000, USDT);
+        uint256 quoted = _quote(path, 10_000);
+        vm.expectEmit(true, false, false, true, address(guard));
+        emit RebalanceGuard.RebalanceSwap(wallet, XAUT0, USDT, 10_000, quoted, quoted); // sell: notional = out
+        _swap(wallet, path, 10_000);
+    }
+
+    function test_SweepsStrayTokenInToCaller() public {
+        _ready(wallet, 10e6);
+        deal(USDT, address(guard), 3e6); // stray donation
+        uint256 out = _swap(wallet, _p1(USDT, 3000, XAUT0), 10e6);
+        assertGt(out, 0);
+        assertEq(IERC20(USDT).balanceOf(wallet), 3e6);
+        _assertGuardClean();
+    }
+
+    function test_CannotSpendAnotherWalletsFunds() public {
+        _ready(wallet, 10e6);
+        address attacker = makeAddr("attacker");
+        vm.prank(attacker);
+        guard.setLimits(1_000_000e6, 24);
+        // the guard only pulls from msg.sender: the attacker has nothing, so the pull fails
+        vm.prank(attacker);
+        vm.expectRevert();
+        guard.rebalanceSwap(_p1(USDT, 3000, XAUT0), 10e6, 0, _deadline());
+        assertEq(IERC20(USDT).balanceOf(wallet), 10e6);
     }
 }
