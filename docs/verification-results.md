@@ -124,7 +124,10 @@ Script: `scripts/verify/altana.mts` (headless passkey, one step per run; secrets
 | First owner `execute` with `feeToken: USDT`, wallet holding 1 CELO + 1 USDT | Refused before sending: `insufficient_funds` "Not enough CELO for the registration: needs about 9.301498 CELO". Nothing was spent. |
 | First-action registration fee | **KeyStore root registration ≈ 8.46 CELO** (+10% headroom, refunded), oracle-priced in USD (≈ $0.5 at ~$0.06/CELO), payable only in native CELO. |
 
-Consequence: a new user needs ~10–11 CELO on top of the 1 CELO fee reserve (not "1–2 CELO"); deposit copy and gate must change once the grant step shows whether a session registration costs another fee.
+| First owner `execute` after topping up to 11 CELO | **CONFIRMED**, tx `0x6f6c4dc2acf5e70d70fdaef0c49725c002dca57d2f04c62bac943daa50b491ed`. `verifyTx` codes: `["altana", "celo_400e6a5862d6"]`. `feeToken: USDT` accepted: relay fee 0.012205 USDT. Registration: 8.4496 CELO (excess refunded in the same tx). |
+| `grantSession` to an external key (signer carries only the public key), default `register: true` | Refused before sending: `insufficient_funds` "needs about 9.294569 CELO, you have 2.550391". **The session key's KeyStore registration costs the same fee again (~8.45 CELO).** |
+
+Consequence: with KeyStore-registered sessions a new user pays two registrations (~17 CELO ≈ $1) and every renewal ("Update limits", re-grant) another ~8.45 CELO. Alternative: `register: false` (account-only session, no KeyStore entry), but activation and the tick then need an account-side check (`accountHasKey`) instead of KeyStore `isValidKey`.
 
 ## Pending (not yet verified)
 
