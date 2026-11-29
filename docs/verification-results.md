@@ -180,9 +180,13 @@ Wallet reads at the receipt block:
 
 The owner-side alternative to revoking and registering again was quoted without signing or sending. A tagged owner batch disabling only the Orchestrator wildcard for the existing session via the wallet’s `setCanExecute` returned a maximum relay fee of 0.010162 USDT, zero native value and zero deficit. The quote does not establish whether future session executes will work through the relay after that permission is removed. After any approved change, read the effective allowlist, expiry, caps and KeyStore validity, then request an unsigned relay quote for the intended guard swap before any live swap.
 
+### 3.6 team-wallet decision and unsigned swap checks
+
+On 2026-11-29 the user chose to continue Task 3.6 with the existing Orchestrator permission on the team test wallet. The session remains valid. The relay refused both tagged unsigned preparations (`guard.setLimits` and direct `USDT.approve(guard)`) with `call_not_permitted`. A direct guard simulation succeeded. For the tagged 1.15 USDT purchase the router quoted 0.000313 XAUt0, the encoded minimum was 0.000309 XAUt0, and the session relay quoted a maximum 0.018266 USDT fee with zero deficit. These checks produced no transaction or spend-counter change. Live swaps still require separate approval.
+
 ### 7.1 sell-buy batch preview (2026-11-29)
 
-The read-only `guard-batch` preview quoted a 0.000310 XAUt0 sale with minimum proceeds of 1.117742 USDT and a 1.08 USDT purchase with minimum output of 18.810373464697290475 CELO. The team wallet held 0.000027 XAUt0, 0.8537 USDT and 3.116520910957300033 CELO. The guard had its full 5 USDT and 24 swaps available. A separate unsigned grant quote reported a required registration balance of 9.681152 CELO and could not price the relay fee before funding. These are quotes only. The session grant, individual swaps, batch receipt and negative authorization checks are pending.
+The read-only `guard-batch` preview quoted a 0.000310 XAUt0 sale with minimum proceeds of 1.117742 USDT and a 1.08 USDT purchase with minimum output of 18.810373464697290475 CELO. The team wallet held 0.000027 XAUt0, 0.8537 USDT and 3.116520910957300033 CELO. The guard had its full 5 USDT and 24 swaps available. A separate unsigned grant quote reported a required registration balance of 9.681152 CELO and could not price the relay fee before funding. These are historical pre-funding quotes. The session grant and unsigned negative checks are documented above. Individual swaps and the batch receipt are pending.
 
 ## Pending (not yet verified)
 
