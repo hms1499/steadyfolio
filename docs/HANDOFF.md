@@ -16,7 +16,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 2.2 Pools / 2.3 CELO fork | done | `docs/verification-results.md`. Decision: 3 assets; CELO fork transfers don't work in forge, so CELO paths are checked live (3.6). |
 | 2.4 Organizer / exchange questions | partial | Exchange support needs confirmation in the pilot users’ withdrawal screens. The organizer questions were dropped (see Decisions). |
 | 3.1–3.5 Guard contract | done | `contracts/src/RebalanceGuard.sol`, tests pass. |
-| 3.6 Oracle prep, deploy, live checks | **deployed + verified**, live checks next | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). Oracle prep skipped (cardinality 1800/2000 ≥ plan's 150). Owner setup confirmed at block 84,056,756. Next: fund and approve the guard-only session grant. |
+| 3.6 Oracle prep, deploy, live checks | **deployed + verified**, live checks next | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). Oracle prep skipped (cardinality 1800/2000 ≥ plan's 150). Owner setup confirmed at block 84,056,756. Funding verified. Next: obtain approval for the guard-only session grant. |
 | 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
 | 5 Chain reads | done | `lib/chain/*`. |
 | 6 DB, sealed secrets, auth cookie | done | Neon/Drizzle, `lib/db/*`, `lib/crypto/sealed.ts`, `lib/auth.ts`. |
@@ -37,7 +37,7 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Next step
 
-1. Owner setup is confirmed for spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (see §3.6 in verification results). Three allowances, daily limits and tag were verified. Actual fee: 0.006998 USDT. The unsigned 30-day grant quote required a balance of 9.681152 CELO against 3.116521 CELO held. Refresh it with `node --import tsx scripts/verify/altana.mts guard-grant-quote`. The relay could not complete the fee quote before funding. The user needs to add about 7 CELO and 2 USDT for the grant and swaps. Run each live action only with explicit approval for that action:
+1. Owner setup is confirmed for spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (see §3.6 in verification results). Three allowances, daily limits and tag were verified. Actual fee: 0.006998 USDT. Funding confirmed at Celo block 84,057,692: 11.116520910957300033 CELO and 2.853700 USDT. The complete unsigned 30-day grant quote required a 9.674138091461412236 CELO balance and quoted up to 0.030914 USDT in relay fees. Both balances were sufficient. Await approval for `guard-grant`. Run each live action only with explicit approval for that action:
    - `node --import tsx scripts/verify/altana.mts guard-grant` registers the 30-day guard-only key. Its AES-256-GCM ciphertext is in the gitignored `.env.spike.guard.local`; the sealing key is configured in the local `.env.local`. Keep the public key printed by the grant for historical spend reads.
    - `guard-swap buy-xaut` spends 1.15 USDT. Check the tag and use `guard-spend <tx hash>` to compare session spend with the input and fee.
    - `guard-negative` checks that the relay rejects the two off-allowlist calls during unsigned preparation.
@@ -92,7 +92,7 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
 
 ## Blockers needing the user
 - 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
-- Funding and per-action approval for the team wallet’s 3.6 live checks.
+- Per-action approval for the funded team wallet’s 3.6 live checks.
 
 ## Env vars
 See `.env.example` (all names, comments). Server-only secrets never go to the browser; `NEXT_PUBLIC_ATTRIBUTION_CODE` is the only public one so far.
