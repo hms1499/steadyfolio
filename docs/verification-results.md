@@ -165,6 +165,10 @@ Production follow-ups:
 - After the guard's USDT buy, run `node --import tsx scripts/verify/altana.mts guard-spend <tx hash>`. It reads the wallet's daily USDT spend counter at the parent block and the receipt block. Compare the delta with the swap input and the USDT relay fee. Use the reported UTC period starts to detect a day rollover, and check for other activity by that session in the same block.
 - Verified this read against the earlier **router** swap in §2.1. USDT spent moved from 0 at block 83,956,369 to 107131 raw units at 83,956,370, matching the 0.10 USDT input plus the 0.007131 USDT relay fee. The guard-path measurement is still pending.
 
+### 3.6 owner setup (2026-11-29)
+
+The approved owner batch succeeded at Celo block 84,056,756. Transaction `0x89285f26bfae60360dc7d2d46a3269c5e2aaee804724cc5240dd0d9a6cb914c7` carried `altana` and `celo_400e6a5862d6` per `verifyTx`. Reads at the receipt block confirmed maxUint256 allowances to the deployed guard for USDT, XAUt0 and CELO. The guard reported a 5 USDT daily limit, 24 swaps per day, zero usage and no pending changes. The only wallet balance change was −0.006998 USDT. The next live action is the two-hour guard-only test grant, subject to funding and separate approval.
+
 ## Pending (not yet verified)
 
 - 2.1 leftovers: passkey prompt count (browser only, in the 10.4 pass).

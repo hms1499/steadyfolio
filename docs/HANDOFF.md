@@ -16,7 +16,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 2.2 Pools / 2.3 CELO fork | done | `docs/verification-results.md`. Decision: 3 assets; CELO fork transfers don't work in forge, so CELO paths are checked live (3.6). |
 | 2.4 Organizer / exchange questions | partial | Exchange support needs confirmation in the pilot users’ withdrawal screens. The organizer questions were dropped (see Decisions). |
 | 3.1–3.5 Guard contract | done | `contracts/src/RebalanceGuard.sol`, tests pass. |
-| 3.6 Oracle prep, deploy, live checks | **deployed + verified**, live checks next | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). Oracle prep skipped (cardinality 1800/2000 ≥ plan's 150). Next: Step 3 live checks with the spike wallet (needs ~7 more CELO for a session registration). |
+| 3.6 Oracle prep, deploy, live checks | **deployed + verified**, live checks next | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). Oracle prep skipped (cardinality 1800/2000 ≥ plan's 150). Owner setup confirmed at block 84,056,756. Next: fund and approve the guard-only session grant. |
 | 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
 | 5 Chain reads | done | `lib/chain/*`. |
 | 6 DB, sealed secrets, auth cookie | done | Neon/Drizzle, `lib/db/*`, `lib/crypto/sealed.ts`, `lib/auth.ts`. |
@@ -35,9 +35,8 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Next step
 
-1. Await explicit approval for `guard-owner` from spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7`. The owner batch was quoted at 0.014638 USDT with no funding deficit. The subsequent session registration needs an estimated 9.705068 CELO balance. The user needs to add about 7 CELO and 2 USDT for the grant and swaps. Run each live action only with explicit approval for that action:
-   - `node --import tsx scripts/verify/altana.mts guard-owner`
-   - `guard-grant`
+1. Owner setup is confirmed for spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (see §3.6 in verification results). Three allowances, daily limits and tag were verified. Actual fee: 0.006998 USDT. The subsequent session registration needs an estimated 9.705068 CELO balance. The user needs to add about 7 CELO and 2 USDT for the grant and swaps. Run each live action only with explicit approval for that action:
+   - `node --import tsx scripts/verify/altana.mts guard-grant`
    - `guard-swap buy-xaut`
    - `guard-swap buy-celo`
    - `guard-swap sell-celo`
