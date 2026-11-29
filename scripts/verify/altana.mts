@@ -10,8 +10,9 @@ import {
   CELO, NATIVE_TOKEN, altanaErrorOf, createClient, createHeadlessPasskey, keyHashForSessionOrKey, signerFromPasskey, signerFromPrivateKey,
   type Call, type PasskeyCredential, type Session,
 } from "@altananetwork/sdk";
+import { parseEnv } from "node:util";
 import { verifyTx } from "@celo/attribution-tags";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { encodeFunctionData, erc20Abi, formatUnits, parseAbi, parseEventLogs, toFunctionSelector, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { buildOnboardingCalls, buildSessionGrant } from "../../lib/altana/client";
@@ -24,8 +25,25 @@ import { isSessionValid, quoteExactInput, readGuardLimits, readTwapPrices, sessi
 import { ASSETS, RULES, TOKENS } from "../../lib/config";
 
 import { planGuardBatch } from "./guard-batch";
+import { loadGuardSession, prepareGuardSession } from "./guard-session";
 
 const FILE = ".env.spike.local";
+const GUARD_SESSION_FILE = ".env.spike.guard.local";
+function guardEncKey() {
+  const key = process.env.SESSION_ENC_KEY ?? (existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")).SESSION_ENC_KEY : undefined);
+  if (!key) throw new Error("configure SESSION_ENC_KEY in .env.local to seal the team guard session");
+  return key;
+}
+async function activeGuardSession(wallet: Hex) {
+  const record = loadGuardSession(GUARD_SESSION_FILE, guardEncKey());
+  const acct = privateKeyToAccount(record.secret);
+  if (!await isSessionValid(wallet, sessionKeyId(acct.publicKey))) {
+    unlinkSync(GUARD_SESSION_FILE);
+    throw new Error("KeyStore reports an invalid guard session; its sealed key was removed");
+  }
+  return { ...record, address: acct.address };
+}
+
 const ROUTER = "0x5615CDAb10dc425a742d643d949a7F474C01abc4" as const;
 const EXACT_INPUT_SINGLE = "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))";
 const routerAbi = parseAbi(["function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)"]);
@@ -223,21 +241,24 @@ const steps: Record<string, () => Promise<void>> = {
   },
   async "guard-grant"() {
     const { wallet, signer } = owner();
-    if (!env().SPIKE_GUARD_SESSION_KEY) {
-      save("SPIKE_GUARD_SESSION_KEY", generatePrivateKey());
-      save("SPIKE_GUARD_SESSION_EXPIRY", String(Math.floor(Date.now() / 1000) + RULES.sessionDays * 86400));
+    const { secret, expiry } = prepareGuardSession(GUARD_SESSION_FILE, guardEncKey());
+    const acct = privateKeyToAccount(secret);
+    if (await isSessionValid(wallet.address, sessionKeyId(acct.publicKey))) {
+      out("existing guard session is valid", { address: acct.address, expiry });
+      return;
     }
-    const acct = privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex);
     const before = await balances(wallet.address);
     try {
-      const g = buildSessionGrant({ sessionAddress: acct.address, sessionPublicKey: acct.publicKey, guard: GUARD, caps: GUARD_CAPS, expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")) });
+      const g = buildSessionGrant({ sessionAddress: acct.address, sessionPublicKey: acct.publicKey, guard: GUARD, caps: GUARD_CAPS, expiry });
       const r = await client().grantSession({ wallet, signer, ...g });
       out("grant (guard.rebalanceSwap only)", { status: r.status, tx: r.transactionHash, legs: r.legs });
     } catch (e) {
-      out("grant FAILED", errInfo(e));
+      throw new Error(`guard grant failed: ${errInfo(e).message}`);
     }
     out("cost", diff(before, await balances(wallet.address)));
-    out("KeyStore isValidKey", await isSessionValid(wallet.address, sessionKeyId(acct.publicKey)));
+    const valid = await isSessionValid(wallet.address, sessionKeyId(acct.publicKey));
+    out("KeyStore session", { publicKey: acct.publicKey, valid });
+    if (!valid) throw new Error("reconcile the grant receipt before attempting another grant");
   },
   // `guard-swap buy-xaut|buy-celo|sell-celo`: one ~1 USDT swap through executeOrders (the tick's exact path).
   async "guard-swap"() {
@@ -256,9 +277,10 @@ const steps: Record<string, () => Promise<void>> = {
     const sim = await simulateCalls(w, [call]);
     if (!sim.ok) throw new Error(`simulation failed: ${sim.code}`);
     const before = await balances(w);
+    const { secret, address, expiry } = await activeGuardSession(w);
     const r = await executeOrders({
-      sessionSecret: need("SPIKE_GUARD_SESSION_KEY") as Hex, wallet: w, sessionAddress: privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex).address,
-      calls: [call], expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")), caps: GUARD_CAPS,
+      sessionSecret: secret, wallet: w, sessionAddress: address,
+      calls: [call], expiry, caps: GUARD_CAPS,
     });
     out(`executeOrders ${kind}`, r.status === "ok" ? { ...r, tag: await tagCheck(r.txHash) } : r);
     out("balance change", diff(before, await balances(w)));
@@ -296,9 +318,9 @@ const steps: Record<string, () => Promise<void>> = {
     if (!ready) throw new Error("insufficient gold inventory or guard limits for the two swaps");
     const sim = await simulateCalls(w, [sell, buy]);
     if (!sim.ok) throw new Error(`simulation failed: ${sim.code}`);
-    const secret = need("SPIKE_GUARD_SESSION_KEY") as Hex;
-    const result = await executeOrders({ wallet: w, sessionSecret: secret, sessionAddress: privateKeyToAccount(secret).address,
-      calls: [sell, buy], caps: GUARD_CAPS, expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")) });
+    const { secret, address, expiry } = await activeGuardSession(w);
+    const result = await executeOrders({ wallet: w, sessionSecret: secret, sessionAddress: address,
+      calls: [sell, buy], caps: GUARD_CAPS, expiry });
     if (result.status !== "ok") throw new Error(`batch execution: ${result.code}`);
     out("confirmed guard batch", { txHash: result.txHash });
     const receipt = await publicClient.waitForTransactionReceipt({ hash: result.txHash, timeout: 30_000 });
@@ -317,7 +339,7 @@ const steps: Record<string, () => Promise<void>> = {
   async "guard-spend"() {
     const hash = process.argv[3];
     if (!/^0x[0-9a-fA-F]{64}$/.test(hash ?? "")) throw new Error("expected the swap transaction hash");
-    const publicKey = (process.argv[4] ?? privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex).publicKey) as Hex;
+    const publicKey = (process.argv[4] ?? privateKeyToAccount(loadGuardSession(GUARD_SESSION_FILE, guardEncKey()).secret).publicKey) as Hex;
     const wallet = need("SPIKE_WALLET") as Hex;
     const { blockNumber, status } = await publicClient.waitForTransactionReceipt({ hash: hash as Hex, timeout: 30_000 });
     if (status !== "success") throw new Error("swap receipt was not successful");
@@ -334,8 +356,9 @@ const steps: Record<string, () => Promise<void>> = {
   // The session must not reach setLimits or approve, even on allowlisted contracts.
   async "guard-negative"() {
     const w = need("SPIKE_WALLET") as Hex;
-    const signer = signerFromPrivateKey(need("SPIKE_GUARD_SESSION_KEY") as Hex);
-    const g = buildSessionGrant({ sessionAddress: signer.address, sessionPublicKey: signer.publicKey, guard: GUARD, caps: GUARD_CAPS, expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")) });
+    const { secret, expiry } = await activeGuardSession(w);
+    const signer = signerFromPrivateKey(secret);
+    const g = buildSessionGrant({ sessionAddress: signer.address, sessionPublicKey: signer.publicKey, guard: GUARD, caps: GUARD_CAPS, expiry });
     const s: Session = { walletAddress: w, signer, publicKey: signer.publicKey, permissions: g.permissions, expiry: g.expiry };
     const attempts: [string, Call][] = [
       ["guard.setLimits", { to: GUARD, value: 0n, data: encodeFunctionData({ abi: guardAbi, functionName: "setLimits", args: [10n ** 12n, 24] }) }],

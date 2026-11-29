@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-29. Progress checked against implementation commit `9bf6b5c`.
+Last updated: 2026-11-29, after wiring the Task 3.6 and 7.1 live checks.
 
 ## Status by plan task
 
@@ -31,19 +31,21 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 
 Checked at `9bf6b5c` on 2026-11-29 (also the remote main tip at review time). Next.js production build passed. Vitest passed all 177 tests with the public Celo RPC and deployed guard configured. ESLint reported one unused import (`ne` in `lib/db/repo.ts`) and zero errors. Forge build passed. Forge tests passed on retry (52 passed, 2 CELO sell-path tests skipped). The first run hit a transient RPC “block is out of range” in fork setup.
 
+After the batch and encrypted session changes, the production build passed, all 181 Vitest tests passed with the mainnet reads enabled, lint had zero errors and the existing unused import warning, and Forge passed 52 tests with 2 skipped.
+
 Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Celo block 84,055,654 the spike wallet held 3.116521 CELO and 0.860698 USDT. Its guard limits were zero.
 
 ## Next step
 
 1. Owner setup is confirmed for spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (see §3.6 in verification results). Three allowances, daily limits and tag were verified. Actual fee: 0.006998 USDT. The unsigned 30-day grant quote required a balance of 9.681152 CELO against 3.116521 CELO held. Refresh it with `node --import tsx scripts/verify/altana.mts guard-grant-quote`. The relay could not complete the fee quote before funding. The user needs to add about 7 CELO and 2 USDT for the grant and swaps. Run each live action only with explicit approval for that action:
-   - `node --import tsx scripts/verify/altana.mts guard-grant`
+   - `node --import tsx scripts/verify/altana.mts guard-grant` registers the 30-day guard-only key. Its AES-256-GCM ciphertext is in the gitignored `.env.spike.guard.local`; the sealing key is configured in the local `.env.local`. Keep the public key printed by the grant for historical spend reads.
    - `guard-swap buy-xaut` spends 1.15 USDT. Check the tag and use `guard-spend <tx hash>` to compare session spend with the input and fee.
    - `guard-negative` checks that the relay rejects the two off-allowlist calls during unsigned preparation.
    - `guard-batch` previews the 7.1 batch against live data. The first leg sells the gold acquired above for roughly 1.13 USDT. Its minimum proceeds must fund the second leg, a 1.08 USDT purchase of CELO. Both legs use the same 30-day session and the production order-sizing and execution code. Check the wallet and the two minimum outputs with the user. Use the printed send arguments only after approval and before the deadline. The batch verifies two ordered guard events and the tag in the same receipt. This also covers the 3.6 CELO buy.
    - `guard-swap sell-celo` completes the 3.6 CELO sell. Verify the balances, tag and remaining guard limits. Record transaction hashes and outcomes in `docs/verification-results.md`. A confirmed transaction with missing evidence requires a receipt lookup before any retry.
 
    The four test swaps have about 4.41 USDT combined notional against the 5 USDT daily guard limit. The 3 USDT session cap covers the two buys (2.23 USDT) and their relay fees assuming the observed fee range. Read the current counters if any earlier checks have used quota. Production keeps its 2 USD minimum trade size.
-2. Vercel project + Neon DB + env (`GUARD_ADDRESS` is in `.env.local`), run migrations, deploy, set up the tick schedulers.
+2. Prepare the Vercel preview and Neon schema while the team-wallet checks are pending. Apply all three migrations, configure the server secrets and Telegram team alert, and start with `AGENT_PAUSED=true`. Verify the holdings route and an authenticated paused tick. After the live guard receipts, use a fresh passkey wallet to test onboarding, the first allocation and the stop flow. Enable the 15-minute scheduler for pilot users after those checks.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
 
