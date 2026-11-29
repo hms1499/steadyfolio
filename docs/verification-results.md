@@ -198,7 +198,7 @@ The read-only `guard-batch` preview quoted a 0.000310 XAUt0 sale with minimum pr
 
 ### 7.1 batch and 3.6 CELO sell confirmed (2026-11-29)
 
-**Sell-buy batch.** [Transaction `0x1138…e2048`](https://celoscan.io/tx/0x1138d3c5d19eb0168b204ee26a471576297425a6456c78fa7435c91b97ae2048) confirmed at block 84,059,099 (13:44:17 UTC). It was sent outside this session, about two minutes after the handoff commit `9d45ff6`. No local Claude session was running, and no other sender has been identified. It was found by a guard-event scan after the preview showed the gold already spent. Nothing was retried.
+**Sell-buy batch.** [Transaction `0x1138…e2048`](https://celoscan.io/tx/0x1138d3c5d19eb0168b204ee26a471576297425a6456c78fa7435c91b97ae2048) confirmed at block 84,059,099 (13:44:17 UTC). A Codex session sent it at 13:44:09 UTC, after the user approved both transactions at 13:42:55 UTC. The workspace ran out of credits mid-turn, so the transaction was never recorded there. It was found by a guard-event scan after the preview showed the gold already spent. Nothing was retried.
 
 The receipt shows two ordered guard events for the team wallet:
 - 310 raw XAUt0 sold for 1.129071 USDT, above the 1.1177 floor.

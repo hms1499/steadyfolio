@@ -37,7 +37,7 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Next step
 
-1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. The 7.1 batch (`0x1138…e2048`) was sent outside the recorded sessions two minutes after `9d45ff6`. Before any further team-wallet transaction, confirm with the user who sent it. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
+1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. An approved Codex session sent the 7.1 batch, then stopped on a credit limit before recording it. Do not resume that Codex turn as-is. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
 2. Prepare the Vercel preview and Neon schema. Apply all three migrations, configure the server secrets and Telegram team alert, and start with `AGENT_PAUSED=true`. Verify the holdings route and an authenticated paused tick. After the live guard receipts, use a fresh passkey wallet to test onboarding, the first allocation and the stop flow. Enable the 15-minute scheduler for pilot users after those checks.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
