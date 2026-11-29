@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-28 end of session, after commit `24208d8`.
+Last updated: 2026-11-29. Progress checked against implementation commit `9bf6b5c`.
 
 ## Status by plan task
 
@@ -11,10 +11,10 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 
 | Task | State | Notes |
 |---|---|---|
-| 1 Setup / enrollment | done (code) | Loops entry not created yet: needs agent wallet, ERC-8004 id, named user, contacts, X handles (user action). |
+| 1 Setup / enrollment | done (code) | Loops entry not created yet: agent wallet chosen, still needs the project’s ERC-8004 id, named user, contacts and X handles (user action). |
 | 2.1 Altana spike | done | `docs/verification-results.md` §2.1, `scripts/verify/altana.mts`. Grant to an external key works; owner/session executes tagged; grant/revoke txs untagged; agent fees switched to USDT (CELO fee path fails); ~8.45 CELO KeyStore fee per wallet and per session grant. Team spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (headless passkey in `.env.spike.local`, back it up). Prompt count still to measure in the browser. |
 | 2.2 Pools / 2.3 CELO fork | done | `docs/verification-results.md`. Decision: 3 assets; CELO fork transfers don't work in forge, so CELO paths are checked live (3.6). |
-| 2.4 Organizer / exchange questions | **not done** | User action. |
+| 2.4 Organizer / exchange questions | partial | Exchange support needs confirmation in the pilot users’ withdrawal screens. The organizer questions were dropped (see Decisions). |
 | 3.1–3.5 Guard contract | done | `contracts/src/RebalanceGuard.sol`, tests pass. |
 | 3.6 Oracle prep, deploy, live checks | **deployed + verified**, live checks next | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). Oracle prep skipped (cardinality 1800/2000 ≥ plan's 150). Next: Step 3 live checks with the spike wallet (needs ~7 more CELO for a session registration). |
 | 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
@@ -23,17 +23,19 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Not deployed to Vercel yet; cron-job.org job not created. |
 | 8 APIs + client call builders | done | `app/api/*`, `lib/altana/client.ts`. `POST /api/session-key` also returns `guard` and `maxNotionalPerDayUsdt` (decimal string, USDT raw) for the onboarding batch. |
 | 9 Notifications + team alerts | done | `lib/notify/messages.ts`, `lib/notify/alert.ts` (Telegram; logs to stderr if env missing). Manual check in preview pending. |
-| 10 UI | code done (10.1–10.6) | Onboarding, dashboard, owner actions (`app/dashboard/actions.tsx`), `POST /api/withdraw-plan`, `session_keys.public_key` (migration 0002). Checked locally at 390/1440 px; nothing run on mainnet yet (needs 3.6 + DB + user). Unverified SDK detail: `revokeSession({ session: <secp256k1 public key> })`. |
+| 10 UI | main screens implemented | Onboarding, dashboard, owner actions (`app/dashboard/actions.tsx`), `POST /api/withdraw-plan`, `session_keys.public_key` (migration 0002). Checked locally at 390/1440 px; nothing run on mainnet yet (needs 3.6 + DB + user). Public-key revoke worked in the headless spike. Deposit QR and dashboard notifications remain open. |
 | 11.1 ERC-8004 | route + script done, **not registered** | `app/agent-registration.json/route.ts` (reads `AGENT_ID` env). `scripts/register-agent.mts`: dry run by default, `--send` broadcasts (user runs it, after the app is deployed). Then set `AGENT_ID` on Vercel. |
-| 11.2 README / submission | README drafted | `README.md` is judge-facing; fill the TBD rows (app URL, guard, agent id) and the tagged-tx / independent-wallet list after deploy and pilot. Loops entry not created. |
+| 11.2 README / submission | README drafted | `README.md` is judge-facing; guard address is present. Add app URL, agent ID and pilot evidence. Align deposit guidance (≥19 CELO), agent relay fees (USDT) and attribution exceptions (deploy, grant, revoke) with measured behavior. Loops entry not created. |
 | 12 Pilot | not started | User-led. |
 | 13 Post-MVP | not started | Only after 12 has real users. |
 
-Verified at `e95a9c1`: `npm test` 162 passed (5 skipped integration), `npm run build` ok, `npm run lint` 0 errors (1 old warning: unused `ne` import in `lib/db/repo.ts`). Local `main` is 38 commits ahead (with the handoff commit) of `origin/main` (not pushed).
+Checked at `9bf6b5c` on 2026-11-29 (also the remote main tip at review time). Next.js production build passed. Vitest passed all 177 tests with the public Celo RPC and deployed guard configured. ESLint reported one unused import (`ne` in `lib/db/repo.ts`) and zero errors. Forge build passed. Forge tests passed on retry (52 passed, 2 CELO sell-path tests skipped). The first run hit a transient RPC “block is out of range” in fork setup.
+
+Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Celo block 84,055,654 the spike wallet held 3.116521 CELO and 0.860698 USDT. Its guard limits were zero.
 
 ## Next step
 
-1. User funds the spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` with ~7 CELO + ~2 USDT, then run in order (stop on any surprise):
+1. User funds the spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` with ~7 CELO + ~2 USDT, then run each live action only with explicit approval for that action (stop on any surprise):
    - `node --import tsx scripts/verify/altana.mts guard-owner`
    - `guard-grant`
    - `guard-swap buy-xaut`
@@ -41,12 +43,10 @@ Verified at `e95a9c1`: `npm test` 162 passed (5 skipped integration), `npm run b
    - `guard-swap sell-celo`
    - `guard-negative`
 
-   Record the results in `docs/verification-results.md` (3.6). The guard's 1 USDT minimum notional means the plan's $0.50 swaps cannot work; the script uses ~1 USDT.
+   Record the results in `docs/verification-results.md` (3.6). The guard's 1 USDT minimum notional means the plan's $0.50 swaps cannot work; the script uses ~1 USDT. Record whether the session spend cap decreases after the guard pulls tokens. Task 7.1 also needs a sell and a buy in one tagged execute; the three single-swap checks do not cover that batch.
 2. Vercel project + Neon DB + env (`GUARD_ADDRESS` is in `.env.local`), run migrations, deploy, set up the tick schedulers.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
-
-Local `main` is not pushed (user decides when).
 
 UI notes: Cache Components is on (`next.config.ts`), so client pages must not read the clock or randomness during render (lint `react-hooks/purity` and prerender both fail). Wallet + preset live in `localStorage` via `useSyncExternalStore` (`lib/altana/browser.ts`). The repo sits in an iCloud-synced Desktop folder: duplicate files like `routes.d 2.ts` appear under `.next/types` and break `tsc`; delete them (`find .next -name "* [0-9].*" -delete`).
 
@@ -66,12 +66,11 @@ UI notes: Cache Components is on (`next.config.ts`), so client pages must not re
 2. `client.execute` with `buildOnboardingCalls({ guard, tokens: ASSETS.map(a => TOKENS[a].address), maxNotionalPerDayUsdt: BigInt(...) })`; require `CONFIRMED`.
 3. `client.grantSession` with `buildSessionGrant({ sessionAddress, sessionPublicKey, guard, caps: capsFromJson(caps), expiry })`.
 4. `POST /api/session-key/activate {wallet, sessionAddress, preset}` (sets the auth cookie; retry a few times on 409 in case the RPC lags the grant) → `/dashboard`.
-Deposit gate (10.2): poll `GET /api/holdings?wallet=` until investable USDT ≥ 30 and CELO > 1 (fee reserve).
+Deposit gate (10.2): poll `GET /api/holdings?wallet=` until USDT ≥ 30 and CELO ≥ 19 for initial registration. The ongoing reserve is 1 CELO.
 
 ### Known gaps to decide while building
 - Dashboard activity: `/api/portfolio` returns trades but not notifications.
 - No sign-in for a returning user on a new device: the auth cookie only comes from activate.
-- Withdraw (10.6) needs sized guard calls (quotes); `lib/chain/reads.ts` is server-side (`CELO_RPC_URL`), so likely a small server endpoint that returns the planned calls.
 - QR code on deposit: no QR library installed; mockup's desktop shows one.
 
 ### Visual design (from the private mockup, summarized here)
@@ -81,7 +80,7 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
 
 - **Agent wallet = Payout wallet = `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78`** (user's EOA, decided 2026-11-28). The new ERC-8004 agent is registered from it with `scripts/register-agent.mts` (tagged via `withAttribution`), so Loops' "Find it" sees a tagged tx under it. Its key stays in the user's local `.env.local` (`AGENT_OWNER_KEY`), never on Vercel. It already owns agents #9751 and #9884 from past events: the README must name the new id. Never send funds or CELO from it to user wallets.
 - The team's Altana wallet (spike wallet `0x9cd5…a4D7`, created in 2.1) goes in the entry's "Altana track details" (Altana XP is credited there).
-- Counting is by tag (user decision, 2026-11-28, no organizer question needed): any Celo mainnet tx carrying `celo_400e6a5862d6` counts for the entry, whichever wallet sends it, so rebalances from users' Altana wallets are the traction. What we must still prove ourselves in 2.1: `verifyTx` finds the tag in a relayed Altana tx (agent `execute`, owner batch, and check grant/revoke legs).
+- Counting is by tag (user decision, 2026-11-28, no organizer question needed): any Celo mainnet tx carrying `celo_400e6a5862d6` counts for the entry, whichever wallet sends it, so rebalances from users' Altana wallets are the traction. Spike 2.1 confirmed the tag on relayed owner and session executes. SDK grant and revoke carried no tag.
 
 - **Sessions stay KeyStore-registered (option A, user decision 2026-11-28)**, despite the cost measured in 2.1. Every KeyStore registration costs ~8.45 CELO (≈ $0.5, oracle-priced in USD), and the wallet must hold registration + 10% at send time. The user pays one for the wallet (first owner action) and one per session grant: onboarding, every 30-day renewal, every "Update limits".
   Done: deposit asks for ≥ 19 CELO (`ONBOARDING_CELO`), approve/renew copy states the fee.
@@ -91,9 +90,8 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
   - grant/revoke untagged (SDK) and the CELO fee-token cap mismatch are good material for an Altana product review (5,000 XP).
 
 ## Blockers needing the user
-- 3.6 guard deploy: keys `AGENT_OWNER_KEY` / `GUARDIAN_KEY` / `GUARDIAN_ADDRESS` local only, explicit OK before broadcasting.
 - 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
-- Funding of the team Altana wallet for the 2.1 spike.
+- Funding and per-action approval for the team wallet’s 3.6 live checks.
 
 ## Env vars
 See `.env.example` (all names, comments). Server-only secrets never go to the browser; `NEXT_PUBLIC_ATTRIBUTION_CODE` is the only public one so far.
