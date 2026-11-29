@@ -169,6 +169,15 @@ Production follow-ups:
 
 The approved owner batch succeeded at Celo block 84,056,756. Transaction `0x89285f26bfae60360dc7d2d46a3269c5e2aaee804724cc5240dd0d9a6cb914c7` carried `altana` and `celo_400e6a5862d6` per `verifyTx`. Reads at the receipt block confirmed maxUint256 allowances to the deployed guard for USDT, XAUt0 and CELO. The guard reported a 5 USDT daily limit, 24 swaps per day, zero usage and no pending changes. The only wallet balance change was −0.006998 USDT. The next live action is the guard-only test grant, subject to funding and separate approval. The script now uses the product’s 30-day expiry so the same grant can cover the Task 7.1 batch on the team wallet.
 
+### 3.6 session grant and permission discrepancy (2026-11-29)
+
+The authorized grant landed in one transaction, `0xad4dba39754bede5d3f0e19f92a6e40c7c46740bc8c1aa1c2afab55418a9d673`, at block 84,057,784. The account and registry legs both confirmed. KeyStore returned valid for the session. Session address: `0xABE3a6152718C8a0098d82a7E101Ee8c1cd38b3f`. Public key for historical reads: `0x04f0a96c96075d060f91b64e2bcbfc767c0f5bd6d59fee8d8634d26eba70dd768225eb02828a62cf411ce4501c4bc0eac1c37f79dda4c315080b1a045324ac5683`. The account reported expiry 2026-12-29 13:22:17 UTC and super-admin false. The balance change was −8.781102225025930594 CELO and −0.014268 USDT. The wallet then held 2.335418685931369439 CELO and 2.839432 USDT.
+
+Wallet reads at the receipt block:
+- `spendInfos` returned exactly the three approved daily caps: 3 USDT, 0.001 XAUt0 and 60 CELO. Guard limits were 5 USDT and 24 swaps, unused.
+- The submitted descriptor specified only the guard and selector `0xaaab53c2`. However, `canExecutePackedInfos` returned two entries: the requested pair and `0xaf140d0416a994aebb3fa6212b16ce6700f09751` with selector `0x32323232`. Porto defines this as `anySelector`, and the [verified target](https://celo.blockscout.com/address/0xaf140d0416a994aebb3fa6212b16ce6700f09751) is named Orchestrator. Read-only `canExecute` checks allowed two unrelated selectors at that target and denied direct USDT approve/transfer. This establishes the scope of the account allowlist. The effects of calling the Orchestrator and the reason it was added remain unverified.
+- The strict one-target invariant is unmet. Hold the mainnet swap checks and pilot. Reconcile the extra permission with Altana, or obtain exact approval for an owner-side remediation or revoke. No swap or revoke was submitted.
+
 ### 7.1 sell-buy batch preview (2026-11-29)
 
 The read-only `guard-batch` preview quoted a 0.000310 XAUt0 sale with minimum proceeds of 1.117742 USDT and a 1.08 USDT purchase with minimum output of 18.810373464697290475 CELO. The team wallet held 0.000027 XAUt0, 0.8537 USDT and 3.116520910957300033 CELO. The guard had its full 5 USDT and 24 swaps available. A separate unsigned grant quote reported a required registration balance of 9.681152 CELO and could not price the relay fee before funding. These are quotes only. The session grant, individual swaps, batch receipt and negative authorization checks are pending.
