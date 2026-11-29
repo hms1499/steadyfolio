@@ -167,7 +167,7 @@ Production follow-ups:
 
 ### 3.6 owner setup (2026-11-29)
 
-The approved owner batch succeeded at Celo block 84,056,756. Transaction `0x89285f26bfae60360dc7d2d46a3269c5e2aaee804724cc5240dd0d9a6cb914c7` carried `altana` and `celo_400e6a5862d6` per `verifyTx`. Reads at the receipt block confirmed maxUint256 allowances to the deployed guard for USDT, XAUt0 and CELO. The guard reported a 5 USDT daily limit, 24 swaps per day, zero usage and no pending changes. The only wallet balance change was −0.006998 USDT. The next live action is the two-hour guard-only test grant, subject to funding and separate approval.
+The approved owner batch succeeded at Celo block 84,056,756. Transaction `0x89285f26bfae60360dc7d2d46a3269c5e2aaee804724cc5240dd0d9a6cb914c7` carried `altana` and `celo_400e6a5862d6` per `verifyTx`. Reads at the receipt block confirmed maxUint256 allowances to the deployed guard for USDT, XAUt0 and CELO. The guard reported a 5 USDT daily limit, 24 swaps per day, zero usage and no pending changes. The only wallet balance change was −0.006998 USDT. The next live action is the guard-only test grant, subject to funding and separate approval. The script now uses the product’s 30-day expiry so the same grant can cover the Task 7.1 batch on the team wallet.
 
 ## Pending (not yet verified)
 

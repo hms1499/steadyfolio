@@ -20,7 +20,7 @@ import { guardAbi } from "../../lib/chain/guardAbi";
 import { publicClient } from "../../lib/chain/client";
 import { encodePath } from "../../lib/chain/path";
 import { isSessionValid, quoteExactInput, sessionKeyId } from "../../lib/chain/reads";
-import { ASSETS, TOKENS } from "../../lib/config";
+import { ASSETS, RULES, TOKENS } from "../../lib/config";
 
 const FILE = ".env.spike.local";
 const ROUTER = "0x5615CDAb10dc425a742d643d949a7F474C01abc4" as const;
@@ -212,7 +212,7 @@ const steps: Record<string, () => Promise<void>> = {
     const { wallet, signer } = owner();
     if (!env().SPIKE_GUARD_SESSION_KEY) {
       save("SPIKE_GUARD_SESSION_KEY", generatePrivateKey());
-      save("SPIKE_GUARD_SESSION_EXPIRY", String(Math.floor(Date.now() / 1000) + 2 * 3600));
+      save("SPIKE_GUARD_SESSION_EXPIRY", String(Math.floor(Date.now() / 1000) + RULES.sessionDays * 86400));
     }
     const acct = privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex);
     const before = await balances(wallet.address);
