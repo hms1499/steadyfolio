@@ -3,7 +3,8 @@
 //   3.6 live checks: guard-owner | guard-grant | guard-swap <buy-xaut|buy-celo|sell-celo> | guard-negative
 // Secrets (headless passkey key, session key) live in .env.spike.local (gitignored) and are never printed.
 // guard-spend <swap tx hash> [session public key] reads the USDT spend cap around the swap block.
-// Every step except create/status/guard-spend can send mainnet transactions: run only with the user's OK.
+// guard-grant-quote and guard-batch (without --send) are read-only previews.
+// Run each mainnet write only with approval for that action.
 // Passkey prompt counts need a real browser and are measured in the 10.4 manual pass instead.
 import {
   CELO, NATIVE_TOKEN, altanaErrorOf, createClient, createHeadlessPasskey, keyHashForSessionOrKey, signerFromPasskey, signerFromPrivateKey,
@@ -11,7 +12,7 @@ import {
 } from "@altananetwork/sdk";
 import { verifyTx } from "@celo/attribution-tags";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { encodeFunctionData, erc20Abi, formatUnits, parseAbi, toFunctionSelector, type Hex } from "viem";
+import { encodeFunctionData, erc20Abi, formatUnits, parseAbi, parseEventLogs, toFunctionSelector, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { buildOnboardingCalls, buildSessionGrant } from "../../lib/altana/client";
 import { executeOrders, simulateCalls, type GuardCall } from "../../lib/altana/server";
@@ -19,8 +20,10 @@ import { tagged, type SpendCap } from "../../lib/altana/session";
 import { guardAbi } from "../../lib/chain/guardAbi";
 import { publicClient } from "../../lib/chain/client";
 import { encodePath } from "../../lib/chain/path";
-import { isSessionValid, quoteExactInput, sessionKeyId } from "../../lib/chain/reads";
+import { isSessionValid, quoteExactInput, readGuardLimits, readTwapPrices, sessionKeyId, sizeByImpact } from "../../lib/chain/reads";
 import { ASSETS, RULES, TOKENS } from "../../lib/config";
+
+import { planGuardBatch } from "./guard-batch";
 
 const FILE = ".env.spike.local";
 const ROUTER = "0x5615CDAb10dc425a742d643d949a7F474C01abc4" as const;
@@ -208,6 +211,16 @@ const steps: Record<string, () => Promise<void>> = {
     out("approve guard ×3 + setLimits(5 USDT, 24)", { status: r.status, feeToken: r.feeToken, tag: await tagCheck(r.transactionHash) });
     out("cost", diff(before, await balances(wallet.address)));
   },
+  async "guard-grant-quote"() {
+    const { wallet, signer } = owner();
+    // Price the same permission set without persisting a key or starting its 30-day clock.
+    const probe = privateKeyToAccount(generatePrivateKey());
+    const grant = buildSessionGrant({ sessionAddress: probe.address, sessionPublicKey: probe.publicKey,
+      guard: GUARD, caps: GUARD_CAPS, expiry: Math.floor(Date.now() / 1000) + RULES.sessionDays * 86400 });
+    const q = await client().quoteGrantSession({ wallet, signer, ...grant });
+    out("unsigned grant quote", { wallet: wallet.address, guard: GUARD, days: RULES.sessionDays, caps: GUARD_CAPS,
+      complete: q.complete, balances: q.balances, fees: q.lines.map(({ fee, feeToken, reason }) => ({ fee, feeToken, reason })) });
+  },
   async "guard-grant"() {
     const { wallet, signer } = owner();
     if (!env().SPIKE_GUARD_SESSION_KEY) {
@@ -228,7 +241,8 @@ const steps: Record<string, () => Promise<void>> = {
   },
   // `guard-swap buy-xaut|buy-celo|sell-celo`: one ~1 USDT swap through executeOrders (the tick's exact path).
   async "guard-swap"() {
-    const kind = process.argv[3] ?? "buy-xaut";
+    const kind = process.argv[3];
+    if (!["buy-xaut", "buy-celo", "sell-celo"].includes(kind)) throw new Error("choose buy-xaut, buy-celo or sell-celo");
     const w = need("SPIKE_WALLET") as Hex;
     const [tokenIn, tokenOut, fee] = kind === "buy-celo" ? [TOKENS.USDT.address, TOKENS.CELO.address, 100]
       : kind === "sell-celo" ? [TOKENS.CELO.address, TOKENS.USDT.address, 100] : [TOKENS.USDT.address, TOKENS.XAUT0.address, 3000];
@@ -236,10 +250,11 @@ const steps: Record<string, () => Promise<void>> = {
     // Sell enough CELO for ~1.05 USDT so the guard's 1 USDT notional minimum holds after slippage.
     const amountIn = kind === "sell-celo"
       ? (1_050_000n * 10n ** 18n) / (await quoteExactInput(path, 10n ** 18n))
-      : 1_000_000n;
+      : kind === "buy-xaut" ? 1_150_000n : 1_000_000n;
     const quote = await quoteExactInput(path, amountIn);
     const call: GuardCall = { path, amountIn, minOut: (quote * 9900n) / 10000n, deadline: BigInt(Math.floor(Date.now() / 1000) + 600) };
-    out("simulateCalls (pre-check)", await simulateCalls(w, [call]));
+    const sim = await simulateCalls(w, [call]);
+    if (!sim.ok) throw new Error(`simulation failed: ${sim.code}`);
     const before = await balances(w);
     const r = await executeOrders({
       sessionSecret: need("SPIKE_GUARD_SESSION_KEY") as Hex, wallet: w, sessionAddress: privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex).address,
@@ -247,6 +262,57 @@ const steps: Record<string, () => Promise<void>> = {
     });
     out(`executeOrders ${kind}`, r.status === "ok" ? { ...r, tag: await tagCheck(r.txHash) } : r);
     out("balance change", diff(before, await balances(w)));
+  },
+  // A preview fixes the sell input, both output floors and the deadline for a separately approved send.
+  async "guard-batch"() {
+    const args = process.argv.slice(3);
+    const send = args[0] === "--send";
+    if (args.length && !(send && args.length === 5 && args.slice(1).every((n) => /^[1-9][0-9]*$/.test(n))))
+      throw new Error("use guard-batch to preview, then use the arguments printed for that batch");
+    const w = need("SPIKE_WALLET") as Hex;
+    const code = "celo_400e6a5862d6";
+    if (w.toLowerCase() !== "0x9cd5dc7fe50d73ab568d18d9f0a16bcf1306a4d7" ||
+        process.env.GUARD_ADDRESS?.toLowerCase() !== GUARD.toLowerCase() || process.env.ATTRIBUTION_CODE !== code ||
+        await publicClient.getChainId() !== 42220) throw new Error("expected the team spike wallet, deployed guard and tag on Celo mainnet");
+
+    const [prices, held, limits] = await Promise.all([readTwapPrices(), balances(w), readGuardLimits(w)]);
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const deadline = send ? BigInt(args[4]) : now + 600n;
+    if (deadline <= now || deadline > now + 600n) throw new Error("preview the batch again for a fresh deadline");
+    // Target 1.13 USDT at TWAP. The 1.15 USDT gold buy in 3.6 supplies the inventory.
+    const sellAmount = send ? BigInt(args[1]) : BigInt(Math.ceil(1.13e6 / prices.XAUT0!));
+    const [sell, buy] = await planGuardBatch({ sellAmount, prices, deadline, sizeByImpact });
+    if (send) {
+      if (sell.minOut < BigInt(args[2]) || buy.minOut < BigInt(args[3])) throw new Error("quote moved below the approved floor; preview again");
+      // Use the fresh, equal-or-stricter floors with the approved input amounts and deadline.
+    }
+    const saleQuote = await quoteExactInput(sell.path, sell.amountIn);
+    const neededUsd = Number(saleQuote + buy.amountIn) / 1e6;
+    const ready = held.xaut >= sell.amountIn && limits.swapsLeft >= 2 && limits.remainingNotionalUsd >= neededUsd;
+    out("guard batch preview", { wallet: w, guard: GUARD, sellXaut0: formatUnits(sell.amountIn, 6), sellMinUsdt: formatUnits(sell.minOut, 6),
+      buyUsdt: formatUnits(buy.amountIn, 6), buyMinCelo: formatUnits(buy.minOut, 18), deadline, balances: fmt(held), limits,
+      inventoryAndGuardLimitsSufficient: ready, sendArgs: `guard-batch --send ${sell.amountIn} ${sell.minOut} ${buy.minOut} ${deadline}` });
+    if (!send) return;
+    if (!ready) throw new Error("insufficient gold inventory or guard limits for the two swaps");
+    const sim = await simulateCalls(w, [sell, buy]);
+    if (!sim.ok) throw new Error(`simulation failed: ${sim.code}`);
+    const secret = need("SPIKE_GUARD_SESSION_KEY") as Hex;
+    const result = await executeOrders({ wallet: w, sessionSecret: secret, sessionAddress: privateKeyToAccount(secret).address,
+      calls: [sell, buy], caps: GUARD_CAPS, expiry: Number(need("SPIKE_GUARD_SESSION_EXPIRY")) });
+    if (result.status !== "ok") throw new Error(`batch execution: ${result.code}`);
+    out("confirmed guard batch", { txHash: result.txHash });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash: result.txHash, timeout: 30_000 });
+    const swaps = parseEventLogs({ abi: guardAbi, eventName: "RebalanceSwap", logs: receipt.logs })
+      .filter((log) => log.address.toLowerCase() === GUARD.toLowerCase() && log.args.wallet.toLowerCase() === w.toLowerCase());
+    const tag = await tagCheck(result.txHash);
+    out("receipt evidence", { tag, block: receipt.blockNumber, swaps: swaps.map((log) => log.args) });
+    const expected = [[sell, TOKENS.XAUT0.address, TOKENS.USDT.address], [buy, TOKENS.USDT.address, TOKENS.CELO.address]] as const;
+    if (receipt.status !== "success" || !tag?.codes?.includes(code) || swaps.length !== 2 ||
+        !expected.every(([call, from, to], i) => {
+          const e = swaps[i].args;
+          return e.tokenIn.toLowerCase() === from.toLowerCase() && e.tokenOut.toLowerCase() === to.toLowerCase() &&
+            e.amountIn === call.amountIn && e.amountOut >= call.minOut;
+        })) throw new Error(`inspect confirmed transaction ${result.txHash}: batch evidence mismatch`);
   },
   async "guard-spend"() {
     const hash = process.argv[3];
@@ -277,11 +343,13 @@ const steps: Record<string, () => Promise<void>> = {
     ];
     for (const [label, call] of attempts) {
       try {
-        const r = await client().execute({ session: s, calls: tagged([call], CODE, { session: true }), feeToken: TOKENS.USDT.address });
-        out(`UNEXPECTED: ${label} went through`, { status: r.status, tx: r.transactionHash });
+        await client().quoteExecute({ session: s, calls: tagged([call], CODE, { session: true }), feeToken: TOKENS.USDT.address });
       } catch (e) {
-        out(`${label} refused (expected)`, errInfo(e));
+        if (altanaErrorOf(e)?.code !== "call_not_permitted") throw e;
+        out(`${label} refused during unsigned relay preparation`, errInfo(e));
+        continue;
       }
+      throw new Error(`relay did not reject ${label} during preparation`);
     }
   },
 };

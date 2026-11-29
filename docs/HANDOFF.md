@@ -35,14 +35,14 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Next step
 
-1. Owner setup is confirmed for spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (see §3.6 in verification results). Three allowances, daily limits and tag were verified. Actual fee: 0.006998 USDT. The unsigned 30-day grant quote required a balance of 9.666081 CELO against 3.116521 CELO held. The relay could not complete the fee quote before funding. The user needs to add about 7 CELO and 2 USDT for the grant and swaps. Run each live action only with explicit approval for that action:
+1. Owner setup is confirmed for spike wallet `0x9cd5dc7Fe50d73AB568D18d9F0a16bCf1306a4D7` (see §3.6 in verification results). Three allowances, daily limits and tag were verified. Actual fee: 0.006998 USDT. The unsigned 30-day grant quote required a balance of 9.681152 CELO against 3.116521 CELO held. Refresh it with `node --import tsx scripts/verify/altana.mts guard-grant-quote`. The relay could not complete the fee quote before funding. The user needs to add about 7 CELO and 2 USDT for the grant and swaps. Run each live action only with explicit approval for that action:
    - `node --import tsx scripts/verify/altana.mts guard-grant`
-   - `guard-swap buy-xaut`
-   - `guard-swap buy-celo`
-   - `guard-swap sell-celo`
-   - `guard-negative`
+   - `guard-swap buy-xaut` spends 1.15 USDT. Check the tag and use `guard-spend <tx hash>` to compare session spend with the input and fee.
+   - `guard-negative` checks that the relay rejects the two off-allowlist calls during unsigned preparation.
+   - `guard-batch` previews the 7.1 batch against live data. The first leg sells the gold acquired above for roughly 1.13 USDT. Its minimum proceeds must fund the second leg, a 1.08 USDT purchase of CELO. Both legs use the same 30-day session and the production order-sizing and execution code. Check the wallet and the two minimum outputs with the user. Use the printed send arguments only after approval and before the deadline. The batch verifies two ordered guard events and the tag in the same receipt. This also covers the 3.6 CELO buy.
+   - `guard-swap sell-celo` completes the 3.6 CELO sell. Verify the balances, tag and remaining guard limits. Record transaction hashes and outcomes in `docs/verification-results.md`. A confirmed transaction with missing evidence requires a receipt lookup before any retry.
 
-   Record the results in `docs/verification-results.md` (3.6). The guard's 1 USDT minimum notional means the plan's $0.50 swaps cannot work; the script uses ~1 USDT. Read the session spend counter using `guard-spend <buy-xaut tx hash>` and record whether it includes the USDT pulled by the guard as well as the relay fee. Use the same 30-day guard session on the spike wallet for Task 7.1 while its daily caps allow. Task 7.1 needs a sell and a buy in one tagged execute; the three single-swap checks do not cover that batch.
+   The four test swaps have about 4.41 USDT combined notional against the 5 USDT daily guard limit. The 3 USDT session cap covers the two buys (2.23 USDT) and their relay fees assuming the observed fee range. Read the current counters if any earlier checks have used quota. Production keeps its 2 USD minimum trade size.
 2. Vercel project + Neon DB + env (`GUARD_ADDRESS` is in `.env.local`), run migrations, deploy, set up the tick schedulers.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
