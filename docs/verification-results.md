@@ -157,6 +157,14 @@ Production follow-ups:
 | Allowlist | XAUt0/USDT 3000 (`0xbb46…B4F9`), CELO/USDT 100 (`0x6cde…8Fac`) |
 | Oracle prep (3.6 Step 1) | Skipped: the plan raises cardinality only below 150; the pools have 1800 and 2000. `PrepareOracles.s.sol` (target 2000) would have cost ~1–2.5 CELO to add 200 slots to the XAUt0 pool. |
 
+### 3.6 live-check preparation (2026-11-29)
+
+- At Celo block 84,055,889 the spike wallet held 3.116520910957300033 CELO, 0.860698 USDT and 0.000027 XAUt0. All three allowances to the guard and all seven fields from `limitsOf(wallet)` were zero. The guard was unpaused with `minNotional = 1000000`.
+- The unsigned Altana `quoteExecute` for the tagged owner batch returned a maximum relay fee of 0.014638 USDT, zero native value and zero fee-token deficit. The batch approves the guard for maxUint256 on each portfolio token and calls `setLimits(5000000, 24)`.
+- An unsigned `quoteGrantSession` with the intended permissions and a temporary public key reported a native registration requirement of 9.705068268979319734 CELO. The wallet was about 6.589 CELO short. The quote was incomplete because of the shortfall, so its relay fee remains unknown. Refresh the quote before the grant.
+- After the guard's USDT buy, run `node --import tsx scripts/verify/altana.mts guard-spend <tx hash>`. It reads the wallet's daily USDT spend counter at the parent block and the receipt block. Compare the delta with the swap input and the USDT relay fee. Use the reported UTC period starts to detect a day rollover, and check for other activity by that session in the same block.
+- Verified this read against the earlier **router** swap in §2.1. USDT spent moved from 0 at block 83,956,369 to 107131 raw units at 83,956,370, matching the 0.10 USDT input plus the 0.007131 USDT relay fee. The guard-path measurement is still pending.
+
 ## Pending (not yet verified)
 
 - 2.1 leftovers: passkey prompt count (browser only, in the 10.4 pass).

@@ -2,10 +2,11 @@
 //   node --import tsx scripts/verify/altana.mts <create|status|owner|grant|swap|negative|revoke>
 //   3.6 live checks: guard-owner | guard-grant | guard-swap <buy-xaut|buy-celo|sell-celo> | guard-negative
 // Secrets (headless passkey key, session key) live in .env.spike.local (gitignored) and are never printed.
-// Every step except create/status sends mainnet transactions: run only with the user's OK.
+// guard-spend <swap tx hash> [session public key] reads the USDT spend cap around the swap block.
+// Every step except create/status/guard-spend can send mainnet transactions: run only with the user's OK.
 // Passkey prompt counts need a real browser and are measured in the 10.4 manual pass instead.
 import {
-  CELO, NATIVE_TOKEN, altanaErrorOf, createClient, createHeadlessPasskey, signerFromPasskey, signerFromPrivateKey,
+  CELO, NATIVE_TOKEN, altanaErrorOf, createClient, createHeadlessPasskey, keyHashForSessionOrKey, signerFromPasskey, signerFromPrivateKey,
   type Call, type PasskeyCredential, type Session,
 } from "@altananetwork/sdk";
 import { verifyTx } from "@celo/attribution-tags";
@@ -246,6 +247,23 @@ const steps: Record<string, () => Promise<void>> = {
     });
     out(`executeOrders ${kind}`, r.status === "ok" ? { ...r, tag: await tagCheck(r.txHash) } : r);
     out("balance change", diff(before, await balances(w)));
+  },
+  async "guard-spend"() {
+    const hash = process.argv[3];
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hash ?? "")) throw new Error("expected the swap transaction hash");
+    const publicKey = (process.argv[4] ?? privateKeyToAccount(need("SPIKE_GUARD_SESSION_KEY") as Hex).publicKey) as Hex;
+    const wallet = need("SPIKE_WALLET") as Hex;
+    const { blockNumber, status } = await publicClient.waitForTransactionReceipt({ hash: hash as Hex, timeout: 30_000 });
+    if (status !== "success") throw new Error("swap receipt was not successful");
+    // IthacaAccount indexes spend by account key hash, which differs from the registry key ID.
+    const keyHash = keyHashForSessionOrKey(publicKey);
+    const abi = parseAbi(["function spendInfos(bytes32) view returns ((address token,uint8 period,uint256 limit,uint256 spent,uint256 lastUpdated,uint256 currentSpent,uint256 current)[])"]);
+    for (const block of [blockNumber - 1n, blockNumber]) {
+      const rows = await publicClient.readContract({ address: wallet, abi, functionName: "spendInfos", args: [keyHash], blockNumber: block });
+      const usdt = rows.find((r) => r.token.toLowerCase() === TOKENS.USDT.address.toLowerCase() && r.period === 2);
+      if (!usdt) throw new Error(`no daily USDT cap for this session at block ${block}`);
+      out("USDT spend cap (raw units)", { hash, block, wallet, keyHash, periodStart: usdt.current, limit: usdt.limit, spent: usdt.currentSpent });
+    }
   },
   // The session must not reach setLimits or approve, even on allowlisted contracts.
   async "guard-negative"() {
