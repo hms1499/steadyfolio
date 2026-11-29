@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-29, after wiring the Task 3.6 and 7.1 live checks.
+Last updated: 2026-11-29, after the 7.1 batch and the 3.6 CELO sell confirmed on mainnet.
 
 ## Status by plan task
 
@@ -16,7 +16,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 2.2 Pools / 2.3 CELO fork | done | `docs/verification-results.md`. Decision: 3 assets; CELO fork transfers don't work in forge, so CELO paths are checked live (3.6). |
 | 2.4 Organizer / exchange questions | partial | Exchange support needs confirmation in the pilot users’ withdrawal screens. The organizer questions were dropped (see Decisions). |
 | 3.1–3.5 Guard contract | done | `contracts/src/RebalanceGuard.sol`, tests pass. |
-| 3.6 Oracle prep, deploy, live checks | **deployed + verified**, live checks next | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). Oracle prep skipped (cardinality 1800/2000 ≥ plan's 150). Owner setup confirmed at block 84,056,756. Grant confirmed. The user accepted keeping the Orchestrator wildcard for this team wallet’s 3.6 checks. Negative checks passed. First guard gold buy confirmed and tagged. Session spend includes the swap input and actual relay fee. CELO checks remain. |
+| 3.6 Oracle prep, deploy, live checks | **done** | Guard `0x78316fE341703DFCE5028Bb58fE02903AeB80116` (verified). Guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, key in the user's `.env.local` (`GUARDIAN_KEY`). All live checks passed and were tagged: gold buy, the 7.1 sell-buy batch, CELO sell and both negative checks (`docs/verification-results.md`). The Orchestrator wildcard on this team wallet's session remains open for the pilot review. |
 | 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
 | 5 Chain reads | done | `lib/chain/*`. |
 | 6 DB, sealed secrets, auth cookie | done | Neon/Drizzle, `lib/db/*`, `lib/crypto/sealed.ts`, `lib/auth.ts`. |
@@ -37,14 +37,8 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Next step
 
-1. Owner setup and the 30-day grant are confirmed. On 2026-11-29 the user chose to proceed with Task 3.6 using this team wallet’s existing session and Orchestrator permission. The outstanding scope discrepancy still applies to the pilot review. Both unsigned negative checks passed (`call_not_permitted` for `guard.setLimits` and `USDT.approve`).
-   - The first guard buy landed at block 84,058,636. Verified 0.000313 XAUt0 received, 0.008431 USDT fee, correct tag and 1.158431 USDT charged to the session cap. Do not repeat this buy.
-   - Await explicit approval for both remaining transactions. Proposed batch: sell exactly 310 raw XAUt0 for at least 1.117700 USDT and buy CELO with 1.08 USDT for at least 18.52 CELO, maximum relay fee 0.025924 USDT. Proposed final sell, conditional on verifying both batch events and tag: sell 18.195 CELO for at least 1.0395 USDT, maximum relay fee 0.025 USDT. No signature or broadcast at this checkpoint. At block 84,058,910 the CELO buy quote was about 61 bps below TWAP. The 50 bps sizing check correctly declined the batch. Refresh quotes after approval, keep the original floors and fee ceilings, and also enforce any stricter live slippage floor. Check the CELO reserve and verify tags, limits and wallet balances after execution.
-   - `guard-batch` previews the 7.1 batch against live data. The first leg sells the gold acquired above for roughly 1.13 USDT. Its minimum proceeds must fund the second leg, a 1.08 USDT purchase of CELO. Both legs use the same 30-day session and the production order-sizing and execution code. Check the wallet and the two minimum outputs with the user. Use the printed send arguments only after approval and before the deadline. The batch verifies two ordered guard events and the tag in the same receipt. This also covers the 3.6 CELO buy.
-   - `guard-swap sell-celo` completes the 3.6 CELO sell. Verify the balances, tag and remaining guard limits. Record transaction hashes and outcomes in `docs/verification-results.md`. A confirmed transaction with missing evidence requires a receipt lookup before any retry.
-
-   The four test swaps have about 4.41 USDT combined notional against the 5 USDT daily guard limit. The 3 USDT session cap covers the two buys (2.23 USDT) and their relay fees assuming the observed fee range. Read the current counters if any earlier checks have used quota. Production keeps its 2 USD minimum trade size.
-2. Prepare the Vercel preview and Neon schema while the team-wallet checks are pending. Apply all three migrations, configure the server secrets and Telegram team alert, and start with `AGENT_PAUSED=true`. Verify the holdings route and an authenticated paused tick. After the live guard receipts, use a fresh passkey wallet to test onboarding, the first allocation and the stop flow. Enable the 15-minute scheduler for pilot users after those checks.
+1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. The 7.1 batch (`0x1138…e2048`) was sent outside the recorded sessions two minutes after `9d45ff6`. Before any further team-wallet transaction, confirm with the user who sent it. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
+2. Prepare the Vercel preview and Neon schema. Apply all three migrations, configure the server secrets and Telegram team alert, and start with `AGENT_PAUSED=true`. Verify the holdings route and an authenticated paused tick. After the live guard receipts, use a fresh passkey wallet to test onboarding, the first allocation and the stop flow. Enable the 15-minute scheduler for pilot users after those checks.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
 
@@ -91,7 +85,6 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
 
 ## Blockers needing the user
 - 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
-- Per-action approval for the funded team wallet’s 3.6 live checks.
 
 ## Env vars
 See `.env.example` (all names, comments). Server-only secrets never go to the browser; `NEXT_PUBLIC_ATTRIBUTION_CODE` is the only public one so far.

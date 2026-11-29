@@ -194,7 +194,35 @@ Between blocks 84,058,635 and 84,058,636 the session’s daily USDT spent rose f
 
 ### 7.1 sell-buy batch preview (2026-11-29)
 
-The read-only `guard-batch` preview quoted a 0.000310 XAUt0 sale with minimum proceeds of 1.117742 USDT and a 1.08 USDT purchase with minimum output of 18.810373464697290475 CELO. The team wallet held 0.000027 XAUt0, 0.8537 USDT and 3.116520910957300033 CELO. The guard had its full 5 USDT and 24 swaps available. A separate unsigned grant quote reported a required registration balance of 9.681152 CELO and could not price the relay fee before funding. These are historical pre-funding quotes. The session grant and unsigned negative checks are documented above. Individual swaps and the batch receipt are pending.
+The read-only `guard-batch` preview quoted a 0.000310 XAUt0 sale with minimum proceeds of 1.117742 USDT and a 1.08 USDT purchase with minimum output of 18.810373464697290475 CELO. The team wallet held 0.000027 XAUt0, 0.8537 USDT and 3.116520910957300033 CELO. The guard had its full 5 USDT and 24 swaps available. A separate unsigned grant quote reported a required registration balance of 9.681152 CELO and could not price the relay fee before funding. These are historical pre-funding quotes. The session grant and unsigned negative checks are documented above. The batch receipt is recorded below.
+
+### 7.1 batch and 3.6 CELO sell confirmed (2026-11-29)
+
+**Sell-buy batch.** [Transaction `0x1138…e2048`](https://celoscan.io/tx/0x1138d3c5d19eb0168b204ee26a471576297425a6456c78fa7435c91b97ae2048) confirmed at block 84,059,099 (13:44:17 UTC). It was sent outside this session, about two minutes after the handoff commit `9d45ff6`. No local Claude session was running, and no other sender has been identified. It was found by a guard-event scan after the preview showed the gold already spent. Nothing was retried.
+
+The receipt shows two ordered guard events for the team wallet:
+- 310 raw XAUt0 sold for 1.129071 USDT, above the 1.1177 floor.
+- 1.08 USDT spent on 18.707354182522940224 CELO, above the 18.52 floor.
+
+`verifyTx` found `altana` and `celo_400e6a5862d6`. The relay fee was 0.011582 USDT, within the 0.025924 ceiling. The session's daily USDT spend rose by only that fee, from 1,158,431 to 1,170,013 raw units. The guard pulled 1.08 USDT within the same intent, but the batch's sale had first credited 1.129071 USDT. This suggests the account counts net USDT outflow per intent; that reading is an inference, not yet confirmed.
+
+**CELO sell.** [Transaction `0x07ed…52c1`](https://celoscan.io/tx/0x07ed758f8614bfc2a57880ca4250b8c556e3f79d69f430ddf0dff7ad44bd52c1) confirmed at block 84,059,551 (13:51:49 UTC). Approved bounds: exactly 18.195 CELO in, at least 1.0395 USDT out, and at most 0.025 USDT in relay fees.
+
+Preflight showed:
+- quote 1.046372 USDT;
+- simulation ok;
+- session valid;
+- relay maximum fee 0.019024 USDT, zero deficit.
+
+The send path quoted again and refused fees above the ceiling. The run used `executeOrders` with a fee-checking `io.execute` from a one-off scratch script. The guard event reported 1.047660 USDT out. The relay fee was 0.009068 USDT, and `verifyTx` found both codes. The wallet changed by −18.195 CELO and +1.038592 USDT. The session USDT spend rose by the fee only, to 1,179,081 raw units.
+
+**After all four guard swaps.** Guard usage was 4 of 24 swaps, with 0.593269 of 5 USDT notional remaining. Wallet balances were about 2.847773 CELO and 2.757082 USDT. The ongoing reserve is 1 CELO.
+
+Task 3.6's live checks and the 7.1 batch are complete on the team wallet:
+- gold buy;
+- gold sell plus CELO buy in one batch;
+- CELO sell;
+- both negative checks.
 
 ## Pending (not yet verified)
 
