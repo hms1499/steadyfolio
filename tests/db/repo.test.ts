@@ -153,6 +153,20 @@ describe("repo", () => {
     expect(await repo.tryLockPortfolio(pid, 600, t0)).toBe(false);
   });
 
+  it("a worker holding an obsolete lease cannot reserve a batch or unlock its successor", async () => {
+    const { pid, sid } = await setup();
+    expect(await repo.tryLockPortfolio(pid, 600, t0)).toBe(true);
+    expect(await repo.tryLockPortfolio(pid, 600, at(601))).toBe(true);
+    const orders = [{ asset: "CELO", side: "buy", amountIn: 1n, usd: 1 }] as const;
+    const old = { wallet: W, sessionId: sid, lockedUntil: at(600) };
+    expect(await repo.insertPendingTrades(pid, [...orders], "initial", old)).toEqual([]);
+    await repo.unlockPortfolio(pid, old.lockedUntil);
+    expect(await repo.tryLockPortfolio(pid, 600, at(602))).toBe(false);
+    const current = { ...old, lockedUntil: at(1201) };
+    expect(await repo.insertPendingTrades(pid, [...orders], "initial", current)).toHaveLength(1);
+    expect(await repo.insertPendingTrades(pid, [...orders], "initial", current)).toEqual([]);
+  });
+
   it("DB prevents two active sessions per wallet and two live portfolios per user", async () => {
     const { userId } = await setup();
     await expect(db.insert(s.sessionKeys).values({ walletAddress: W, address: "0x4", status: "active" })).rejects.toThrow();

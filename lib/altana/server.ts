@@ -86,6 +86,7 @@ export async function simulateCalls(wallet: Hex, calls: GuardCall[], client: Sim
 }
 
 export type AltanaIo = {
+  lookupCalls?: (callsId: Hex) => Promise<Hex | undefined>;
   /** Sends `calls` exactly as given: they are already tagged. */
   execute(session: Session, calls: readonly Call[], noWait?: boolean): Promise<ExecuteResult>;
   isSessionValid(wallet: Hex, keyId: Hex): Promise<boolean>;
@@ -184,8 +185,15 @@ export async function executeOrders(
     }
     return { status: "pending", code: "submission_unknown" };
   }
-  const ref: Submission = { callsId: res.callsId, txHash: res.transactionHash };
+  let ref: Submission = { callsId: res.callsId, txHash: res.transactionHash };
   await a.onSubmitted?.(ref);
+  if (!ref.txHash && ref.callsId && a.onSubmitted) {
+    const txHash = await (io.lookupCalls ?? lookupCalls)(ref.callsId).catch(() => undefined);
+    if (txHash) {
+      ref = { ...ref, txHash };
+      await a.onSubmitted(ref);
+    }
+  }
   if (!ref.txHash) return { status: "pending", code: "awaiting_receipt", ...ref };
   const expected = a.calls.map(c => ({ tokenIn: c.path.slice(0, 42), tokenOut: "0x" + c.path.slice(-40), amountIn: c.amountIn }));
   return checkReceipt(a.wallet, expected, ref, io);

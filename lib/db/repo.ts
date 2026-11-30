@@ -153,19 +153,36 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
       return rows.length === 1;
     },
 
-    async unlockPortfolio(id: string): Promise<void> {
-      await db.update(s.portfolios).set({ lockedUntil: null }).where(eq(s.portfolios.id, id));
+    async unlockPortfolio(id: string, lockedUntil?: Date): Promise<void> {
+      await db.update(s.portfolios).set({ lockedUntil: null }).where(and(eq(s.portfolios.id, id),
+        lockedUntil && eq(s.portfolios.lockedUntil, lockedUntil)));
     },
 
-    async insertPendingTrades(portfolioId: string, orders: Order[], reason: string): Promise<string[]> {
+    async insertPendingTrades(portfolioId: string, orders: Order[], reason: string,
+      claim?: { wallet: string; sessionId: string; lockedUntil: Date }): Promise<string[]> {
       if (!orders.length) return [];
       const attemptId = crypto.randomUUID();
       const legs = orders.map((o, legIndex) => ({
         id: crypto.randomUUID(), attemptId, legIndex, portfolioId, asset: o.asset,
         side: o.side, amountIn: o.amountIn.toString(), usd: o.usd, reason,
       }));
-      await db.insert(s.trades).values(legs);
-      return legs.map(leg => leg.id);
+      const insert = async (conn: Db) => {
+        await conn.insert(s.trades).values(legs);
+        return legs.map(leg => leg.id);
+      };
+      if (!claim) return insert(db);
+      return transaction(async tx => {
+        // Enrollment may replace a portfolio/session while its worker waits on RPC.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lc(claim.wallet)}, 0))`);
+        const [owner] = await tx.select({ id: s.portfolios.id }).from(s.portfolios)
+          .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
+          .innerJoin(s.sessionKeys, eq(s.sessionKeys.walletAddress, s.users.walletAddress))
+          .where(and(eq(s.portfolios.id, portfolioId), eq(s.portfolios.status, "active"),
+            eq(s.users.walletAddress, lc(claim.wallet)), eq(s.sessionKeys.id, claim.sessionId),
+            eq(s.sessionKeys.status, "active"), eq(s.portfolios.lockedUntil, claim.lockedUntil), noPendingForWallet))
+          .for("update", { of: s.portfolios });
+        return owner ? insert(tx) : [];
+      });
     },
 
     async recordSubmission(ids: string[], ref: Submission) {
@@ -186,8 +203,8 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
         let batch = batches.get(id);
         if (!batch) {
           batch = { id, userId, wallet: wallet as `0x${string}`, portfolioId: trade.portfolioId,
-            legacy: !trade.attemptId, callsId: trade.callsId as Submission["callsId"],
-            txHash: trade.txHash as Submission["txHash"], legs: [] };
+            legacy: !trade.attemptId, callsId: (trade.callsId ?? undefined) as Submission["callsId"],
+            txHash: (trade.txHash ?? undefined) as Submission["txHash"], legs: [] };
           batches.set(id, batch);
         }
         batch.legs.push(trade);

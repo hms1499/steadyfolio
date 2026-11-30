@@ -204,6 +204,18 @@ describe("executeOrders", () => {
     expect(await executeOrders(args, io)).toMatchObject({ status: "pending", callsId: "0x01" });
   });
 
+  it("persists the submission id before the first receipt lookup, including a fast confirmation", async () => {
+    const saved = vi.fn(async () => {});
+    const lookupCalls = vi.fn(async () => {
+      expect(saved).toHaveBeenCalledWith({ callsId: "0x01", txHash: undefined });
+      return "0xabc" as const;
+    });
+    const { io } = fakeIo({ execute: async () => ({ callsId: "0x01", status: "PENDING" }) as never });
+    const result = await executeOrders({ ...args, onSubmitted: saved }, { ...io, lookupCalls });
+    expect(result.status).toBe("ok");
+    expect(saved).toHaveBeenCalledWith({ callsId: "0x01", txHash: "0xabc" });
+  });
+
   it("a timed-out PENDING retains the callsId for recovery", async () => {
     const { io } = fakeIo({ execute: async () => ({ callsId: "0x01", status: "PENDING" }) as never });
     expect(await executeOrders(args, io)).toMatchObject({ status: "pending", callsId: "0x01" });

@@ -57,6 +57,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
   const id = r.portfolio.id;
   const retryAt = new Date(now.getTime() + RULES.retrySec * 1000);
   const wallet = r.session.walletAddress as Hex;
+  const lockedUntil = new Date(now.getTime() + LOCK_TTL_SEC * 1000);
   let locked = false;
   let pendingIds: string[] = [];
 
@@ -116,7 +117,8 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     if (!sim.ok) return await retry("retry_scheduled", sim.code);
 
     const sessionSecret = unseal(r.session.secretEnc ?? "", d.env.sessionEncKey, r.session.address.toLowerCase()) as Hex;
-    pendingIds = await d.repo.insertPendingTrades(id, orders, plan.reason);
+    pendingIds = await d.repo.insertPendingTrades(id, orders, plan.reason, { wallet, sessionId: r.session.id, lockedUntil });
+    if (!pendingIds.length) return { portfolioId: id, outcome: "skipped", detail: "claim_changed" };
     const res = await d.exec({
       sessionSecret, wallet, sessionAddress: r.session.address as Hex, calls,
       expiry: r.session.expiresAt ? Math.floor(r.session.expiresAt.getTime() / 1000) : undefined,
@@ -149,7 +151,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     await d.alert(`Tick error on portfolio ${id}: ${detail}`).catch(() => {});
     return { portfolioId: id, outcome: "error", detail };
   } finally {
-    if (locked) await d.repo.unlockPortfolio(id).catch(() => {});
+    if (locked) await d.repo.unlockPortfolio(id, lockedUntil).catch(() => {});
   }
 }
 

@@ -27,8 +27,7 @@ export const portfolios = pgTable("portfolios", {
 
 export const sessionKeys = pgTable("session_keys", {
   id: id(),
-  // Unused for now: a session exists before its portfolio, so runnable portfolios are joined to sessions by
-  // wallet_address (users.wallet_address). Task 8 may fill this once the portfolio is created.
+  // Pending and older sessions can lack this link. Wallet joins also cover those rows.
   portfolioId: uuid("portfolio_id").references(() => portfolios.id),
   walletAddress: text("wallet_address").notNull(),
   address: text("address").notNull(),
