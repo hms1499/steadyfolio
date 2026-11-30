@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-30, after migrating the dedicated Neon Preview branch through 0004 and verifying the hardened deployment.
+Last updated: 2026-11-30, after checking the team session's Orchestrator permission on Celo.
 
 ## Status by plan task
 
@@ -57,6 +57,7 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 ## Next step
 
 1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. An approved Codex session sent the 7.1 batch, then stopped on a credit limit before recording it. Do not resume that Codex turn as-is. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
+   - A read-only follow-up at block 84,141,115 traced the extra target to Porto 0.2.37 and verified the deployed Orchestrator's signed execution and withdrawal scope. See the Orchestrator follow-up in `docs/verification-results.md`. The strict one-target requirement and relay compatibility without the wildcard remain open before pilot.
 2. Configure the Telegram team alert before pilot. Prepare a fresh passkey wallet for onboarding, first allocation and stop-flow checks, obtaining approval for each exact mainnet action. Enable the 15-minute scheduler for pilot users after those checks.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
