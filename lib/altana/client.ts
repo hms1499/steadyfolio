@@ -45,8 +45,10 @@ const approve = (token: Hex, spender: Hex, amount: bigint): Call =>
 const setLimits = (guard: Hex, maxNotional: bigint): Call =>
   ({ to: guard, value: 0n, data: encodeFunctionData({ abi: guardAbi, functionName: "setLimits", args: [maxNotional, RULES.maxSwapsPerDay] }) });
 
-export function buildOnboardingCalls(a: { guard: Hex; tokens: Hex[]; maxNotionalPerDayUsdt: bigint }): readonly Call[] {
-  return ownerTagged([...a.tokens.map((t) => approve(t, a.guard, maxUint256)), setLimits(a.guard, a.maxNotionalPerDayUsdt)]);
+export function buildOnboardingCalls(a: { guard: Hex; tokens: Hex[]; maxNotionalPerDayUsdt?: bigint }): readonly Call[] {
+  const calls = a.tokens.map(t => approve(t, a.guard, maxUint256));
+  if (a.maxNotionalPerDayUsdt !== undefined) calls.push(setLimits(a.guard, a.maxNotionalPerDayUsdt));
+  return ownerTagged(calls);
 }
 
 /**

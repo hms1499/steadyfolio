@@ -40,10 +40,26 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
     createPortfolio,
 
     // `grant` = the caps/expiry the browser will grant; activation copies them from this row.
-    async createPendingSession(wallet: `0x${string}`, address: `0x${string}`, secretEnc: string, grant?: { caps: unknown; expiresAt: Date; publicKey?: string }): Promise<string> {
+    async createPendingSession(wallet: `0x${string}`, address: `0x${string}`, secretEnc: string, grant?: { caps: unknown; expiresAt: Date; publicKey?: string; setup?: NonNullable<typeof s.sessionKeys.$inferSelect.setup> }): Promise<string> {
       const [r] = await db.insert(s.sessionKeys).values({ walletAddress: lc(wallet), address: lc(address), secretEnc, ...grant })
         .returning({ id: s.sessionKeys.id });
       return r.id;
+    },
+
+    async getSetup(wallet: string, id: string) {
+      const [row] = await db.select().from(s.sessionKeys)
+        .where(and(eq(s.sessionKeys.walletAddress, lc(wallet)), eq(s.sessionKeys.id, id)));
+      return row?.setup ? row : undefined;
+    },
+
+    async closeSetup(id: string, finished: boolean) {
+      const pending = and(eq(s.sessionKeys.id, id), eq(s.sessionKeys.status, "pending"));
+      const changed = finished
+        ? await db.update(s.sessionKeys).set({ status: "revoked", secretEnc: null }).where(and(pending,
+            sql`setup->>'closing' = 'true'`)).returning({ id: s.sessionKeys.id })
+        : await db.update(s.sessionKeys).set({ setup: sql`setup || '{"closing":true}'::jsonb` })
+            .where(pending).returning({ id: s.sessionKeys.id });
+      return changed.length === 1;
     },
 
     async countSessionsSince(wallet: `0x${string}`, since: Date): Promise<number> {
@@ -85,10 +101,12 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
       return transaction(async tx => {
         // Serialize both the first enrollment and later renewals for this wallet.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${w}, 0))`);
-        const [pending] = await tx.select({ id: s.sessionKeys.id }).from(s.sessionKeys)
+        const [pending] = await tx.select({ id: s.sessionKeys.id, setup: s.sessionKeys.setup, secret: s.sessionKeys.secretEnc }).from(s.sessionKeys)
           .where(and(eq(s.sessionKeys.walletAddress, w), eq(s.sessionKeys.address, lc(address)), eq(s.sessionKeys.status, "pending")))
           .for("update");
         if (!pending) return { error: "no pending session", status: 404 } as const;
+        if (pending.setup?.closing || !pending.secret) return { error: "setup closed", status: 409 } as const;
+        if (pending.setup && pending.setup.preset !== setup?.preset) return { error: "setup preset changed", status: 409 } as const;
         const [live] = await tx.select({ id: s.portfolios.id }).from(s.portfolios)
           .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
           .where(and(eq(s.users.walletAddress, w), inArray(s.portfolios.status, ["active", "paused"]))).for("update");
@@ -114,8 +132,12 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
     },
 
     async gcPendingSessions(olderThan: Date): Promise<number> {
+      // Retain public recovery details so the owner can clear allowances even after expiry.
+      await db.update(s.sessionKeys).set({ secretEnc: null }).where(and(eq(s.sessionKeys.status, "pending"),
+        sql`setup is not null and secret_enc is not null`, lte(s.sessionKeys.expiresAt, new Date())));
+
       const rows = await db.delete(s.sessionKeys)
-        .where(and(eq(s.sessionKeys.status, "pending"), lt(s.sessionKeys.createdAt, olderThan))).returning({ id: s.sessionKeys.id });
+        .where(and(eq(s.sessionKeys.status, "pending"), isNull(s.sessionKeys.setup), lt(s.sessionKeys.createdAt, olderThan))).returning({ id: s.sessionKeys.id });
       return rows.length;
     },
 

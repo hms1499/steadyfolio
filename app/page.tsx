@@ -4,6 +4,7 @@ import type { PasskeySigner } from "@altananetwork/sdk";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { altana, saveWallet, useWallet } from "@/lib/altana/browser";
+import { setupDestination } from "@/lib/altana/browser-setup";
 import { Onboarding, PasskeySheet, errorText } from "./_components/shell";
 
 // 10.1 Create wallet
@@ -19,12 +20,20 @@ export default function Home() {
     try {
       const r = await fn();
       saveWallet({ address: r.address, credential: r.signer.credential });
-      router.push("/deposit");
+      router.push(await setupDestination(r.address));
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(null);
     }
+  }
+  async function resume() {
+    if (!wallet) return;
+    setBusy("Checking your wallet setup.");
+    setError(null);
+    try { router.push(await setupDestination(wallet.address)); }
+    catch (e) { setError(errorText(e)); }
+    finally { setBusy(null); }
   }
   const create = () => run("Create a passkey for your new wallet.", () => altana().createPasskeyWallet({ name: "Steadyfolio" }));
   const recover = () => run("Pick the Steadyfolio passkey you saved before.", () => altana().recoverFromPasskey());
@@ -46,7 +55,7 @@ export default function Home() {
       {error && <p className="error" role="alert">{error}</p>}
       {wallet ? (
         <div className="stack tight">
-          <button className="btn" type="button" onClick={() => router.push("/deposit")}>
+          <button className="btn" type="button" disabled={!!busy} onClick={resume}>
             <span>Continue with {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}</span><span aria-hidden="true">→</span>
           </button>
           <button className="lnk" type="button" onClick={create}>Create a different wallet</button>

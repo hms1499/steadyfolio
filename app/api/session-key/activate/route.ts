@@ -1,6 +1,11 @@
 import { isAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { isSessionValid, sessionKeyId } from "@/lib/chain/reads";
+import { setupSnapshot } from "@/lib/altana/setup-state";
+import { setupId } from "@/lib/altana/setup-cookie";
+import { readGrant } from "@/lib/chain/setup";
+import { publicClient } from "@/lib/chain/client";
+import type { SpendCapJson } from "@/lib/altana/session";
 import { PRESETS, type PresetId } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
 import { issueAuthCookie } from "@/lib/auth";
@@ -23,10 +28,24 @@ export async function POST(req: Request) {
   const repo = getRepo();
   const row = await repo.getPendingSession(wallet, sessionAddress);
   if (!row?.secretEnc || !row.expiresAt) return err("no pending session", 404);
+  if (row.setup && setupId(req, wallet) !== row.id) return err("setup belongs to another browser", 403);
+  if (row.expiresAt.getTime() <= Date.now() || row.setup?.closing) return err("setup closed or expired", 409);
   // R18: the KeyStore keys sessions by keccak(publicKey), derived from our own secret, not from the request.
   const account = privateKeyToAccount(unseal(row.secretEnc, encKey, row.address) as `0x${string}`);
   if (account.address.toLowerCase() !== row.address) return err("session key mismatch", 500);
   if (!(await isSessionValid(wallet, sessionKeyId(account.publicKey)))) return err("session not granted on-chain", 409);
+
+  if (row.setup) {
+    const chain = await setupSnapshot(row);
+    if (chain.guard.toLowerCase() !== process.env.GUARD_ADDRESS?.toLowerCase() || chain.grant !== "valid" || !chain.limitsMatch || chain.missingApprovals.length || chain.expired)
+      return err("on-chain setup differs from the requested permissions", 409);
+  } else {
+    const guard = process.env.GUARD_ADDRESS as `0x${string}` | undefined;
+    if (!guard) return err("server misconfigured", 500);
+    const grant = await readGrant(wallet, account.publicKey, guard, Math.floor(row.expiresAt.getTime() / 1000),
+      row.caps as SpendCapJson[], await publicClient.getBlockNumber());
+    if (grant !== "valid") return err("on-chain grant differs from the requested permissions", 409);
+  }
 
   const cookie = issueAuthCookie(wallet);
   const result = await repo.activateSession(wallet, sessionAddress, row.expiresAt, row.caps,

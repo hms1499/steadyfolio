@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-30, after checking the team session's Orchestrator permission on Celo.
+Last updated: 2026-11-30, after implementing recoverable onboarding locally.
 
 ## Status by plan task
 
@@ -54,6 +54,15 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - The `agent_tick` structured log contains eligible and started counts, skipped count, portfolio IDs deferred by the time budget, maximum start delay among started portfolios, wall time and cumulative DB/RPC/relay operation durations. Concurrent operations overlap. Use pilot measurements before changing indexes or scheduling.
 - Next.js build, ESLint and Drizzle migration checks passed. Vitest passed 190 tests, including worker interruption after relay acceptance, duplicate reconciliation, stale leases and activation rollback. Forge build passed and Forge tests reported 52 passed and 2 skipped. Read-only reconciliation of the existing team-wallet sell/buy receipt reproduced both ordered outputs and the 0.011582 USDT fee.
 
+## Recoverable onboarding (local, 2026-11-30)
+
+- New initial setups retain the selected preset, guard and exact notional in the pending session row. The browser receives a wallet-scoped, signed HttpOnly recovery cookie. Returning through the landing page bypasses the initial deposit gate and checks outstanding permissions. Recovery is available in the browser that started the new flow. Earlier rows and other devices have no recovery cookie.
+- Each read pins the allowances, guard limits, account key, spend caps, call permissions, checkers and KeyStore registration to one Celo block. An explicit continue only signs outstanding steps. Removal first closes activation, then revokes a present session and clears nonzero allowances. The server verifies clearance before marking the attempt revoked and deleting its secret. The paused tick can clear expired pending secrets while retaining public details for allowance removal.
+- The browser records an operation when a WebAuthn assertion is produced. A rejected passkey prompt can be retried. A signed operation with an unknown submission outcome blocks further signatures pending chain confirmation or a proven relay failure. An unresolved signature with no relay ID requires manual transaction reconciliation. The recovery cookie also handles a lost activation response.
+- Both activation paths enforce the exact session policy. The team wallet's existing Orchestrator wildcard produced a mismatch using the new read-only inspector. A fresh grant with the same wildcard will offer removal and cannot start the agent. Relay compatibility with the strict policy remains a separate pilot blocker.
+- Local checks passed: Next.js production build, ESLint, Drizzle migration check, 207 Vitest tests and 52 Forge tests (2 CELO fork cases skipped).
+- Apply migration `0005_recover_onboarding` before deploying this revision. Preview remains on 0004. Browser verification used local fixture responses. A real passkey onboarding and recovery check on Celo is still pending.
+
 ## Next step
 
 1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. An approved Codex session sent the 7.1 batch, then stopped on a credit limit before recording it. Do not resume that Codex turn as-is. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
@@ -76,11 +85,10 @@ UI notes: Cache Components is on (`next.config.ts`), so client pages must not re
 - **Verified in 2.1**: `grantSession` / `revokeSession` txs carry no tag (the client's attribution never reaches them).
 
 ### Onboarding flow (10.4)
-1. `POST /api/session-key {wallet}` → `{sessionAddress, sessionPublicKey, caps, expiry, guard, maxNotionalPerDayUsdt}` (400 `below_minimum` if investable < $30).
-2. `client.execute` with `buildOnboardingCalls({ guard, tokens: ASSETS.map(a => TOKENS[a].address), maxNotionalPerDayUsdt: BigInt(...) })`; require `CONFIRMED`.
-3. `client.grantSession` with `buildSessionGrant({ sessionAddress, sessionPublicKey, guard, caps: capsFromJson(caps), expiry })`.
-4. `POST /api/session-key/activate {wallet, sessionAddress, preset}` (sets the auth cookie; retry a few times on 409 in case the RPC lags the grant) → `/dashboard`.
-Deposit gate (10.2): poll `GET /api/holdings?wallet=` until USDT ≥ 30 and CELO ≥ 19 for initial registration. The ongoing reserve is 1 CELO.
+
+1. On a fresh setup, `POST /api/session-key {wallet, preset}` stores the intended policy and issues the recovery cookie. The initial deposit gate is 30 USDT and 19 CELO. The ongoing reserve is 1 CELO.
+2. The approve screen reads `GET /api/session-key/recovery?wallet=…`. The owner signs only missing token approvals and any necessary limit update. The app reuses the pending public key to request a 30-day grant when the account and KeyStore both report it absent.
+3. `POST /api/session-key/activate` requires matching on-chain permissions and guard configuration for the original setup. A mismatched grant can be revoked from the same screen.
 
 ### Known gaps to decide while building
 - Dashboard activity: `/api/portfolio` returns trades but not notifications.

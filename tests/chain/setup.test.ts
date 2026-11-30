@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { keyHashForSessionOrKey } from "@altananetwork/sdk";
+import { maxUint256 } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { ASSETS, TOKENS } from "@/lib/config";
+import { REBALANCE_SELECTOR } from "@/lib/altana/session";
+import { readSetupState } from "@/lib/chain/setup";
+
+const rpc = vi.hoisted(() => ({ getBlockNumber: vi.fn(), getCode: vi.fn(), readContract: vi.fn(), multicall: vi.fn() }));
+vi.mock("@/lib/chain/client", () => ({ publicClient: rpc }));
+const wallet = "0x1111111111111111111111111111111111111111";
+const guard = "0x2222222222222222222222222222222222222222";
+const publicKey = privateKeyToAccount(("0x" + "11".repeat(32)) as `0x${string}`).publicKey;
+const caps = ASSETS.map(a => ({ token: TOKENS[a].address, period: "day" as const, limit: "30000" }));
+const setup = { wallet, guard, sessionPublicKey: publicKey, maxNotionalPerDayUsdt: "50000000", expiry: 2000000000, caps } as const;
+const guardCall = guard + "0".repeat(16) + REBALANCE_SELECTOR.slice(2);
+let reads: Record<string, unknown>;
+
+beforeEach(() => {
+  reads = {
+    isValidKey: true, getKeys: [[{ expiry: setup.expiry, keyType: 2, isSuperAdmin: false }], [keyHashForSessionOrKey(publicKey)]],
+    limitsOf: [50000000n, 24, 0n, 0, 0n, 0, 0n], canExecutePackedInfos: [guardCall],
+    spendInfos: caps.map(c => ({ token: c.token, period: 2, limit: BigInt(c.limit) })),
+    callCheckerInfos: [], approvedSignatureCheckers: [],
+  };
+  rpc.getBlockNumber.mockResolvedValue(100n);
+  rpc.getCode.mockResolvedValue("0xef0100");
+  rpc.multicall.mockResolvedValue([maxUint256, maxUint256, 0n]);
+  rpc.readContract.mockImplementation(async q => {
+    expect(q.blockNumber).toBe(100n);
+    if (!(q.functionName in reads)) throw Error("unexpected read");
+    return reads[q.functionName];
+  });
+});
+
+describe("on-chain onboarding checks", () => {
+  it("checks actual allowances and a queued limit increase at one block", async () => {
+    reads.limitsOf = [100n, 20, 0n, 0, 50000000n, 24, 1800000000n];
+    expect(await readSetupState(setup)).toMatchObject({ grant: "valid", limitsMatch: true,
+      missingApprovals: [TOKENS.CELO.address], approvedTokens: [TOKENS.USDT.address, TOKENS.XAUT0.address] });
+  });
+  it.each([
+    ["canExecutePackedInfos", [guardCall, guard + "0".repeat(16) + "32323232"]],
+    ["approvedSignatureCheckers", [guard]], ["callCheckerInfos", [{ target: guard, checker: wallet }]],
+    ["spendInfos", []], ["isValidKey", false],
+  ])("rejects a differing %s", async (name, value) => {
+    reads[String(name)] = value;
+    expect((await readSetupState(setup)).grant).toBe("mismatch");
+  });
+  it("distinguishes a fresh wallet from unavailable RPC", async () => {
+    rpc.getCode.mockResolvedValue(undefined);
+    reads.isValidKey = false;
+    expect((await readSetupState(setup)).grant).toBe("absent");
+    rpc.getCode.mockRejectedValue(new Error("RPC offline"));
+    await expect(readSetupState(setup)).rejects.toThrow("RPC offline");
+  });
+});

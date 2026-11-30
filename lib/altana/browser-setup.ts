@@ -1,0 +1,127 @@
+import { RELAY_URL, signerFromPasskey } from "@altananetwork/sdk";
+import type { Hex } from "viem";
+import { buildOnboardingCalls, buildSessionGrant, buildStopCalls } from "./client";
+import { capsFromJson, type SpendCap } from "./session";
+import { altana, type StoredWallet } from "./browser";
+import { removeSetup, resumeSetup, type SetupSnapshot } from "./recovery";
+import type { PresetId } from "@/lib/config";
+
+export type BrowserSetup = { status: "none" | "active" } | { status: "pending" | "closing"; snapshot: SetupSnapshot };
+const recoveryUrl = (wallet: Hex) => "/api/session-key/recovery?wallet=" + wallet;
+async function request(url: string, body?: unknown) {
+  const r = await fetch(url, body === undefined ? { cache: "no-store" } : {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const result = await r.json();
+  if (!r.ok) throw new Error(result.error ?? `HTTP ${r.status}`);
+  return result;
+}
+export const getBrowserSetup = (wallet: Hex): Promise<BrowserSetup> => request(recoveryUrl(wallet));
+
+export async function setupDestination(wallet: Hex) {
+  const state = await getBrowserSetup(wallet);
+  if (state.status === "active") {
+    await request(recoveryUrl(wallet), { action: "dashboard" });
+    return "/dashboard";
+  }
+  return state.status === "none" ? "/deposit" : "/approve";
+}
+
+type Operation = "approve" | "grant" | "revoke" | "clear";
+const markerKey = (s: SetupSnapshot) => "steadyfolio.signed." + s.sessionAddress.toLowerCase();
+
+// Save only the operation name once the passkey actually signed, before returning the assertion to the relay.
+function trackedSigner(wallet: StoredWallet, s: SetupSnapshot, operation: Operation) {
+  return signerFromPasskey(wallet.credential, { webAuthn: { getFn: async options => {
+    const assertion = await navigator.credentials.get(options as CredentialRequestOptions);
+    if (assertion) localStorage.setItem(markerKey(s), operation);
+    return assertion;
+  } } });
+}
+
+export async function awaitingConfirmation(s: SetupSnapshot) {
+  const [op, callsId] = (localStorage.getItem(markerKey(s)) ?? "").split("/");
+  if (!op) return false;
+  const visible = (op === "approve" && !s.missingApprovals.length && s.limitsMatch)
+    || (op === "grant" && s.grant !== "absent") || (op === "revoke" && s.grant === "absent")
+    || (op === "clear" && !s.approvedTokens.length);
+  let failed = false;
+  if (!visible && callsId) {
+    try {
+      const result = await fetch(RELAY_URL, {
+        method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "wallet_getCallsStatus", params: [callsId] }),
+      });
+      const code = result.ok ? (await result.json()).result?.status : undefined;
+      failed = code === "FAILED" || (typeof code === "number" && code >= 300 && code < 700);
+    } catch { /* Keep the signed step pending while the relay is unavailable. */ }
+  }
+  if (visible || failed) localStorage.removeItem(markerKey(s));
+  return !visible && !failed;
+}
+
+export async function changeSetup(wallet: StoredWallet, preset: PresetId | null | undefined, removing: boolean,
+  step: (message: string) => void) {
+  // Serialize check → prompt across tabs, including the first request that sets the setup cookie.
+  return navigator.locks.request("steadyfolio.setup." + wallet.address.toLowerCase(), { ifAvailable: true }, async lock => {
+    if (!lock) throw new Error("Setup is open in another tab. Check status after that step finishes.");
+    const url = recoveryUrl(wallet.address);
+    const status = await getBrowserSetup(wallet.address);
+    if (status.status === "active") {
+      await request(url, { action: "dashboard" });
+      return "/dashboard";
+    }
+    if (status.status === "none") {
+      if (removing) return "/";
+      if (!preset) throw new Error("Choose a portfolio first.");
+      await request("/api/session-key", { wallet: wallet.address, preset });
+    }
+    if (status.status === "closing" && !removing) throw new Error("Finish removing access first.");
+    const read = async () => {
+      const current = await getBrowserSetup(wallet.address);
+      if (!("snapshot" in current)) throw new Error("Setup changed. Check status again.");
+      if (await awaitingConfirmation(current.snapshot)) throw new Error("A signed step is awaiting confirmation. Check status again before signing.");
+      return current.snapshot;
+    };
+    const client = altana();
+    const w = { address: wallet.address };
+    const ownerBatch = async (s: SetupSnapshot, op: "approve" | "clear") => {
+      step(op === "clear" ? "Remove the remaining guard approvals." : "Confirm the remaining guard permissions.");
+      const calls = op === "clear" ? buildStopCalls({ guard: s.guard, tokens: s.approvedTokens })
+        : buildOnboardingCalls({ guard: s.guard, tokens: s.missingApprovals,
+            maxNotionalPerDayUsdt: s.limitsMatch ? undefined : BigInt(s.maxNotionalPerDayUsdt) });
+      const result = await client.execute({ wallet: w, signer: trackedSigner(wallet, s, op), calls });
+      if (result.status === "PENDING") localStorage.setItem(markerKey(s), op + "/" + result.callsId);
+      if (result.status === "FAILED") localStorage.removeItem(markerKey(s));
+      if (result.status !== "CONFIRMED") throw new Error(`Wallet transaction ${result.status.toLowerCase()}. Check status again.`);
+    };
+    if (removing) {
+      await read();
+      await request(url, { action: "close" });
+      await removeSetup({ read, clear: s => ownerBatch(s, "clear"), finish: () => request(url, { action: "finish" }),
+        revoke: async s => {
+          step("Revoke the session on your wallet.");
+          const r = await client.revokeSession({ wallet: w, signer: trackedSigner(wallet, s, "revoke"), session: s.sessionPublicKey });
+          if (r.status !== "revoked") throw new Error("Revocation was not confirmed. Check status again.");
+        },
+      });
+      return "/";
+    }
+    await resumeSetup({ read, approve: s => ownerBatch(s, "approve"),
+      grant: async s => {
+        step("Grant the agent its limited session.");
+        const options = buildSessionGrant({ ...s, caps: capsFromJson(s.caps) as SpendCap[] });
+        try {
+          await client.grantSession({ wallet: w, signer: trackedSigner(wallet, s, "grant"), ...options });
+        } catch (err) {
+          // The single-chain SDK exposes a terminal relay code in its grant error.
+          if (err instanceof Error && /status=FAILED \(relay code [3-6]\d{2}\)/.test(err.message))
+            localStorage.removeItem(markerKey(s));
+          throw err;
+        }
+      },
+      activate: s => request("/api/session-key/activate", { wallet: w.address, sessionAddress: s.sessionAddress, preset: s.preset }),
+    });
+    return "/dashboard";
+  });
+}

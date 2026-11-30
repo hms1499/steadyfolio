@@ -1,3 +1,5 @@
+import type { PresetId } from "@/lib/config";
+import type { Hex } from "viem";
 import { sql } from "drizzle-orm";
 import { doublePrecision, index, uniqueIndex, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
@@ -33,6 +35,7 @@ export const sessionKeys = pgTable("session_keys", {
   address: text("address").notNull(),
   publicKey: text("public_key"), // public; the owner's revokeSession needs it after the secret is gone
   secretEnc: text("secret_enc"),
+  setup: jsonb("setup").$type<{ preset: PresetId; guard: Hex; maxNotionalPerDayUsdt: string; closing?: boolean }>(),
   expiresAt: ts("expires_at"),
   caps: jsonb("caps"),
   status: text("status", { enum: ["pending", "active", "invalid", "revoked"] }).notNull().default("pending"),

@@ -85,9 +85,9 @@ export function sessionKeyId(publicKey: `0x${string}`): `0x${string}` {
   return keccak256(publicKey);
 }
 
-export async function isSessionValid(wallet: `0x${string}`, keyId: `0x${string}`): Promise<boolean> {
+export async function isSessionValid(wallet: `0x${string}`, keyId: `0x${string}`, blockNumber?: bigint): Promise<boolean> {
   if (keyId.length !== 66) throw new Error("isSessionValid: keyId must be 32 bytes");
-  return publicClient.readContract({ address: KEYSTORE, abi: keyStoreAbi, functionName: "isValidKey", args: [wallet, keyId] });
+  return publicClient.readContract({ address: KEYSTORE, abi: keyStoreAbi, functionName: "isValidKey", args: [wallet, keyId], blockNumber });
 }
 
 export async function quoteExactInput(path: `0x${string}`, amountIn: bigint): Promise<bigint> {

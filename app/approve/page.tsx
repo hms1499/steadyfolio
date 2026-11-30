@@ -1,17 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { altana, signerOf, usePreset, useWallet } from "@/lib/altana/browser";
-import { onboard } from "@/lib/altana/onboard";
+import { usePreset, useWallet } from "@/lib/altana/browser";
+import { awaitingConfirmation, changeSetup, getBrowserSetup, type BrowserSetup } from "@/lib/altana/browser-setup";
 import { PRESETS, RULES } from "@/lib/config";
 import { useHoldings, usd } from "../_components/data";
 import { Onboarding, PasskeySheet, errorText } from "../_components/shell";
-
-const post = async (url: string, body: unknown) => {
-  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { status: r.status, json: await r.json().catch(() => ({})) };
-};
 
 // 10.4 Permission review, grant, activate
 export default function Approve() {
@@ -20,36 +16,57 @@ export default function Approve() {
   const preset = usePreset();
   const { data } = useHoldings(wallet?.address, 30_000);
   const [busy, setBusy] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [setup, setSetup] = useState<BrowserSetup | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (wallet === null) router.replace("/");
-    else if (wallet && preset !== undefined && !(preset && Object.hasOwn(PRESETS, preset))) router.replace("/plan");
-  }, [wallet, preset, router]);
+    if (!wallet) return;
+    let alive = true;
+    getBrowserSetup(wallet.address).then(async state => {
+      const waitingForSignature = "snapshot" in state && await awaitingConfirmation(state.snapshot);
+      if (!alive) return;
+      setSetup(state);
+      setWaiting(waitingForSignature);
+      if (state.status === "none" && preset !== undefined && !(preset && Object.hasOwn(PRESETS, preset))) router.replace("/plan");
+    }).catch(e => { if (alive) { setSetup(null); setError(errorText(e)); } });
+    return () => { alive = false; };
+  }, [wallet, preset, router, revision]);
 
-  const dailyCap = data ? usd((data.totalUsd * RULES.capShareBps) / 10000) : "50% of your portfolio";
-  async function grant() {
-    if (!wallet || !preset) return;
+  const snapshot = setup && "snapshot" in setup ? setup.snapshot : null;
+  const dailyCap = snapshot ? usd(Number(snapshot.maxNotionalPerDayUsdt) / 1e6)
+    : data ? usd((data.totalUsd * RULES.capShareBps) / 10000) : "50% of your portfolio";
+  async function run(removing: boolean) {
+    if (!wallet || working) return;
     setError(null);
     setWorking(true);
     try {
-      const client = altana();
-      const signer = signerOf(wallet);
-      const w = { address: wallet.address };
-      await onboard({
-        wallet: wallet.address, preset, api: post, step: setBusy,
-        execute: (calls) => client.execute({ wallet: w, signer, calls }),
-        grant: (g) => client.grantSession({ wallet: w, signer, ...g }),
-      });
-      router.push("/dashboard");
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(null);
-      setWorking(false);
+      const destination = await changeSetup(wallet, preset, removing, setBusy);
+      if (removing && destination === "/") setRemoved(true);
+      else router.replace(destination);
     }
+    catch (e) { setError(errorText(e)); }
+    finally { setWorking(false); setBusy(null); setRevision(n => n + 1); }
   }
-
+  const closing = setup?.status === "closing";
+  const blocked = closing || snapshot?.expired || snapshot?.grant === "mismatch";
+  const statusText = waiting ? "A signed wallet step is awaiting confirmation. Check status again before continuing."
+    : closing ? "Removal is in progress. Continue to remove the remaining permissions."
+    : snapshot?.expired ? "Setup expired. Remove the remaining access before starting again."
+    : snapshot?.grant === "mismatch" ? "A session exists with different permissions. Steadyfolio has not activated the agent. Remove this access."
+    : snapshot?.grant === "valid" ? "Your session is already granted. Continue to finish setup."
+    : snapshot?.limitsMatch && !snapshot.missingApprovals.length ? "Guard approvals are confirmed. The agent still needs a session grant."
+    : snapshot ? "Setup is saved. Continue to approve the remaining permissions." : null;
+  if (removed) return (
+    <Onboarding step={4}>
+      <h1 className="h">Setup access removed</h1>
+      <p role="status">The session and guard approvals for this setup have been cleared. Your assets remain in your wallet.</p>
+      <Link className="btn" href="/">Back to wallet</Link>
+    </Onboarding>
+  );
   return (
     <Onboarding step={4}>
       <span className="eyebrow">04 / Grant agent access</span>
@@ -67,11 +84,17 @@ export default function Approve() {
         <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Raise its own limits.</span></div>
       </div>
       <p className="muted" style={{ fontSize: 12 }}>Every swap must stay close to the 30-minute average price. If the price is off, the swap is cancelled and retried an hour later.</p>
-      <p className="micro">Your device will ask you to confirm 2–3 times: approvals + daily limits, then the session. Each step pays a one-time Altana registration fee of about 8.5 CELO (≈ $0.50) from your wallet.</p>
+      <p className="micro">Steadyfolio checks the granted permissions before activation. If Altana adds an extra contract, setup stops and you can revoke access. Registration fees still apply.</p>
+      <p className="micro">Your passkey confirms guard approvals and the session grant. Each new registration costs about 8.5 CELO. You can return here to finish setup.</p>
+      {statusText && <p role="status">{statusText}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn" type="button" disabled={!wallet || !preset || working} onClick={grant}>
-        <span>{working ? "Working…" : "Grant access"}</span><span aria-hidden="true">→</span>
-      </button>
+      {!blocked && <button className="btn" type="button" disabled={!setup || working || waiting} onClick={() => run(false)}>
+        <span>{working ? "Working…" : setup?.status === "active" ? "Open dashboard" : snapshot ? "Continue setup" : "Grant access"}</span><span aria-hidden="true">→</span>
+      </button>}
+      {snapshot && <button className="btn ghost" type="button" disabled={working || waiting} onClick={() => run(true)}>
+        <span>{closing ? "Continue removing access" : "Remove setup access"}</span>
+      </button>}
+      {(snapshot || error) && <button className="lnk" type="button" disabled={working} onClick={() => { setError(null); setRevision(n => n + 1); }}>Check status again</button>}
       <PasskeySheet text={busy} />
     </Onboarding>
   );

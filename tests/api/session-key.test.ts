@@ -18,6 +18,12 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   isSessionValid: vi.fn(async () => true),
 }));
 
+vi.mock("@/lib/chain/setup", () => ({
+  readGrant: vi.fn(async () => "valid"),
+  readSetupState: vi.fn(async () => ({ grant: "valid", missingApprovals: [], approvedTokens: [], limitsMatch: true, expired: false })),
+}));
+vi.mock("@/lib/chain/client", () => ({ publicClient: { getBlockNumber: async () => 100n } }));
+
 const { isSessionValid, readHoldings } = await import("@/lib/chain/reads");
 const { POST: create } = await import("@/app/api/session-key/route");
 const { POST: activate } = await import("@/app/api/session-key/activate/route");
@@ -163,5 +169,57 @@ describe("POST /api/session-key/activate", () => {
     expect(await act({ wallet: "nope", sessionAddress: body.sessionAddress, preset: "balanced" })).toBe(400);
     expect(await act({ wallet: W, sessionAddress: `0x${"3".repeat(40)}`, preset: "balanced" })).toBe(404);
     expect(await act({ wallet: W, sessionAddress: body.sessionAddress })).toBe(400);
+  });
+});
+
+describe("resumable onboarding", () => {
+  async function start() {
+    const response = await create(post("/api/session-key", { wallet: W, preset: "balanced" }));
+    const { sessionAddress } = await response.json();
+    const cookie = response.headers.get("set-cookie")!.split(";")[0];
+    const req = (path: string, body?: unknown) => {
+      const r = body ? post(path, body) : new Request("http://x" + path);
+      r.headers.set("cookie", cookie);
+      return r;
+    };
+    return { req, sessionAddress, path: "/api/session-key/recovery?wallet=" + W };
+  }
+
+  it("recovers the same pending key and prevents activation once removal begins", async () => {
+    const { req, path, sessionAddress } = await start();
+    const { GET, POST } = await import("@/app/api/session-key/recovery/route");
+    const { readSetupState } = await import("@/lib/chain/setup");
+    expect(await (await GET(req(path))).json()).toMatchObject({ status: "pending", snapshot: { sessionAddress: sessionAddress.toLowerCase() } });
+    expect((await create(req("/api/session-key", { wallet: W, preset: "balanced" }))).status).toBe(409);
+    expect(await db.select().from(s.sessionKeys)).toHaveLength(1);
+    expect((await POST(req(path, { action: "close" }))).status).toBe(200);
+    expect((await activate(req("/api/session-key/activate", { wallet: W, sessionAddress, preset: "balanced" }))).status).toBe(409);
+    expect((await POST(req(path, { action: "finish" }))).status).toBe(409);
+    expect((await db.select().from(s.sessionKeys))[0].status).toBe("pending");
+    vi.mocked(readSetupState).mockResolvedValueOnce({ grant: "absent", approvedTokens: [], missingApprovals: [W], limitsMatch: true, expired: false });
+    expect((await POST(req(path, { action: "finish" }))).status).toBe(200);
+    expect((await db.select().from(s.sessionKeys))[0]).toMatchObject({ status: "revoked", secretEnc: null });
+  });
+
+  it("rejects a wider grant on the server, then recovers a lost successful activation response", async () => {
+    const { req, path, sessionAddress } = await start();
+    const { GET, POST } = await import("@/app/api/session-key/recovery/route");
+    const { readSetupState } = await import("@/lib/chain/setup");
+    const act = () => activate(req("/api/session-key/activate", { wallet: W, sessionAddress, preset: "balanced" }));
+    vi.mocked(readSetupState).mockResolvedValueOnce({ grant: "mismatch", approvedTokens: [W], missingApprovals: [], limitsMatch: true, expired: false });
+    expect((await act()).status).toBe(409);
+    expect((await act()).status).toBe(200);
+    expect(await (await GET(req(path))).json()).toEqual({ status: "active" });
+    expect((await POST(req(path, { action: "dashboard" }))).headers.get("set-cookie")).toContain("sf_auth=");
+    expect(await db.select().from(s.portfolios)).toHaveLength(1);
+  });
+
+  it("binds recovery to the browser that started setup, even after the grant is public", async () => {
+    const created = await create(post("/api/session-key", { wallet: W, preset: "balanced" }));
+    const session = await created.json();
+    expect(created.headers.get("set-cookie")).toContain("HttpOnly");
+    const response = await activate(post("/api/session-key/activate", { wallet: W, preset: "balanced", sessionAddress: session.sessionAddress }));
+    expect(response.status).toBe(403);
+    expect(await db.select().from(s.portfolios)).toHaveLength(0);
   });
 });

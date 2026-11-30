@@ -1,9 +1,10 @@
 import { isAddress, parseUnits } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { setupCookie, setupId } from "@/lib/altana/setup-cookie";
 import { capsFor } from "@/lib/altana/client";
 import { capsToJson } from "@/lib/altana/session";
 import { OracleUnavailableError, readHoldings, readTwapPrices } from "@/lib/chain/reads";
-import { CELO_FEE_RESERVE, RULES, TOKENS } from "@/lib/config";
+import { CELO_FEE_RESERVE, PRESETS, RULES, TOKENS } from "@/lib/config";
 import { seal } from "@/lib/crypto/sealed";
 import { getRepo } from "@/lib/db/client";
 import { investable, totalUsd } from "@/lib/rebalance/weights";
@@ -36,9 +37,16 @@ export async function POST(req: Request) {
   const wallet = body?.wallet;
   if (typeof wallet !== "string" || !isAddress(wallet)) return err("invalid wallet", 400);
 
+  const preset = body?.preset;
+  if (preset !== undefined && (typeof preset !== "string" || !Object.hasOwn(PRESETS, preset))) return err("unknown preset", 400);
+  const repo = getRepo();
+  if (preset) {
+    const previous = setupId(req, wallet);
+    if (previous && (await repo.getSetup(wallet, previous))?.status === "pending") return err("setup already started", 409);
+    if (await repo.getLivePortfolio(wallet)) return err("portfolio already exists", 409);
+  }
   const now = Date.now();
   if (!ipAllowed(req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown", now)) return err("too many requests", 429);
-  const repo = getRepo();
   if (await repo.countSessionsSince(wallet, new Date(now - HOUR_MS)) >= MAX_PER_HOUR) return err("too many requests", 429);
 
   let holdings, prices;
@@ -55,10 +63,11 @@ export async function POST(req: Request) {
   const expiry = Math.floor(now / 1000) + RULES.sessionDays * 86400;
   const secret = generatePrivateKey();
   const account = privateKeyToAccount(secret);
-  await repo.createPendingSession(wallet, account.address, seal(secret, encKey, account.address.toLowerCase()), {
-    caps, expiresAt: new Date(expiry * 1000), publicKey: account.publicKey,
-  });
-  // Guard maxNotionalPerDay = 50% of portfolio value, in USDT raw units (spec 5).
   const maxNotionalPerDayUsdt = parseUnits(((total * RULES.capShareBps) / 10000).toFixed(TOKENS.USDT.decimals), TOKENS.USDT.decimals).toString();
-  return Response.json({ sessionAddress: account.address, sessionPublicKey: account.publicKey, caps, expiry, guard, maxNotionalPerDayUsdt });
+  const id = await repo.createPendingSession(wallet, account.address, seal(secret, encKey, account.address.toLowerCase()), {
+    caps, expiresAt: new Date(expiry * 1000), publicKey: account.publicKey,
+    setup: preset ? { preset, guard: guard as `0x${string}`, maxNotionalPerDayUsdt } : undefined,
+  });
+  return Response.json({ sessionAddress: account.address, sessionPublicKey: account.publicKey, caps, expiry, guard, maxNotionalPerDayUsdt },
+    preset ? { headers: { "set-cookie": setupCookie(wallet, id) } } : undefined);
 }

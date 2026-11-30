@@ -36,6 +36,13 @@
       "when": 1796007337585,
       "tag": "0004_tick_check_time",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796043192980,
+      "tag": "0005_recover_onboarding",
+      "breakpoints": true
     }
   ]
 }
