@@ -61,12 +61,13 @@ function deps(over: { rows?: ReturnType<typeof row>[]; exec?: () => Promise<Exec
 }
 
 describe("runTick", () => {
-  it("AGENT_PAUSED returns [] and reads nothing", async () => {
+  it("AGENT_PAUSED expires secrets and returns [] without reading chain or sending", async () => {
     const t = deps();
     t.d.env.paused = true;
     expect(await runTick(t.d)).toEqual([]);
     expect(t.repo.getRunnablePortfolios).not.toHaveBeenCalled();
-    expect(t.repo.expireSessions).not.toHaveBeenCalled();
+    expect(t.repo.expireSessions).toHaveBeenCalledWith(NOW);
+    expect(t.exec).not.toHaveBeenCalled();
     expect(t.reads.readHoldings).not.toHaveBeenCalled();
   });
 

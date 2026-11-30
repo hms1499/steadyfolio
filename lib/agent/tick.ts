@@ -152,9 +152,9 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
 
 /** One agent tick (spec 6.3). Wallets run with bounded concurrency; each wallet's work is sequential. */
 export async function runTick(d: TickDeps): Promise<TickReport> {
-  if (d.env.paused) return [];
   const start = d.now();
   await d.repo.expireSessions(start);
+  if (d.env.paused) return [];
   const stale = await d.repo.settleStalePending(new Date(start.getTime() - STALE_PENDING_SEC * 1000));
   if (stale.length)
     await d.alert(`Settled unresolved pending trades as failed: ${stale.map((x) => `${x.portfolioId} [${x.ids.join(", ")}]`).join("; ")}`);
