@@ -6,6 +6,8 @@ import { OracleUnavailableError } from "@/lib/chain/reads";
 import { encodePath } from "@/lib/chain/path";
 import { ROUTES, type AssetId } from "@/lib/config";
 import { runTick, type TickDeps } from "@/lib/agent/tick";
+import { freshDb } from "../api/pglite";
+import * as schema from "@/lib/db/schema";
 import type { ExecResult, GuardCall } from "@/lib/altana/server";
 
 const KEY = randomBytes(32).toString("base64");
@@ -32,12 +34,14 @@ const PRICES = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
 function deps(over: { rows?: ReturnType<typeof row>[]; exec?: () => Promise<ExecResult>; sim?: () => Promise<{ ok: true } | { ok: false; code: string }>; failCount?: number } = {}) {
   const repo = {
     expireSessions: vi.fn(async () => 0),
-    settleStalePending: vi.fn(async (): Promise<{ portfolioId: string; ids: string[] }[]> => []),
+    getPendingAttempts: vi.fn(async (): Promise<PendingAttempt[]> => []),
+    recordSubmission: vi.fn(async () => {}),
+    markReviewAlerted: vi.fn(async () => {}),
     getRunnablePortfolios: vi.fn(async () => over.rows ?? [row(1)]),
     tryLockPortfolio: vi.fn(async () => true),
     unlockPortfolio: vi.fn(async () => {}),
     insertPendingTrades: vi.fn(async (_p: string, orders: unknown[]) => orders.map((_, i) => `t${i}`)),
-    settleTrades: vi.fn(async () => {}),
+    settleTrades: vi.fn(async () => true),
     markRebalanced: vi.fn(async () => {}),
     scheduleRetry: vi.fn(async () => over.failCount ?? 1),
     setSessionStatus: vi.fn(async () => {}),
@@ -99,9 +103,7 @@ describe("runTick", () => {
     expect(orders.map((o) => [o.asset, o.side, o.amountIn])).toEqual([["XAUT0", "sell", 4_375n], ["CELO", "buy", buyIn]]);
     expect(t.simulate.mock.invocationCallOrder[0]).toBeLessThan(t.repo.insertPendingTrades.mock.invocationCallOrder[0]);
     expect(t.repo.insertPendingTrades.mock.invocationCallOrder[0]).toBeLessThan(t.exec.mock.invocationCallOrder[0]);
-    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "ok", txHash: "0xabc", amountsOut: [17_400_000n, 34_000_000_000_000_000_000n], feeUsd: 0.01 });
-    expect(t.repo.markRebalanced).toHaveBeenCalledWith("p1", NOW);
-    expect(t.repo.addNotification).toHaveBeenCalledTimes(1);
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], expect.objectContaining({ status: "ok", txHash: "0xabc" }), NOW, expect.objectContaining({ userId: "u1" }));
     expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p1");
   });
 
@@ -136,7 +138,7 @@ describe("runTick", () => {
   it("exec transient → trades failed, retry, session untouched; no alert at fail_count 3", async () => {
     const t = deps({ exec: async () => ({ status: "failed", kind: "transient", code: "spend_limit_exceeded" }), failCount: 3 });
     expect(await runTick(t.d)).toEqual([{ portfolioId: "p1", outcome: "retry_scheduled", detail: "spend_limit_exceeded" }]);
-    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "spend_limit_exceeded" });
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "spend_limit_exceeded" }, NOW);
     expect(t.repo.scheduleRetry).toHaveBeenCalledWith("p1", new Date(NOW.getTime() + 3600_000));
     expect(t.repo.setSessionStatus).not.toHaveBeenCalled();
     expect(t.repo.markRebalanced).not.toHaveBeenCalled();
@@ -153,7 +155,7 @@ describe("runTick", () => {
   it("exec session_invalid → session invalid, one notification, no retry", async () => {
     const t = deps({ exec: async () => ({ status: "failed", kind: "session_invalid", code: "call_not_permitted" }) });
     expect((await runTick(t.d))[0].outcome).toBe("session_invalid");
-    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "call_not_permitted" });
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "call_not_permitted" }, NOW);
     expect(t.repo.setSessionStatus).toHaveBeenCalledWith("s1", "invalid");
     expect(t.repo.addNotification).toHaveBeenCalledTimes(1);
     expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
@@ -198,11 +200,11 @@ describe("runTick", () => {
     expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p2");
   });
 
-  it("an exec that throws leaves no pending trade behind", async () => {
-    const t = deps({ exec: async () => { throw new Error("ATTRIBUTION_CODE not set"); } });
+  it("keeps the batch blocked if submission throws after writing pending legs", async () => {
+    const t = deps({ exec: async () => { throw new Error("connection lost"); } });
     expect((await runTick(t.d))[0].outcome).toBe("error");
-    expect(t.repo.settleTrades).toHaveBeenCalledWith(["t0", "t1"], { status: "failed", error: "ATTRIBUTION_CODE not set" });
-    expect(t.repo.scheduleRetry).toHaveBeenCalled();
+    expect(t.repo.settleTrades).not.toHaveBeenCalled();
+    expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
   });
 
   it("never puts the session secret in the report or alerts", async () => {
@@ -212,14 +214,41 @@ describe("runTick", () => {
     expect(r).not.toContain(SECRET.slice(2));
   });
 
-  it("settles stale pending trades (older than lock TTL + maxDuration) and alerts once", async () => {
-    const t = deps();
-    t.repo.settleStalePending.mockResolvedValue([{ portfolioId: "p9", ids: ["a", "b"] }, { portfolioId: "p8", ids: ["c"] }]);
-    await runTick(t.d);
-    expect(t.repo.settleStalePending).toHaveBeenCalledWith(new Date(NOW.getTime() - 900_000));
-    expect(t.repo.settleStalePending.mock.invocationCallOrder[0]).toBeLessThan(t.repo.getRunnablePortfolios.mock.invocationCallOrder[0]);
-    expect(t.alert).toHaveBeenCalledTimes(1);
-    expect(t.alert.mock.calls[0]).toEqual([expect.stringMatching(/p9.*a, b.*p8.*c/)]);
+  it("persists a relay reference, blocks a second send and settles a later receipt once", async () => {
+    const { db, repo } = await freshDb();
+    const wallet = "0x1111111111111111111111111111111111111111";
+    const session = row(1).session;
+    const userId = await repo.ensureUser(wallet);
+    const pid = await repo.createPortfolio(userId, "balanced", row(1).portfolio.targets);
+    await repo.createPendingSession(wallet, SESSION_ADDR as `0x${string}`, session.secretEnc);
+    await repo.activateSession(wallet, SESSION_ADDR as `0x${string}`, session.expiresAt, session.caps);
+    const { d } = deps();
+    d.repo = repo;
+    const send = vi.fn<TickDeps["exec"]>(async args => {
+      await args.onSubmitted!({ callsId: "0x01" });
+      throw new Error("worker lost connection after relay acceptance");
+    });
+    d.exec = send;
+    const reconcile = vi.fn<TickDeps["reconcile"]>()
+      .mockResolvedValueOnce({ status: "pending", callsId: "0x01", code: "awaiting_hash" })
+      .mockResolvedValueOnce({ status: "ok", txHash: "0xabc", amountsOut: [2n, 3n], feeUsd: 0.01 });
+    d.reconcile = reconcile;
+    expect((await runTick(d))[0].outcome).toBe("error");
+    const next = new Date(NOW.getTime() + 20 * 60_000);
+    d.now = () => next;
+    expect(await repo.tryLockPortfolio(pid, 600, next)).toBe(false);
+    expect(await runTick(d)).toEqual([]);
+    expect(await runTick(d)).toEqual([]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(reconcile).toHaveBeenCalledTimes(2);
+    const trades = await db.select().from(schema.trades).orderBy(schema.trades.legIndex);
+    expect(trades).toHaveLength(2);
+    expect(new Set(trades.map(t => t.attemptId)).size).toBe(1);
+    expect(trades.map(t => [t.status, t.txHash, t.amountOut, t.feeUsd])).toEqual([
+      ["ok", "0xabc", "2", 0.01], ["ok", "0xabc", "3", null],
+    ]);
+    expect((await db.select().from(schema.portfolios))[0].lastRebalanceAt).toEqual(next);
+    expect(await db.select().from(schema.notifications)).toHaveLength(1);
   });
 
   it("no stale trades → no alert", async () => {
@@ -244,7 +273,7 @@ describe("runTick", () => {
     t.repo.settleTrades.mockRejectedValue(new Error("db down"));
     expect((await runTick(t.d))[0]).toEqual({ portfolioId: "p1", outcome: "error", detail: "db down" });
     expect(t.repo.settleTrades).toHaveBeenCalledTimes(1);
-    expect(t.repo.settleTrades.mock.calls[0]).toEqual([["t0", "t1"], expect.objectContaining({ status: "ok" })]);
+    expect(t.repo.settleTrades.mock.calls[0]).toEqual([["t0", "t1"], expect.objectContaining({ status: "ok" }), NOW, expect.any(Object)]);
     expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
     expect(t.alert).toHaveBeenCalledWith(expect.stringContaining("pending"));
     expect(t.repo.unlockPortfolio).toHaveBeenCalledWith("p1");

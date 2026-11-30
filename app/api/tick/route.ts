@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { runTick } from "@/lib/agent/tick";
-import { executeOrders, simulateCalls } from "@/lib/altana/server";
+import { executeOrders, reconcileOrders, simulateCalls } from "@/lib/altana/server";
 import { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
 import { RULES } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
@@ -27,6 +27,7 @@ export async function POST(req: Request) {
     reads: { readHoldings, readTwapPrices, readGuardLimits, sizeByImpact },
     exec: executeOrders,
     simulate: simulateCalls,
+    reconcile: reconcileOrders,
     alert: teamAlert,
     now: () => new Date(),
     env: {

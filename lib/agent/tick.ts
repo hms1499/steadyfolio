@@ -1,10 +1,10 @@
-import type { executeOrders, simulateCalls } from "@/lib/altana/server";
+import type { executeOrders, reconcileOrders, simulateCalls } from "@/lib/altana/server";
 import { capsFromJson } from "@/lib/altana/session";
 import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
-import { RULES, type Targets } from "@/lib/config";
+import { RULES, TOKENS, type Targets } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
 import { sizeOrder } from "./size";
-import type { Repo, RunnablePortfolio } from "@/lib/db/repo";
+import type { PendingAttempt, Repo, RunnablePortfolio } from "@/lib/db/repo";
 import { fundBuys, planRebalance, type Order } from "@/lib/rebalance/plan";
 import { investable, maxDriftBps, weightsBps, type Prices } from "@/lib/rebalance/weights";
 import { sessionInvalidMessage, tradeMessage } from "@/lib/notify/messages";
@@ -12,18 +12,19 @@ import { sessionInvalidMessage, tradeMessage } from "@/lib/notify/messages";
 type Hex = `0x${string}`;
 
 export type TickDeps = {
-  repo: Pick<Repo, "expireSessions" | "settleStalePending" | "getRunnablePortfolios" | "tryLockPortfolio" | "unlockPortfolio" | "insertPendingTrades"
-    | "settleTrades" | "markRebalanced" | "scheduleRetry" | "setSessionStatus" | "addNotification">;
+  repo: Pick<Repo, "expireSessions" | "getPendingAttempts" | "recordSubmission" | "markReviewAlerted" | "getRunnablePortfolios" | "tryLockPortfolio" | "unlockPortfolio" | "insertPendingTrades"
+    | "settleTrades" | "scheduleRetry" | "setSessionStatus" | "addNotification">;
   reads: { readHoldings: typeof readHoldings; readTwapPrices: typeof readTwapPrices; readGuardLimits: typeof readGuardLimits; sizeByImpact: typeof sizeByImpact };
   exec: typeof executeOrders;
   simulate: typeof simulateCalls;
+  reconcile: typeof reconcileOrders;
   alert: (text: string) => Promise<void>;
   now: () => Date;
   env: { paused: boolean; minTradeUsd: number; sessionEncKey: string };
 };
 export type TickReport = {
   portfolioId: string;
-  outcome: "traded" | "skipped" | "locked" | "oracle_unavailable" | "session_invalid" | "retry_scheduled" | "error";
+  outcome: "traded" | "pending" | "skipped" | "locked" | "oracle_unavailable" | "session_invalid" | "retry_scheduled" | "error";
   detail?: string;
 }[];
 type Entry = TickReport[number];
@@ -34,7 +35,7 @@ const CONCURRENCY = 4;
 const MAX_FAILS_BEFORE_ALERT = 3;
 const FEE_BUFFER_USDT = 50_000n; // 0.05 USDT; measured relay fees are ~0.007–0.015 USDT (spike 2.1)
 const START_BUDGET_MS = 45_000; // R24: no new portfolio after this, so started ones finish within maxDuration 300
-// A pending row older than lock TTL + maxDuration can only come from a killed tick.
+// Alert on unresolved submissions after the original invocation and lease have expired.
 const STALE_PENDING_SEC = LOCK_TTL_SEC + 300;
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
@@ -56,8 +57,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
   const retryAt = new Date(now.getTime() + RULES.retrySec * 1000);
   const wallet = r.session.walletAddress as Hex;
   let locked = false;
-  let pendingIds: string[] = []; // trade rows inserted, no exec result yet
-  let sent = false;
+  let pendingIds: string[] = [];
 
   const retry = async (outcome: Entry["outcome"], code: string): Promise<Entry> => {
     const n = await d.repo.scheduleRetry(id, retryAt);
@@ -115,19 +115,18 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
       sessionSecret, wallet, sessionAddress: r.session.address as Hex, calls,
       expiry: r.session.expiresAt ? Math.floor(r.session.expiresAt.getTime() / 1000) : undefined,
       caps: capsFromJson(r.session.caps),
+      onSubmitted: ref => d.repo.recordSubmission(pendingIds, ref),
     });
-    const ids = pendingIds;
-    pendingIds = []; // a result exists: never re-settle these as "failed" below
-    sent = true;
-
+    if (res.status === "pending") {
+      return { portfolioId: id, outcome: "pending", detail: res.code };
+    }
     if (res.status === "ok") {
-      await d.repo.settleTrades(ids, { status: "ok", txHash: res.txHash, amountsOut: res.amountsOut, feeUsd: res.feeUsd });
-      await d.repo.markRebalanced(id, now);
       const driftBps = plan.reason === "drift" ? maxDriftBps(weightsBps(holdings, prices), r.portfolio.targets as Targets) : undefined;
-      await d.repo.addNotification(r.userId, tradeMessage({ orders, reason: plan.reason, driftBps, txHash: res.txHash, feeUsd: res.feeUsd }));
+      const body = tradeMessage({ orders, reason: plan.reason, driftBps, txHash: res.txHash, feeUsd: res.feeUsd });
+      await d.repo.settleTrades(pendingIds, res, now, { userId: r.userId, body });
       return { portfolioId: id, outcome: "traded", detail: res.txHash };
     }
-    await d.repo.settleTrades(ids, { status: "failed", error: res.code });
+    await d.repo.settleTrades(pendingIds, { status: "failed", error: res.code }, now);
     if (res.kind === "session_invalid") {
       await d.repo.setSessionStatus(r.session.id, "invalid"); // also deletes the secret
       await d.repo.addNotification(r.userId, sessionInvalidMessage());
@@ -136,12 +135,10 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     return await retry("retry_scheduled", res.code);
   } catch (e) {
     const detail = firstLine(e);
-    // After exec returned, rows we could not settle stay pending (the swap may have landed); the stale sweep fails them later.
-    if (sent) {
-      await d.alert(`Tick error on portfolio ${id} after execute; trades may be left pending: ${detail}`).catch(() => {});
+    if (pendingIds.length) {
+      await d.alert(`Check pending trades on portfolio ${id}: ${pendingIds.join(", ")}`).catch(() => {});
       return { portfolioId: id, outcome: "error", detail };
     }
-    if (pendingIds.length) await d.repo.settleTrades(pendingIds, { status: "failed", error: detail }).catch(() => {});
     if (locked) await d.repo.scheduleRetry(id, retryAt).catch(() => {});
     await d.alert(`Tick error on portfolio ${id}: ${detail}`).catch(() => {});
     return { portfolioId: id, outcome: "error", detail };
@@ -150,14 +147,45 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
   }
 }
 
+async function recoverAttempt(d: TickDeps, batch: PendingAttempt, now: Date) {
+  const ids = batch.legs.map(leg => leg.id);
+  if (!batch.legacy && (batch.callsId || batch.txHash)) {
+    const expected = batch.legs.map(leg => {
+      if (leg.asset !== "XAUT0" && leg.asset !== "CELO") throw new Error("unknown trade asset");
+      const token = TOKENS[leg.asset].address;
+      return { amountIn: BigInt(leg.amountIn), tokenIn: leg.side === "buy" ? TOKENS.USDT.address : token,
+        tokenOut: leg.side === "buy" ? token : TOKENS.USDT.address };
+    });
+    const res = await d.reconcile(batch.wallet, expected, { callsId: batch.callsId, txHash: batch.txHash });
+    if (res.status === "ok") {
+      const body = `Rebalance confirmed on Celo. Network fee: $${res.feeUsd.toFixed(2)}. https://celoscan.io/tx/${res.txHash}`;
+      await d.repo.settleTrades(ids, res, now, { userId: batch.userId, body });
+      return;
+    }
+    if (res.status === "pending" && res.txHash && res.txHash !== batch.txHash) {
+      await d.repo.recordSubmission(ids, { txHash: res.txHash });
+    }
+  }
+  if (batch.legs[0].createdAt.getTime() <= now.getTime() - STALE_PENDING_SEC * 1000 && batch.legs[0].error !== "needs_review") {
+    await d.alert(`Unresolved attempt ${batch.id} on portfolio ${batch.portfolioId}; verify relay and guard receipts before retrying.`);
+    await d.repo.markReviewAlerted(ids);
+  }
+}
+
 /** One agent tick (spec 6.3). Wallets run with bounded concurrency; each wallet's work is sequential. */
 export async function runTick(d: TickDeps): Promise<TickReport> {
   const start = d.now();
   await d.repo.expireSessions(start);
   if (d.env.paused) return [];
-  const stale = await d.repo.settleStalePending(new Date(start.getTime() - STALE_PENDING_SEC * 1000));
-  if (stale.length)
-    await d.alert(`Settled unresolved pending trades as failed: ${stale.map((x) => `${x.portfolioId} [${x.ids.join(", ")}]`).join("; ")}`);
+  const pending = await d.repo.getPendingAttempts(new Date(start.getTime() - 60_000));
+  await pool(pending, CONCURRENCY, async batch => {
+    if (d.now().getTime() - start.getTime() >= START_BUDGET_MS) return;
+    try {
+      await recoverAttempt(d, batch, start);
+    } catch {
+      await d.alert(`Reconciliation failed for attempt ${batch.id}; the wallet remains blocked.`).catch(() => {});
+    }
+  });
   const rows = await d.repo.getRunnablePortfolios(start);
   return pool(rows, CONCURRENCY, async (r) => {
     const now = d.now();

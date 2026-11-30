@@ -1,10 +1,22 @@
-import { and, desc, eq, gte, inArray, isNull, lt, lte, notExists, or, sql, gt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, or, sql, gt } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { Order } from "@/lib/rebalance/plan";
 import * as s from "./schema";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof s>;
 export type RunnablePortfolio = { portfolio: typeof s.portfolios.$inferSelect; session: typeof s.sessionKeys.$inferSelect; userId: string };
+
+export type Submission = { callsId?: `0x${string}`; txHash?: `0x${string}` };
+export type PendingAttempt = Submission & {
+  id: string; wallet: `0x${string}`; portfolioId: string; userId: string; legacy: boolean;
+  legs: (typeof s.trades.$inferSelect)[];
+};
+
+// Also blocks a replacement portfolio on the same wallet while an older batch is unresolved.
+const noPendingForWallet = sql`not exists (
+  select 1 from trades t join portfolios owner on owner.id = t.portfolio_id
+  where owner.user_id = portfolios.user_id and t.status = 'pending'
+)`;
 
 export const COOLDOWN_SEC = 3600;
 const lc = (a: string) => a.toLowerCase();
@@ -51,7 +63,7 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
       return r;
     },
 
-    /** The wallet's active or paused portfolio (at most one, by unique index). */
+    /** The wallet's active or paused portfolio (at most oby unique index). */
     async getLivePortfolio(wallet: `0x${string}`) {
       const [r] = await db.select({ portfolio: s.portfolios }).from(s.portfolios)
         .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
@@ -118,7 +130,7 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
           eq(s.portfolios.status, "active"),
           or(isNull(s.portfolios.lastRebalanceAt), lte(s.portfolios.lastRebalanceAt, cooled)),
           or(isNull(s.portfolios.nextAttemptAt), lte(s.portfolios.nextAttemptAt, now)),
-          notExists(db.select({ x: sql`1` }).from(s.trades).where(and(eq(s.trades.portfolioId, s.portfolios.id), eq(s.trades.status, "pending")))),
+          noPendingForWallet,
         ));
       return rows;
     },
@@ -133,7 +145,7 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
           eq(s.portfolios.status, "active"),
           or(isNull(s.portfolios.lastRebalanceAt), lte(s.portfolios.lastRebalanceAt, cooled)),
           or(isNull(s.portfolios.nextAttemptAt), lte(s.portfolios.nextAttemptAt, now)),
-          sql`not exists (select 1 from trades where trades.portfolio_id = portfolios.id and trades.status = 'pending')`,
+          noPendingForWallet,
           sql`exists (select 1 from session_keys sk join users u on u.wallet_address = sk.wallet_address
                       where u.id = portfolios.user_id and sk.status = 'active' and sk.expires_at > ${now.toISOString()}::timestamptz)`,
         ))
@@ -147,30 +159,67 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
 
     async insertPendingTrades(portfolioId: string, orders: Order[], reason: string): Promise<string[]> {
       if (!orders.length) return [];
-      const rows = await db.insert(s.trades).values(orders.map((o) => ({
-        portfolioId, asset: o.asset, side: o.side, amountIn: o.amountIn.toString(), usd: o.usd, reason,
-      }))).returning({ id: s.trades.id });
-      return rows.map((r) => r.id);
+      const attemptId = crypto.randomUUID();
+      const legs = orders.map((o, legIndex) => ({
+        id: crypto.randomUUID(), attemptId, legIndex, portfolioId, asset: o.asset,
+        side: o.side, amountIn: o.amountIn.toString(), usd: o.usd, reason,
+      }));
+      await db.insert(s.trades).values(legs);
+      return legs.map(leg => leg.id);
     },
 
-    // `ids` must be in insert order (amountsOut aligns by index). The tx fee is recorded once, on the first row.
-    async settleTrades(ids: string[], r: { status: "ok" | "failed"; txHash?: string; amountsOut?: bigint[]; feeUsd?: number; error?: string }): Promise<void> {
-      for (const [i, id] of ids.entries()) {
-        await db.update(s.trades).set({
-          status: r.status, txHash: r.txHash ?? null, amountOut: r.amountsOut?.[i]?.toString() ?? null,
-          feeUsd: i === 0 ? (r.feeUsd ?? null) : null, error: r.error ?? null,
-        }).where(eq(s.trades.id, id));
-      }
+    async recordSubmission(ids: string[], ref: Submission) {
+      if (!ref.callsId && !ref.txHash) return;
+      await db.update(s.trades).set({ callsId: ref.callsId, txHash: ref.txHash })
+        .where(and(inArray(s.trades.id, ids), eq(s.trades.status, "pending")));
     },
 
-    // Trades left pending by a killed tick (spec 6.3: no unresolved pending trade) would block the portfolio forever.
-    async settleStalePending(olderThan: Date): Promise<{ portfolioId: string; ids: string[] }[]> {
-      const rows = await db.update(s.trades).set({ status: "failed", error: "unresolved" })
+    async getPendingAttempts(olderThan: Date): Promise<PendingAttempt[]> {
+      const rows = await db.select({ trade: s.trades, wallet: s.users.walletAddress, userId: s.users.id })
+        .from(s.trades).innerJoin(s.portfolios, eq(s.trades.portfolioId, s.portfolios.id))
+        .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
         .where(and(eq(s.trades.status, "pending"), lt(s.trades.createdAt, olderThan)))
-        .returning({ id: s.trades.id, portfolioId: s.trades.portfolioId });
-      const by = new Map<string, string[]>();
-      for (const r of rows) by.set(r.portfolioId, [...(by.get(r.portfolioId) ?? []), r.id]);
-      return [...by].map(([portfolioId, ids]) => ({ portfolioId, ids }));
+        .orderBy(s.trades.createdAt, s.trades.legIndex, s.trades.id);
+      const batches = new Map<string, PendingAttempt>();
+      for (const { trade, userId, wallet } of rows) {
+        const id = trade.attemptId ?? trade.id;
+        let batch = batches.get(id);
+        if (!batch) {
+          batch = { id, userId, wallet: wallet as `0x${string}`, portfolioId: trade.portfolioId,
+            legacy: !trade.attemptId, callsId: trade.callsId as Submission["callsId"],
+            txHash: trade.txHash as Submission["txHash"], legs: [] };
+          batches.set(id, batch);
+        }
+        batch.legs.push(trade);
+      }
+      return [...batches.values()];
+    },
+
+    async markReviewAlerted(ids: string[]) {
+      await db.update(s.trades).set({ error: "needs_review" })
+        .where(and(inArray(s.trades.id, ids), eq(s.trades.status, "pending")));
+    },
+
+    async settleTrades(ids: string[], r: { status: "ok" | "failed"; txHash?: string; amountsOut?: bigint[]; feeUsd?: number; error?: string },
+      at: Date, notice?: { userId: string; body: string }): Promise<boolean> {
+      return transaction(async tx => {
+        const rows = await tx.select({ id: s.trades.id, portfolioId: s.trades.portfolioId }).from(s.trades)
+          .where(and(inArray(s.trades.id, ids), eq(s.trades.status, "pending"))).orderBy(s.trades.id).for("update");
+        if (!rows.length) return false; // Another tick already committed this result.
+        if (rows.length !== ids.length) throw new Error("incomplete pending batch");
+        for (const [i, id] of ids.entries()) {
+          await tx.update(s.trades).set({
+            status: r.status, txHash: r.txHash, amountOut: r.amountsOut?.[i]?.toString() ?? null,
+            feeUsd: i === 0 ? (r.feeUsd ?? null) : null, error: r.error ?? null,
+          }).where(eq(s.trades.id, id));
+        }
+        const changes = r.status === "ok"
+          ? { lastRebalanceAt: at, failCount: 0, nextAttemptAt: null }
+          : { nextAttemptAt: new Date(at.getTime() + COOLDOWN_SEC * 1000) };
+        await tx.update(s.portfolios).set(changes).where(eq(s.portfolios.id, rows[0].portfolioId));
+        if (notice) await tx.insert(s.notifications).values(notice);
+        return true;
+      });
     },
 
     async markRebalanced(portfolioId: string, at: Date): Promise<void> {

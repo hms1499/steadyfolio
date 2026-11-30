@@ -9,7 +9,7 @@ import { toDataSuffix } from "@celo/attribution-tags";
 import { guardAbi } from "@/lib/chain/guardAbi";
 import { sessionKeyId } from "@/lib/chain/reads";
 import { TOKENS } from "@/lib/config";
-import { classifyError, executeOrders, simulateCalls, type GuardCall } from "@/lib/altana/server";
+import { classifyError, executeOrders, reconcileOrders, simulateCalls, type GuardCall } from "@/lib/altana/server";
 
 const GUARD = "0x9999999999999999999999999999999999999999" as const;
 const WALLET = "0x1111111111111111111111111111111111111111" as const;
@@ -112,13 +112,13 @@ describe("simulateCalls", () => {
   });
 });
 
-function swapLog(amountIn: bigint, amountOut: bigint): Log {
+function swapLog(amountIn: bigint, amountOut: bigint, selling = false): Log {
   return {
     address: GUARD,
     topics: encodeEventTopics({ abi: guardAbi, eventName: "RebalanceSwap", args: { wallet: WALLET } }) as never,
     data: encodeAbiParameters(
       [{ type: "address" }, { type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "uint256" }],
-      [TOKENS.USDT.address, TOKENS.XAUT0.address, amountIn, amountOut, amountIn],
+      [selling ? TOKENS.XAUT0.address : TOKENS.USDT.address, selling ? TOKENS.USDT.address : TOKENS.XAUT0.address, amountIn, amountOut, amountIn],
     ),
   } as unknown as Log;
 }
@@ -140,7 +140,7 @@ function fakeIo(over: Partial<Parameters<typeof executeOrders>[1]> = {}) {
       return { callsId: "0x01", status: "CONFIRMED", transactionHash: "0xabc" } as never;
     },
     isSessionValid: vi.fn(async () => true),
-    getReceipt: async () => ({ logs: [swapLog(5_000n, 18_500_000n), swapLog(20_000_000n, 5_400n), usdtTransfer(WALLET, GUARD, 20_000_000n), usdtTransfer(WALLET, "0x00000000000000000000000000000000000000fe", 10_000n)] }) as never,
+    getReceipt: async () => ({ status: "success", logs: [swapLog(5_000n, 18_500_000n, true), swapLog(20_000_000n, 5_400n), usdtTransfer(WALLET, GUARD, 20_000_000n), usdtTransfer(WALLET, "0x00000000000000000000000000000000000000fe", 10_000n)] }) as never,
     ...over,
   };
   return { io, sent };
@@ -189,35 +189,27 @@ describe("executeOrders", () => {
     expect(io.isSessionValid).toHaveBeenCalledWith(WALLET, sessionKeyId(ACCOUNT.publicKey));
   });
 
-  it("a FAILED status with the key revoked on-chain is session_invalid", async () => {
-    const { io } = fakeIo({
-      execute: async () => ({ callsId: "0x01", status: "FAILED", statusCode: 500, transactionHash: "0xdef" }) as never,
-      isSessionValid: vi.fn(async () => false),
-    });
-    expect(await executeOrders(args, io)).toMatchObject({ status: "failed", kind: "session_invalid" });
-  });
-
-  it("a failing isSessionValid read never invalidates the session", async () => {
+  it("a transport failure after submission has an unknown outcome", async () => {
     const { io } = fakeIo({
       execute: async () => { throw new Error("fetch failed"); },
       isSessionValid: vi.fn(async () => { throw new Error("rpc down"); }),
     });
-    expect(await executeOrders(args, io)).toEqual({ status: "failed", kind: "transient", code: "fetch failed" });
+    expect(await executeOrders(args, io)).toMatchObject({ status: "pending" });
   });
 
-  it("a FAILED status with the session still valid is transient", async () => {
-    const { io } = fakeIo({ execute: async () => ({ callsId: "0x01", status: "FAILED", statusCode: 500, transactionHash: "0xdef" }) as never });
-    expect(await executeOrders(args, io)).toMatchObject({ status: "failed", kind: "transient" });
+  it("a failed relay bundle alone cannot authorize a second send", async () => {
+    const { io } = fakeIo({ execute: async () => ({ callsId: "0x01", status: "FAILED", statusCode: 500, transactionHash: "0xdef" }) as never, getReceipt: async () => ({ status: "reverted", logs: [] }) });
+    expect(await executeOrders(args, io)).toMatchObject({ status: "pending", callsId: "0x01" });
   });
 
-  it("a timed-out PENDING is transient, not ok", async () => {
+  it("a timed-out PENDING retains the callsId for recovery", async () => {
     const { io } = fakeIo({ execute: async () => ({ callsId: "0x01", status: "PENDING" }) as never });
-    expect(await executeOrders(args, io)).toMatchObject({ status: "failed", kind: "transient" });
+    expect(await executeOrders(args, io)).toMatchObject({ status: "pending", callsId: "0x01" });
   });
 
-  it("a confirmed tx stays ok even when the receipt cannot be read", async () => {
+  it("a confirmed tx with an unreadable receipt stays pending with its hash", async () => {
     const { io } = fakeIo({ getReceipt: async () => { throw new Error("rpc down"); } });
-    expect(await executeOrders(args, io)).toEqual({ status: "ok", txHash: "0xabc", amountsOut: [], feeUsd: 0 });
+    expect(await executeOrders(args, io)).toMatchObject({ status: "pending", txHash: "0xabc" });
   });
 
   it("a secret that does not match the session address is never sent", async () => {
@@ -225,5 +217,23 @@ describe("executeOrders", () => {
     const r = await executeOrders({ ...args, sessionAddress: WALLET }, io);
     expect(r).toEqual({ status: "failed", kind: "session_invalid", code: "session_key_mismatch" });
     expect(sent).toHaveLength(0);
+  });
+});
+
+
+describe("batch receipt reconciliation", () => {
+  const expected = [{ tokenIn: TOKENS.USDT.address, tokenOut: TOKENS.XAUT0.address, amountIn: 20_000_000n }];
+  const txHash = "0xabc" as const;
+  const lookupCalls = vi.fn(async () => txHash);
+  it("resolves a callsId with a matching guard receipt without signing", async () => {
+    const getReceipt = vi.fn(async () => ({ status: "success" as const, logs: [swapLog(20_000_000n, 5_400n)] }));
+    await expect(reconcileOrders(WALLET, expected, { callsId: "0x01" }, { lookupCalls, getReceipt }))
+      .resolves.toEqual({ status: "ok", txHash, amountsOut: [5_400n], feeUsd: 0 });
+    expect(getReceipt).toHaveBeenCalledWith(txHash);
+  });
+  it("leaves a receipt with the wrong input amount pending", async () => {
+    const getReceipt = async () => ({ status: "success" as const, logs: [swapLog(42n, 5_400n)] });
+    await expect(reconcileOrders(WALLET, expected, { txHash }, { lookupCalls, getReceipt }))
+      .resolves.toMatchObject({ status: "pending", code: "receipt_mismatch", txHash });
   });
 });

@@ -1,5 +1,5 @@
 import {
-  CELO, altanaErrorOf, createClient, signerFromPrivateKey,
+  CELO, RELAY_URL, altanaErrorOf, createClient, signerFromPrivateKey,
   type Call, type ExecuteResult, type Session, type SpendPermission,
 } from "@altananetwork/sdk";
 import {
@@ -11,9 +11,12 @@ import { guardAbi } from "@/lib/chain/guardAbi";
 import { isSessionValid, sessionKeyId } from "@/lib/chain/reads";
 import { TOKENS } from "@/lib/config";
 
+import type { Submission } from "@/lib/db/repo";
+
 type Hex = `0x${string}`;
 export type GuardCall = { path: Hex; amountIn: bigint; minOut: bigint; deadline: bigint };
 export type ExecResult = { status: "ok"; txHash: Hex; amountsOut: bigint[]; feeUsd: number }
+  | ({ status: "pending"; code: string } & Submission)
   | { status: "failed"; kind: "session_invalid" | "transient"; code: string };
 
 const GUARD_MIN_NOTIONAL = 1_000_000n; // 1 USDT, the guard's minNotional
@@ -84,19 +87,63 @@ export async function simulateCalls(wallet: Hex, calls: GuardCall[], client: Sim
 
 export type AltanaIo = {
   /** Sends `calls` exactly as given: they are already tagged. */
-  execute(session: Session, calls: readonly Call[]): Promise<ExecuteResult>;
+  execute(session: Session, calls: readonly Call[], noWait?: boolean): Promise<ExecuteResult>;
   isSessionValid(wallet: Hex, keyId: Hex): Promise<boolean>;
-  getReceipt(hash: Hex): Promise<Pick<TransactionReceipt, "logs">>;
+  getReceipt(hash: Hex): Promise<Pick<TransactionReceipt, "logs" | "status">>;
 };
 
 const altanaIo: AltanaIo = {
   // R23: SDK attribution off. With it on, the SDK retries a refused tagged prepare with the untagged calls
   // (internal/relay.js prepareTaggedIntent), which could land an untagged swap. We tag the calls ourselves.
-  execute: (session, calls) =>
-    createClient({ chains: [CELO], attribution: false, agentIdentity: false }).execute({ session, calls, feeToken: FEE_TOKEN }),
+  execute: (session, calls, noWait) =>
+    createClient({ chains: [CELO], attribution: false, agentIdentity: false }).execute({ session, calls, noWait, feeToken: FEE_TOKEN }),
   isSessionValid,
   getReceipt: (hash) => publicClient.getTransactionReceipt({ hash }),
 };
+
+type ExpectedSwap = { tokenIn: string; tokenOut: string; amountIn: bigint };
+
+async function checkReceipt(wallet: Hex, expected: ExpectedSwap[], ref: Submission, io: Pick<AltanaIo, "getReceipt">): Promise<ExecResult> {
+  if (!ref.txHash) return { status: "pending", code: "awaiting_hash", ...ref };
+  const guard = guardAddress().toLowerCase();
+  try {
+    const receipt = await io.getReceipt(ref.txHash);
+    const w = wallet.toLowerCase();
+    const swaps = parseEventLogs({ abi: guardAbi, eventName: "RebalanceSwap", logs: receipt.logs })
+      .filter(l => l.address.toLowerCase() === guard && l.args.wallet.toLowerCase() === w);
+    if (receipt.status !== "success" || swaps.length !== expected.length || !swaps.every(({ args }, i) =>
+      args.tokenIn.toLowerCase() === expected[i].tokenIn.toLowerCase() &&
+      args.tokenOut.toLowerCase() === expected[i].tokenOut.toLowerCase() && args.amountIn === expected[i].amountIn)) {
+      return { status: "pending", code: "receipt_mismatch", ...ref };
+    }
+    const feeRaw = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs })
+      .filter(l => l.address.toLowerCase() === TOKENS.USDT.address.toLowerCase() && l.args.from.toLowerCase() === w && l.args.to.toLowerCase() !== guard)
+      .reduce((sum, l) => sum + l.args.value, 0n);
+    return { status: "ok", txHash: ref.txHash, amountsOut: swaps.map(l => l.args.amountOut), feeUsd: Number(formatUnits(feeRaw, TOKENS.USDT.decimals)) };
+  } catch {
+    return { status: "pending", code: "receipt_unavailable", ...ref };
+  }
+}
+
+async function lookupCalls(callsId: Hex): Promise<Hex | undefined> {
+  const response = await fetch(RELAY_URL, {
+    method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(4000),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "wallet_getCallsStatus", params: [callsId] }),
+  });
+  if (!response.ok) return;
+  const { result } = await response.json();
+  const receipts: { chainId?: string | number; transactionHash?: Hex }[] = result?.receipts ?? [];
+  const receipt = receipts.find(r => Number(r.chainId) === 42220) ??
+    (receipts.length === 1 && receipts[0].chainId === undefined ? receipts[0] : undefined);
+  return receipt?.transactionHash && /^0x[0-9a-f]{64}$/i.test(receipt.transactionHash) ? receipt.transactionHash : undefined;
+}
+
+/** Read-only recovery. A missing or failed relay response cannot authorize another send. */
+export async function reconcileOrders(wallet: Hex, expected: ExpectedSwap[], ref: Submission,
+  io = { getReceipt: altanaIo.getReceipt, lookupCalls }): Promise<ExecResult> {
+  const txHash = ref.txHash ?? (ref.callsId && await io.lookupCalls(ref.callsId).catch(() => undefined));
+  return checkReceipt(wallet, expected, { ...ref, txHash }, io);
+}
 
 /**
  * One Altana `execute` from the user's wallet, signed by the session key, carrying every rebalanceSwap and the
@@ -104,7 +151,7 @@ const altanaIo: AltanaIo = {
  * `expiry`/`caps` describe the grant (unix seconds; spend caps) — rebuilt into the same descriptor the browser granted.
  */
 export async function executeOrders(
-  a: { sessionSecret: Hex; wallet: Hex; sessionAddress: Hex; calls: GuardCall[]; expiry?: number; caps?: readonly SpendPermission[] },
+  a: { sessionSecret: Hex; wallet: Hex; sessionAddress: Hex; calls: GuardCall[]; expiry?: number; caps?: readonly SpendPermission[]; onSubmitted?: (ref: Submission) => Promise<void> },
   io: AltanaIo = altanaIo,
 ): Promise<ExecResult> {
   const appCode = process.env.ATTRIBUTION_CODE;
@@ -127,29 +174,19 @@ export async function executeOrders(
 
   let res: ExecuteResult;
   try {
-    res = await io.execute(session, calls);
-    // PENDING = the SDK's wait timed out; it may still land, the next tick re-reads balances either way.
-    if (res.status !== "CONFIRMED" || !res.transactionHash)
-      throw new Error(`relay ${res.status} (status ${res.statusCode ?? "-"}, tx ${res.transactionHash ?? "-"}, calls ${res.callsId})`);
+    res = await io.execute(session, calls, Boolean(a.onSubmitted));
   } catch (e) {
-    const valid = await io.isSessionValid(a.wallet, sessionKeyId(signer.publicKey)).catch(() => true); // unknown ≠ invalid
-    return { status: "failed", ...classifyError(e, valid) };
+    const code = altanaErrorOf(e)?.code;
+    // Explicit permission / budget rejections precede execution. Transport failures can follow submission.
+    if (code === "spend_limit_exceeded" || code === "call_not_permitted" || code === "session_expired") {
+      const valid = await io.isSessionValid(a.wallet, sessionKeyId(signer.publicKey)).catch(() => true);
+      return { status: "failed", ...classifyError(e, valid) };
+    }
+    return { status: "pending", code: "submission_unknown" };
   }
-
-  // The batch landed: from here on it is "ok" whatever the receipt read does.
-  try {
-    const { logs } = await io.getReceipt(res.transactionHash);
-    const w = a.wallet.toLowerCase();
-    const amountsOut = parseEventLogs({ abi: guardAbi, eventName: "RebalanceSwap", logs })
-      .filter((l) => l.address.toLowerCase() === guard.toLowerCase() && l.args.wallet.toLowerCase() === w)
-      .map((l) => l.args.amountOut);
-    // Fee = USDT the wallet sent to anyone but the guard (the guard pulls buys' USDT). shortcut: 0 if the relay
-    // fee left no Transfer log; check against a live receipt when the guard is deployed.
-    const feeRaw = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs })
-      .filter((l) => l.address.toLowerCase() === TOKENS.USDT.address.toLowerCase() && l.args.from.toLowerCase() === w && l.args.to.toLowerCase() !== guard.toLowerCase())
-      .reduce((s, l) => s + l.args.value, 0n);
-    return { status: "ok", txHash: res.transactionHash, amountsOut, feeUsd: Number(formatUnits(feeRaw, TOKENS.USDT.decimals)) };
-  } catch {
-    return { status: "ok", txHash: res.transactionHash, amountsOut: [], feeUsd: 0 };
-  }
+  const ref: Submission = { callsId: res.callsId, txHash: res.transactionHash };
+  await a.onSubmitted?.(ref);
+  if (!ref.txHash) return { status: "pending", code: "awaiting_receipt", ...ref };
+  const expected = a.calls.map(c => ({ tokenIn: c.path.slice(0, 42), tokenOut: "0x" + c.path.slice(-40), amountIn: c.amountIn }));
+  return checkReceipt(a.wallet, expected, ref, io);
 }

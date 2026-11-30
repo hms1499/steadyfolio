@@ -42,6 +42,9 @@ export const sessionKeys = pgTable("session_keys", {
 export const trades = pgTable("trades", {
   id: id(),
   portfolioId: uuid("portfolio_id").notNull().references(() => portfolios.id),
+  attemptId: uuid("attempt_id"),
+  legIndex: integer("leg_index"),
+  callsId: text("calls_id"),
   txHash: text("tx_hash"),
   asset: text("asset").notNull(),
   side: text("side", { enum: ["buy", "sell"] }).notNull(),

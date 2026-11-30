@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { readFileSync, readdirSync } from "node:fs";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { createRepo, type Db } from "@/lib/db/repo";
 import * as s from "@/lib/db/schema";
 
@@ -58,8 +58,9 @@ describe("repo", () => {
     const { pid } = await setup();
     const ids = await repo.insertPendingTrades(pid, [{ asset: "CELO", side: "buy", amountIn: 10n ** 30n, usd: 12.5 }], "drift");
     expect(await runnable()).toEqual([]);
-    await repo.settleTrades(ids, { status: "ok", txHash: "0xab", amountsOut: [123n], feeUsd: 0.01 });
-    expect(await runnable()).toEqual([pid]);
+    await repo.settleTrades(ids, { status: "ok", txHash: "0xab", amountsOut: [123n], feeUsd: 0.01 }, t0);
+    expect(await runnable()).toEqual([]);
+    expect(await runnable(at(3600))).toEqual([pid]);
     const [t] = await db.select().from(s.trades);
     expect([t.amountIn, t.amountOut, t.status]).toEqual([(10n ** 30n).toString(), "123", "ok"]);
   });
@@ -164,29 +165,56 @@ describe("repo", () => {
     const { pid } = await setup();
     const o = { asset: "CELO", side: "buy", amountIn: 1n, usd: 1 } as const;
     const ids = await repo.insertPendingTrades(pid, [o, o], "drift");
-    await repo.settleTrades(ids, { status: "ok", txHash: "0xab", feeUsd: 0.5 });
+    await repo.settleTrades(ids, { status: "ok", txHash: "0xab", feeUsd: 0.5 }, t0);
     const rows = await db.select().from(s.trades);
     expect(rows.map((r) => r.txHash)).toEqual(["0xab", "0xab"]);
     expect(rows.map((r) => r.feeUsd).sort()).toEqual([0.5, null]);
   });
 
-  it("settleStalePending fails only pending trades older than the cutoff, grouped by portfolio", async () => {
+  it("pending batches survive downtime with stable leg order until receipt settlement", async () => {
     const { pid } = await setup();
     const o = { asset: "CELO" as const, side: "buy" as const, amountIn: 1n, usd: 1 };
     const [oldA, oldB] = await repo.insertPendingTrades(pid, [o, o], "drift");
     const [fresh] = await repo.insertPendingTrades(pid, [o], "drift");
     const [done] = await repo.insertPendingTrades(pid, [o], "drift");
-    await repo.settleTrades([done], { status: "ok", txHash: "0x1" });
+    await repo.settleTrades([done], { status: "ok", txHash: "0x1" }, t0);
     await db.update(s.trades).set({ createdAt: at(-2000) }).where(inArray(s.trades.id, [oldA, oldB, done]));
     await db.update(s.trades).set({ createdAt: at(-100) }).where(eq(s.trades.id, fresh));
 
-    const r = await repo.settleStalePending(at(-900));
-    expect(r).toHaveLength(1);
-    expect(r[0].portfolioId).toBe(pid);
-    expect([...r[0].ids].sort()).toEqual([oldA, oldB].sort());
-    const rows = Object.fromEntries((await db.select().from(s.trades)).map((t) => [t.id, t]));
-    expect([rows[oldA].status, rows[oldA].error, rows[oldB].status]).toEqual(["failed", "unresolved", "failed"]);
-    expect([rows[fresh].status, rows[done].status]).toEqual(["pending", "ok"]);
-    expect(await repo.settleStalePending(at(-900))).toEqual([]);
+    const batches = await repo.getPendingAttempts(at(-900));
+    expect(batches).toHaveLength(1);
+    expect(batches[0].legs.map(t => t.id)).toEqual([oldA, oldB]);
+    expect(await runnable()).toEqual([]);
+    await repo.recordSubmission([oldA, oldB], { callsId: "0x123" });
+    const [batch] = await repo.getPendingAttempts(at(-900));
+    expect(batch.callsId).toBe("0x123");
+    expect(batch.legs.every(t => t.status === "pending")).toBe(true);
+  });
+
+  it("blocks a replacement portfolio for the same wallet until the old batch is resolved", async () => {
+    const { pid, userId } = await setup();
+    await repo.insertPendingTrades(pid, [{ asset: "CELO", side: "buy", amountIn: 1n, usd: 1 }], "drift");
+    await repo.updatePortfolio(pid, { status: "revoked" });
+    const next = await repo.createPortfolio(userId, "balanced", {});
+    expect(await runnable()).toEqual([]);
+    expect(await repo.tryLockPortfolio(next, 600, t0)).toBe(false);
+  });
+
+  it("two receipts for the same attempt commit its result and notification once", async () => {
+    const { pid, userId } = await setup();
+    const ids = await repo.insertPendingTrades(pid, [{ asset: "CELO", side: "buy", amountIn: 1n, usd: 1 }], "initial");
+    const settle = () => repo.settleTrades(ids, { status: "ok", txHash: "0xabc", amountsOut: [3n], feeUsd: 0.1 }, t0, { userId, body: "confirmed" });
+    expect((await Promise.all([settle(), settle()])).sort()).toEqual([false, true]);
+    expect(await db.select().from(s.notifications)).toHaveLength(1);
+    expect((await db.select().from(s.portfolios))[0].lastRebalanceAt).toEqual(t0);
+  });
+
+  it("rolls back settlement of every leg if the portfolio update fails", async () => {
+    const { pid } = await setup();
+    const o = { asset: "CELO", side: "buy", amountIn: 1n, usd: 1 } as const;
+    const ids = await repo.insertPendingTrades(pid, [o,o], "drift");
+    await db.execute(sql.raw("alter table portfolios add constraint inject_fail check (last_rebalance_at is null)"));
+    await expect(repo.settleTrades(ids, { status: "ok", txHash: "0xabc", amountsOut: [2n,3n], feeUsd: 0.1 }, t0)).rejects.toThrow();
+    expect((await db.select().from(s.trades)).map(r=>r.status)).toEqual(["pending","pending"]);
   });
 });
