@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-30, after applying the three Neon migrations and verifying holdings and an authenticated paused tick on the redeployed preview.
+Last updated: 2026-11-30, after implementing and testing batch recovery, atomic activation, paused cleanup and tick metrics on local main.
 
 ## Status by plan task
 
@@ -44,10 +44,19 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - On the new deployment, team-wallet holdings returned HTTP 200 with 2.757082 USDT, 0.000030 XAUt0 and 2.847772868454309663 CELO. Tick returned HTTP 401 without a bearer token and HTTP 200 with `[]` when authenticated with the pause flag set. The new branch recorded one additional sequential scan of session_keys, consistent with paused tick cleanup. It had zero portfolios and zero trades afterward.
 - Local checks: Next.js build passed, 181 Vitest tests passed, ESLint reported the existing unused import warning, Forge build passed and Forge tests passed (52 passed, 2 skipped).
 
+## Local hardening after the preview check (2026-11-30)
+
+- Local main contains migrations `0003_rebalance_attempts` and `0004_tick_check_time`. The protected preview above still runs the earlier revision and schema (0000–0002). Keep the pilot scheduler off during rollout.
+- The agent persists ordered pending legs before sending. It asks Altana for an immediate submission ID, saves available identifiers, and verifies each receipt against the guard, wallet and ordered token pairs and input amounts. Successful settlement commits every leg, the cooldown and the notification in one transaction. Repeated confirmations have no additional effect.
+- If the relay accepted a request but its response was lost, the batch remains pending and blocks further sends for the wallet, including from a replacement portfolio. Active ticks reconcile by Celo transaction hash or relay calls ID. After 15 minutes unresolved attempts generate a team alert (stderr until Telegram is configured). For an attempt without an identifier, use its wallet, creation time and ordered legs to investigate guard events and the relay. If the exact transaction is independently established for a modern attempt, attach its hash to its pending legs for the next reconciliation. Legacy rows without reliable grouping need manual review. Age alone is insufficient evidence of failure.
+- Onboarding and renewal verify the grant on-chain before entering a wallet-serialized Postgres transaction. The Neon HTTP client still handles ordinary reads and writes. Interactive transactions use a per-invocation Neon WebSocket pool. A paused authenticated tick expires session secrets and collects abandoned pending sessions.
+- The `agent_tick` structured log contains eligible and started counts, skipped count, portfolio IDs deferred by the time budget, maximum start delay among started portfolios, wall time and cumulative DB/RPC/relay operation durations. Concurrent operations overlap. Use pilot measurements before changing indexes or scheduling.
+- Next.js build, ESLint and Drizzle migration checks passed. Vitest passed 190 tests, including worker interruption after relay acceptance, duplicate reconciliation, stale leases and activation rollback. Forge build passed and Forge tests reported 52 passed and 2 skipped. Read-only reconciliation of the existing team-wallet sell/buy receipt reproduced both ordered outputs and the 0.011582 USDT fee.
+
 ## Next step
 
 1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. An approved Codex session sent the 7.1 batch, then stopped on a credit limit before recording it. Do not resume that Codex turn as-is. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
-2. Configure the Telegram team alert before pilot. Prepare a fresh passkey wallet for onboarding, first allocation and stop-flow checks, obtaining approval for each exact mainnet action. Enable the 15-minute scheduler for pilot users after those checks.
+2. Apply migrations 0003–0004 to the dedicated Neon Preview branch and deploy this revision with AGENT_PAUSED=true. Recheck holdings and authenticated tick before testing enrollment. Configure the Telegram team alert before pilot. Prepare a fresh passkey wallet for onboarding, first allocation and stop-flow checks, obtaining approval for each exact mainnet action. Enable the 15-minute scheduler for pilot users after those checks.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
 
