@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-29, after the 7.1 batch and the 3.6 CELO sell confirmed on mainnet.
+Last updated: 2026-11-30, after deploying the paused Vercel preview and checking holdings and tick authentication.
 
 ## Status by plan task
 
@@ -20,7 +20,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
 | 5 Chain reads | done | `lib/chain/*`. |
 | 6 DB, sealed secrets, auth cookie | done | Neon/Drizzle, `lib/db/*`, `lib/crypto/sealed.ts`, `lib/auth.ts`. |
-| 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Not deployed to Vercel yet; cron-job.org job not created. |
+| 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Deployed to Vercel Preview with AGENT_PAUSED=true. The authenticated tick still needs Neon. The pilot scheduler is not configured. |
 | 8 APIs + client call builders | done | `app/api/*`, `lib/altana/client.ts`. `POST /api/session-key` also returns `guard` and `maxNotionalPerDayUsdt` (decimal string, USDT raw) for the onboarding batch. |
 | 9 Notifications + team alerts | done | `lib/notify/messages.ts`, `lib/notify/alert.ts` (Telegram; logs to stderr if env missing). Manual check in preview pending. |
 | 10 UI | main screens implemented | Onboarding, dashboard, owner actions (`app/dashboard/actions.tsx`), `POST /api/withdraw-plan`, `session_keys.public_key` (migration 0002). Checked locally at 390/1440 px; nothing run on mainnet yet (needs 3.6 + DB + user). Public-key revoke worked in the headless spike. Deposit QR and dashboard notifications remain open. |
@@ -35,10 +35,18 @@ After the batch and encrypted session changes, the production build passed, all 
 
 Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Celo block 84,055,654 the spike wallet held 3.116521 CELO and 0.860698 USDT. Its guard limits were zero.
 
+## Preview check (2026-11-30)
+
+- Project `hms1499s-projects/steadyfolio`, Node 24. [Protected preview](https://steadyfolio-hzzc07ni1-hms1499s-projects.vercel.app), application revision `a17bb4d`. Vercel reported Preview / Ready. The first build was automatically targeted to Production and canceled while building.
+- The Preview environment has `AGENT_PAUSED=true` (value verified), Celo RPC, guard address, attribution codes and dedicated session, cookie and tick secrets. The local preview credentials are stored in the ignored, owner-readable `.vercel/preview-secrets.local`. Deploy from a clean export of tracked application files to exclude all local wallet keys and dotenv files.
+- Team-wallet holdings returned HTTP 200 with 2.757082 USDT, 0.000030 XAUt0 and 2.847772868454309663 CELO. Tick without a bearer token returned 401. With the preview token it returned 500; the runtime log confirms `DATABASE_URL is not set`. No transactions were sent.
+- No migrations have been applied. The Vercel Marketplace requires the team owner to accept the Neon terms before provisioning the free preview database. On resume, verify the intended database, run Drizzle migrations 0000–0002, confirm their journal entries, redeploy to pick up the DB environment, then repeat holdings and authenticated tick (expect HTTP 200 with `[]`).
+- Local checks: Next.js build passed, 181 Vitest tests passed, ESLint reported the existing unused import warning, Forge build passed and Forge tests passed on retry (52 passed, 2 skipped).
+
 ## Next step
 
 1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. An approved Codex session sent the 7.1 batch, then stopped on a credit limit before recording it. Do not resume that Codex turn as-is. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
-2. Prepare the Vercel preview and Neon schema. Apply all three migrations, configure the server secrets and Telegram team alert, and start with `AGENT_PAUSED=true`. Verify the holdings route and an authenticated paused tick. After the live guard receipts, use a fresh passkey wallet to test onboarding, the first allocation and the stop flow. Enable the 15-minute scheduler for pilot users after those checks.
+2. Complete the pending Neon and authenticated tick checks above. Configure the Telegram team alert before pilot. After the live guard receipts, use a fresh passkey wallet to test onboarding, the first allocation and the stop flow. Enable the 15-minute scheduler for pilot users after those checks.
 3. `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app> --send`, then set `AGENT_ID` on Vercel.
 4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
 
@@ -84,7 +92,7 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
   - grant/revoke untagged (SDK) and the CELO fee-token cap mismatch are good material for an Altana product review (5,000 XP).
 
 ## Blockers needing the user
-- 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Vercel project + Neon DB + env vars; Telegram bot for team alerts.
+- 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Neon Marketplace terms acceptance; Telegram bot for team alerts.
 
 ## Env vars
 See `.env.example` (all names, comments). Server-only secrets never go to the browser; `NEXT_PUBLIC_ATTRIBUTION_CODE` is the only public one so far.
