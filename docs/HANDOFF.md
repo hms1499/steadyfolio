@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-30, after implementing recoverable onboarding locally.
+Last updated: 2026-11-30, after deploying recoverable onboarding to the protected Vercel Preview.
 
 ## Status by plan task
 
@@ -54,14 +54,15 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - The `agent_tick` structured log contains eligible and started counts, skipped count, portfolio IDs deferred by the time budget, maximum start delay among started portfolios, wall time and cumulative DB/RPC/relay operation durations. Concurrent operations overlap. Use pilot measurements before changing indexes or scheduling.
 - Next.js build, ESLint and Drizzle migration checks passed. Vitest passed 190 tests, including worker interruption after relay acceptance, duplicate reconciliation, stale leases and activation rollback. Forge build passed and Forge tests reported 52 passed and 2 skipped. Read-only reconciliation of the existing team-wallet sell/buy receipt reproduced both ordered outputs and the 0.011582 USDT fee.
 
-## Recoverable onboarding (local, 2026-11-30)
+## Recoverable onboarding (Preview, 2026-11-30)
 
 - New initial setups retain the selected preset, guard and exact notional in the pending session row. The browser receives a wallet-scoped, signed HttpOnly recovery cookie. Returning through the landing page bypasses the initial deposit gate and checks outstanding permissions. Recovery is available in the browser that started the new flow. Earlier rows and other devices have no recovery cookie.
 - Each read pins the allowances, guard limits, account key, spend caps, call permissions, checkers and KeyStore registration to one Celo block. An explicit continue only signs outstanding steps. Removal first closes activation, then revokes a present session and clears nonzero allowances. The server verifies clearance before marking the attempt revoked and deleting its secret. The paused tick can clear expired pending secrets while retaining public details for allowance removal.
 - The browser records an operation when a WebAuthn assertion is produced. A rejected passkey prompt can be retried. A signed operation with an unknown submission outcome blocks further signatures pending chain confirmation or a proven relay failure. An unresolved signature with no relay ID requires manual transaction reconciliation. The recovery cookie also handles a lost activation response.
 - Both activation paths enforce the exact session policy. The team wallet's existing Orchestrator wildcard produced a mismatch using the new read-only inspector. A fresh grant with the same wildcard will offer removal and cannot start the agent. Relay compatibility with the strict policy remains a separate pilot blocker.
 - Local checks passed: Next.js production build, ESLint, Drizzle migration check, 207 Vitest tests and 52 Forge tests (2 CELO fork cases skipped).
-- Apply migration `0005_recover_onboarding` before deploying this revision. Preview remains on 0004. Browser verification used local fixture responses. A real passkey onboarding and recovery check on Celo is still pending.
+- The [protected onboarding Preview](https://steadyfolio-bol5u6fdw-hms1499s-projects.vercel.app) is Ready at revision `e27b972`. Its build verified `AGENT_PAUSED=true` and the Neon Preview endpoint for branch `br-noisy-hill-ayecnbln`, applied `0005_recover_onboarding` over the direct connection, then checked all six migration hashes and timestamps and the nullable JSONB column `session_keys.setup` over the pooled connection before building the app.
+- On this deployment, the approval screen returned 200. Recovery without a setup cookie returned 200 with status `none`. Closing an unknown setup and activating an unknown session both returned 404 as expected. The earlier local browser check used fixtures. The remaining end-to-end check is a user-approved passkey session on Celo, using the same Preview URL and browser to return after cancelling the grant.
 
 ## Next step
 
