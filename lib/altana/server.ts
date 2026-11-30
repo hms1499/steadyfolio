@@ -92,7 +92,7 @@ export type AltanaIo = {
   getReceipt(hash: Hex): Promise<Pick<TransactionReceipt, "logs" | "status">>;
 };
 
-const altanaIo: AltanaIo = {
+export const altanaIo: AltanaIo = {
   // R23: SDK attribution off. With it on, the SDK retries a refused tagged prepare with the untagged calls
   // (internal/relay.js prepareTaggedIntent), which could land an untagged swap. We tag the calls ourselves.
   execute: (session, calls, noWait) =>
@@ -125,7 +125,7 @@ async function checkReceipt(wallet: Hex, expected: ExpectedSwap[], ref: Submissi
   }
 }
 
-async function lookupCalls(callsId: Hex): Promise<Hex | undefined> {
+export async function lookupCalls(callsId: Hex): Promise<Hex | undefined> {
   const response = await fetch(RELAY_URL, {
     method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(4000),
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "wallet_getCallsStatus", params: [callsId] }),

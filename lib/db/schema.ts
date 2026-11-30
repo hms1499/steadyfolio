@@ -17,6 +17,7 @@ export const portfolios = pgTable("portfolios", {
   preset: text("preset").notNull(),
   targets: jsonb("targets").notNull(),
   status: text("status", { enum: ["active", "paused", "revoked"] }).notNull().default("active"),
+  lastCheckedAt: ts("last_checked_at"),
   lastRebalanceAt: ts("last_rebalance_at"),
   nextAttemptAt: ts("next_attempt_at"),
   failCount: integer("fail_count").notNull().default(0),

@@ -138,7 +138,7 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
     // One atomic statement (Neon HTTP has no interactive transactions): lock condition + full runnability re-check.
     async tryLockPortfolio(id: string, ttlSec: number, now: Date): Promise<boolean> {
       const cooled = new Date(now.getTime() - COOLDOWN_SEC * 1000);
-      const rows = await db.update(s.portfolios).set({ lockedUntil: new Date(now.getTime() + ttlSec * 1000) })
+      const rows = await db.update(s.portfolios).set({ lastCheckedAt: now, lockedUntil: new Date(now.getTime() + ttlSec * 1000) })
         .where(and(
           eq(s.portfolios.id, id),
           or(isNull(s.portfolios.lockedUntil), lt(s.portfolios.lockedUntil, now)),

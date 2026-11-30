@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
-import { runTick } from "@/lib/agent/tick";
-import { executeOrders, reconcileOrders, simulateCalls } from "@/lib/altana/server";
+import { tickMetrics } from "@/lib/agent/metrics";
+import { runTick, type TickReport } from "@/lib/agent/tick";
+import { altanaIo, executeOrders, lookupCalls, reconcileOrders, simulateCalls } from "@/lib/altana/server";
 import { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
 import { RULES } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
@@ -21,21 +22,37 @@ export async function POST(req: Request) {
   if (!encKey) return Response.json({ error: "server misconfigured" }, { status: 500 });
 
   const minTradeUsd = Number(process.env.MIN_TRADE_USD);
-  const repo = getRepo();
-  const report = await runTick({
-    repo,
-    reads: { readHoldings, readTwapPrices, readGuardLimits, sizeByImpact },
-    exec: executeOrders,
-    simulate: simulateCalls,
-    reconcile: reconcileOrders,
-    alert: teamAlert,
-    now: () => new Date(),
-    env: {
-      paused: process.env.AGENT_PAUSED === "true",
-      minTradeUsd: Number.isFinite(minTradeUsd) && minTradeUsd > 0 ? minTradeUsd : RULES.minTradeUsdFloor,
-      sessionEncKey: encKey,
-    },
-  });
-  await repo.gcPendingSessions(new Date(Date.now() - PENDING_SESSION_TTL_MS));
-  return Response.json(report);
+  const metrics = tickMetrics();
+  const repo = metrics.timedMethods("db", getRepo());
+  const paused = process.env.AGENT_PAUSED === "true";
+  const io = {
+    execute: metrics.timed("relay", altanaIo.execute),
+    isSessionValid: metrics.timed("rpc", altanaIo.isSessionValid),
+    getReceipt: metrics.timed("rpc", altanaIo.getReceipt),
+    lookupCalls: metrics.timed("relay", lookupCalls),
+  };
+  let report: TickReport = [];
+  let completed = false;
+  try {
+    report = await runTick({
+      repo,
+      reads: metrics.timedMethods("rpc", { readHoldings, readTwapPrices, readGuardLimits, sizeByImpact }),
+      exec: args => executeOrders(args, io),
+      simulate: metrics.timed("rpc", simulateCalls),
+      reconcile: (wallet, legs, ref) => reconcileOrders(wallet, legs, ref, io),
+      alert: teamAlert,
+      now: () => new Date(),
+      onStarted: metrics.started,
+      env: {
+        paused,
+        minTradeUsd: Number.isFinite(minTradeUsd) && minTradeUsd > 0 ? minTradeUsd : RULES.minTradeUsdFloor,
+        sessionEncKey: encKey,
+      },
+    });
+    await repo.gcPendingSessions(new Date(Date.now() - PENDING_SESSION_TTL_MS));
+    completed = true;
+    return Response.json(report);
+  } finally {
+    console.info(JSON.stringify({ event: "agent_tick", paused, completed, ...metrics.summary(report) }));
+  }
 }

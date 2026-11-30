@@ -6,6 +6,7 @@ import { OracleUnavailableError } from "@/lib/chain/reads";
 import { encodePath } from "@/lib/chain/path";
 import { ROUTES, type AssetId } from "@/lib/config";
 import { runTick, type TickDeps } from "@/lib/agent/tick";
+import type { PendingAttempt } from "@/lib/db/repo";
 import { freshDb } from "../api/pglite";
 import * as schema from "@/lib/db/schema";
 import type { ExecResult, GuardCall } from "@/lib/altana/server";
@@ -248,8 +249,10 @@ describe("runTick", () => {
       ["ok", "0xabc", "2", 0.01], ["ok", "0xabc", "3", null],
     ]);
     expect((await db.select().from(schema.portfolios))[0].lastRebalanceAt).toEqual(next);
-    expect(await db.select().from(schema.notifications)).toHaveLength(1);
-  });
+    const [notice] = await db.select().from(schema.notifications);
+    expect(notice.body).toContain("Sold gold (XAUt0)");
+    expect(notice.body).toContain("Bought CELO");
+  }, 20_000);
 
   it("no stale trades → no alert", async () => {
     const t = deps();

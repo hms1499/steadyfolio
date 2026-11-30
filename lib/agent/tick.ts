@@ -20,6 +20,7 @@ export type TickDeps = {
   reconcile: typeof reconcileOrders;
   alert: (text: string) => Promise<void>;
   now: () => Date;
+  onStarted?: (delayMs: number) => void;
   env: { paused: boolean; minTradeUsd: number; sessionEncKey: string };
 };
 export type TickReport = {
@@ -68,6 +69,11 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
   try {
     if (!(await d.repo.tryLockPortfolio(id, LOCK_TTL_SEC, now))) return { portfolioId: id, outcome: "locked" };
     locked = true;
+    const p = r.portfolio;
+    const dueAt = Math.max(p.createdAt.getTime(), p.nextAttemptAt?.getTime() ?? 0,
+      p.lastRebalanceAt ? p.lastRebalanceAt.getTime() + RULES.cooldownSec * 1000 : 0,
+      p.lastCheckedAt ? p.lastCheckedAt.getTime() + 15 * 60_000 : 0);
+    d.onStarted?.(Math.max(0, now.getTime() - dueAt));
 
     const holdings = investable(await d.reads.readHoldings(wallet));
     let prices: Prices;
@@ -150,15 +156,19 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
 async function recoverAttempt(d: TickDeps, batch: PendingAttempt, now: Date) {
   const ids = batch.legs.map(leg => leg.id);
   if (!batch.legacy && (batch.callsId || batch.txHash)) {
-    const expected = batch.legs.map(leg => {
+    const orders = batch.legs.map((leg): Order => {
       if (leg.asset !== "XAUT0" && leg.asset !== "CELO") throw new Error("unknown trade asset");
-      const token = TOKENS[leg.asset].address;
-      return { amountIn: BigInt(leg.amountIn), tokenIn: leg.side === "buy" ? TOKENS.USDT.address : token,
-        tokenOut: leg.side === "buy" ? token : TOKENS.USDT.address };
+      return { asset: leg.asset, side: leg.side, amountIn: BigInt(leg.amountIn), usd: leg.usd };
     });
+    const expected = orders.map(o => ({
+      amountIn: o.amountIn,
+      tokenIn: TOKENS[o.side === "buy" ? "USDT" : o.asset].address,
+      tokenOut: TOKENS[o.side === "buy" ? o.asset : "USDT"].address,
+    }));
     const res = await d.reconcile(batch.wallet, expected, { callsId: batch.callsId, txHash: batch.txHash });
     if (res.status === "ok") {
-      const body = `Rebalance confirmed on Celo. Network fee: $${res.feeUsd.toFixed(2)}. https://celoscan.io/tx/${res.txHash}`;
+      const reason = batch.legs[0].reason === "initial" ? "initial" : "drift";
+      const body = tradeMessage({ orders, reason, txHash: res.txHash, feeUsd: res.feeUsd });
       await d.repo.settleTrades(ids, res, now, { userId: batch.userId, body });
       return;
     }

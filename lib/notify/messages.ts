@@ -12,7 +12,8 @@ export function tradeMessage(t: {
 }): string {
   const head = t.reason === "initial"
     ? "Initial allocation done."
-    : `Rebalanced: an asset drifted ${((t.driftBps ?? 0) / 100).toFixed(2)}% from its target weight.`;
+    : t.driftBps === undefined ? "Portfolio rebalanced to address allocation drift."
+    : `Rebalanced: an asset drifted ${(t.driftBps / 100).toFixed(2)}% from its target weight.`;
   const lines = t.orders.map((o) => `${o.side === "sell" ? "Sold" : "Bought"} ${NAMES[o.asset]}: $${o.usd.toFixed(2)}`);
   return [head, ...lines, `Network fee: $${t.feeUsd.toFixed(2)}`, `https://celoscan.io/tx/${t.txHash}`].join("\n");
 }

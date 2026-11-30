@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AltanaError } from "@altananetwork/sdk";
 import {
   ContractFunctionRevertedError, decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeEventTopics,
-  pad, parseAbi, type Log,
+  pad, parseAbi, type TransactionReceipt,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { toDataSuffix } from "@celo/attribution-tags";
@@ -10,6 +10,8 @@ import { guardAbi } from "@/lib/chain/guardAbi";
 import { sessionKeyId } from "@/lib/chain/reads";
 import { TOKENS } from "@/lib/config";
 import { classifyError, executeOrders, reconcileOrders, simulateCalls, type GuardCall } from "@/lib/altana/server";
+
+type Log = TransactionReceipt["logs"][number];
 
 const GUARD = "0x9999999999999999999999999999999999999999" as const;
 const WALLET = "0x1111111111111111111111111111111111111111" as const;
