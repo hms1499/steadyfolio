@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-30, after deploying recoverable onboarding to the protected Vercel Preview.
+Last updated: 2026-11-30, after exercising interrupted onboarding with a virtual passkey.
 
 ## Status by plan task
 
@@ -63,6 +63,12 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - Local checks passed: Next.js production build, ESLint, Drizzle migration check, 207 Vitest tests and 52 Forge tests (2 CELO fork cases skipped).
 - The [protected onboarding Preview](https://steadyfolio-bol5u6fdw-hms1499s-projects.vercel.app) is Ready at revision `e27b972`. Its build verified `AGENT_PAUSED=true` and the Neon Preview endpoint for branch `br-noisy-hill-ayecnbln`, applied `0005_recover_onboarding` over the direct connection, then checked all six migration hashes and timestamps and the nullable JSONB column `session_keys.setup` over the pooled connection before building the app.
 - On this deployment, the approval screen returned 200. Recovery without a setup cookie returned 200 with status `none`. Closing an unknown setup and activating an unknown session both returned 404 as expected. The earlier local browser check used fixtures. The remaining end-to-end check is a user-approved passkey session on Celo, using the same Preview URL and browser to return after cancelling the grant.
+
+### Unfunded passkey rehearsal (2026-11-30)
+
+- Tested the onboarding screens from revision `e27b972` in Chromium with a virtual WebAuthn authenticator. The isolated copy replaced the wallet transaction transport and used fixture API/chain responses. The deposit button stayed disabled at zero balance. All three scenarios used simulated funds, cancelled the first grant prompt after the guard approvals, closed the tab and reopened the app with the same test credential and browser storage.
+- Resume created one pending session and collected one approval signature in total. Continuing collected the grant signature and activated once under the exact-policy fixture. Choosing removal instead collected one batch signature for three zero allowances and never activated. With the Orchestrator mismatch fixture, the app blocked activation and removed the session before clearing the three allowances.
+- The 29 focused API, chain-policy and recovery tests passed. A separate read of the team wallet on Celo returned three nonzero allowances, matching guard limits and a session-policy mismatch. The protected Preview recovery endpoint returned HTTP 200 with status `none` for a request without a setup cookie. This rehearsal used no mainnet transactions. Live passkey confirmations, relay acceptance and registration fees on a fresh wallet remain untested by this run.
 
 ## Next step
 
