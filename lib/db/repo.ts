@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lt, lte, ne, notExists, or, sql, gt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, notExists, or, sql, gt } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { Order } from "@/lib/rebalance/plan";
 import * as s from "./schema";
@@ -9,15 +9,17 @@ export type RunnablePortfolio = { portfolio: typeof s.portfolios.$inferSelect; s
 export const COOLDOWN_SEC = 3600;
 const lc = (a: string) => a.toLowerCase();
 
-export function createRepo(db: Db) {
-  async function ensureUser(wallet: `0x${string}`): Promise<string> {
-    const [u] = await db.insert(s.users).values({ walletAddress: lc(wallet) })
+type Transaction = <T>(work: (tx: Db) => Promise<T>) => Promise<T>;
+
+export function createRepo(db: Db, transaction: Transaction = work => db.transaction(work)) {
+  async function ensureUser(wallet: `0x${string}`, conn = db): Promise<string> {
+    const [u] = await conn.insert(s.users).values({ walletAddress: lc(wallet) })
       .onConflictDoUpdate({ target: s.users.walletAddress, set: { walletAddress: lc(wallet) } }).returning({ id: s.users.id });
     return u.id;
   }
 
-  async function createPortfolio(userId: string, preset: string, targets: unknown): Promise<string> {
-    const [p] = await db.insert(s.portfolios).values({ userId, preset, targets }).returning({ id: s.portfolios.id });
+  async function createPortfolio(userId: string, preset: string, targets: unknown, conn = db): Promise<string> {
+    const [p] = await conn.insert(s.portfolios).values({ userId, preset, targets }).returning({ id: s.portfolios.id });
     return p.id;
   }
 
@@ -65,15 +67,27 @@ export function createRepo(db: Db) {
       return db.select().from(s.trades).where(eq(s.trades.portfolioId, portfolioId)).orderBy(desc(s.trades.createdAt)).limit(limit);
     },
 
-    // Retires the wallet's other active sessions first so the one-active-per-wallet unique index never trips.
-    async activateSession(wallet: `0x${string}`, address: `0x${string}`, expiresAt: Date, caps: unknown): Promise<void> {
+    async activateSession(wallet: `0x${string}`, address: `0x${string}`, expiresAt: Date, caps: unknown,
+      setup?: { preset: string; targets: unknown }) {
       const w = lc(wallet);
-      const pending = and(eq(s.sessionKeys.walletAddress, w), eq(s.sessionKeys.address, lc(address)), eq(s.sessionKeys.status, "pending"));
-      const [p] = await db.select({ id: s.sessionKeys.id }).from(s.sessionKeys).where(pending);
-      if (!p) throw new Error("no pending session for wallet/address");
-      await db.update(s.sessionKeys).set({ status: "revoked", secretEnc: null })
-        .where(and(eq(s.sessionKeys.walletAddress, w), eq(s.sessionKeys.status, "active")));
-      await db.update(s.sessionKeys).set({ status: "active", expiresAt, caps }).where(eq(s.sessionKeys.id, p.id));
+      return transaction(async tx => {
+        // Serialize both the first enrollment and later renewals for this wallet.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${w}, 0))`);
+        const [pending] = await tx.select({ id: s.sessionKeys.id }).from(s.sessionKeys)
+          .where(and(eq(s.sessionKeys.walletAddress, w), eq(s.sessionKeys.address, lc(address)), eq(s.sessionKeys.status, "pending")))
+          .for("update");
+        if (!pending) return { error: "no pending session", status: 404 } as const;
+        const [live] = await tx.select({ id: s.portfolios.id }).from(s.portfolios)
+          .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
+          .where(and(eq(s.users.walletAddress, w), inArray(s.portfolios.status, ["active", "paused"]))).for("update");
+        if (setup && live) return { error: "portfolio already exists", status: 409 } as const;
+        if (!setup && !live) return { error: "preset required", status: 400 } as const;
+        const portfolioId = live?.id ?? await createPortfolio(await ensureUser(wallet, tx), setup!.preset, setup!.targets, tx);
+        await tx.update(s.sessionKeys).set({ status: "revoked", secretEnc: null })
+          .where(and(eq(s.sessionKeys.walletAddress, w), eq(s.sessionKeys.status, "active")));
+        await tx.update(s.sessionKeys).set({ status: "active", portfolioId, expiresAt, caps }).where(eq(s.sessionKeys.id, pending.id));
+        return { portfolioId };
+      });
     },
 
     // Spec 6.1.6: expired sessions lose their secret.

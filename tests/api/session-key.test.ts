@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { privateKeyToAccount } from "viem/accounts";
@@ -88,6 +89,22 @@ describe("POST /api/session-key", () => {
 });
 
 describe("POST /api/session-key/activate", () => {
+  it("rolls back portfolio creation when the final session write fails", async () => {
+    const { body } = await newKey();
+    await db.execute(sql.raw("alter table session_keys add constraint inject_failure check (status <> 'active')"));
+    await expect(activate(post("/api/session-key/activate", { wallet: W, sessionAddress: body.sessionAddress, preset: "balanced" }))).rejects.toThrow();
+    expect(await db.select().from(s.portfolios)).toHaveLength(0);
+    expect((await db.select().from(s.sessionKeys))[0].status).toBe("pending");
+  });
+
+  it("consumes a pending grant once for concurrent activation requests", async () => {
+    const { body } = await newKey();
+    const request = () => activate(post("/api/session-key/activate", { wallet: W, sessionAddress: body.sessionAddress, preset: "balanced" }));
+    const results = await Promise.all([request(), request()]);
+    expect(results.filter(r => r.status === 200)).toHaveLength(1);
+    expect(results.filter(r => r.headers.has("set-cookie"))).toHaveLength(1);
+    expect(await db.select().from(s.portfolios)).toHaveLength(1);
+  });
   it("409 when the KeyStore does not hold the key; nothing is created", async () => {
     const { body } = await newKey();
     vi.mocked(isSessionValid).mockResolvedValueOnce(false);

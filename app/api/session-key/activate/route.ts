@@ -7,9 +7,6 @@ import { issueAuthCookie } from "@/lib/auth";
 import { getRepo } from "@/lib/db/client";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
-// Postgres unique_violation; drizzle wraps driver errors in `cause`.
-const isUniqueViolation = (e: unknown) => [e, (e as { cause?: unknown })?.cause].some((x) => (x as { code?: string })?.code === "23505");
-
 /**
  * Spec 6.1 step 3: the on-chain grant is the proof of wallet ownership. With `preset` it creates the portfolio
  * (409 if one is live); without it, it renews the session of the existing portfolio.
@@ -31,19 +28,9 @@ export async function POST(req: Request) {
   if (account.address.toLowerCase() !== row.address) return err("session key mismatch", 500);
   if (!(await isSessionValid(wallet, sessionKeyId(account.publicKey)))) return err("session not granted on-chain", 409);
 
-  const live = await repo.getLivePortfolio(wallet);
-  let portfolioId = live?.id;
-  if (preset !== undefined) {
-    if (live) return err("portfolio already exists", 409);
-    try {
-      portfolioId = await repo.createPortfolio(await repo.ensureUser(wallet), preset, PRESETS[preset as PresetId]);
-    } catch (e) {
-      if (isUniqueViolation(e)) return err("portfolio already exists", 409);
-      throw e;
-    }
-  } else if (!live) return err("preset required", 400);
-
-  // Activated after the portfolio check so a refused activate never retires the running session.
-  await repo.activateSession(wallet, sessionAddress, row.expiresAt, row.caps);
-  return Response.json({ portfolioId }, { headers: { "set-cookie": issueAuthCookie(wallet) } });
+  const cookie = issueAuthCookie(wallet);
+  const result = await repo.activateSession(wallet, sessionAddress, row.expiresAt, row.caps,
+    preset === undefined ? undefined : { preset, targets: PRESETS[preset as PresetId] });
+  if (result.error) return err(result.error, result.status);
+  return Response.json({ portfolioId: result.portfolioId }, { headers: { "set-cookie": cookie } });
 }
