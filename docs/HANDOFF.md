@@ -110,6 +110,8 @@ Funded onboarding on production done (2026-12-01) by the user with passkey walle
 
 First allocation (2026-12-01, user-approved): `AGENT_PAUSED=false` on Production only (Preview stays `true`), production redeployed by the user from a clean export, one authenticated tick returned `pending / awaiting_receipt` for portfolio `34fd99f1-bdae-4393-b2a3-6cbfa09d04e4`. Guard batch tx `0xf5302a2e5cfc4bba5b3b052021a8a2653edfedc6b2a1f3383867c7b98344500e` (block 84,233,420) succeeded with tags `altana` + `celo_400e6a5862d6`. Wallet after: 14.705309 USDT, 0.002263 XAUt0, 141.5478 CELO (spent the full $16.18 daily cap). The DB settles the pending legs on the next tick (reconciliation). The GitHub scheduler has no secrets yet, so nothing calls tick automatically.
 
+The first trade settled: a third tick (more than 60 s after the send; `getPendingAttempts` only reconciles attempts older than 60 s) reconciled it and the user saw it on the dashboard. Dashboard reworked for first-time users after a design critique (`829ca53`, `ed89410`, not deployed yet): status sentence (`app/dashboard/summary.ts`), plain access card with Technical details, one activity row per tx, renewal notice in the last 7 days, phone bottom tabs. Checked locally at 390/1440 px with a mocked `/api/portfolio`.
+
 Facts from this session worth keeping:
 - Reads right after a write can hit a lagging RPC node: pin to the receipt block. A Vercel alias can serve the previous deployment for a few seconds after `Aliased`.
 - `vercel env run` (CLI 63.1.0) mis-parses command arguments; never `vercel env pull` into `.env.local` (it holds wallet keys). Pipe secrets into `vercel env add … --sensitive --yes`; CLI 63 stores every variable as Secret.
