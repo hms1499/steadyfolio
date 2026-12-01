@@ -96,13 +96,15 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Next step
 
-Session ended 2026-12-01 with everything committed. Production `https://steadyfolio.vercel.app` runs `30c068e` with `AGENT_PAUSED=true`; agent #10196 is registered. Deadline: Mon 7 Dec 2026 09:00 GMT.
+Session ended 2026-12-01 with everything committed. Production `https://steadyfolio.vercel.app` runs `047d4fa` with **`AGENT_PAUSED=false`** (Preview stays `true`). Nothing calls the tick automatically yet: the GitHub scheduler has no secrets. Agent #10196 is registered; Telegram team alerts are configured. Deadline: Mon 7 Dec 2026 09:00 GMT.
 
-1. ~~Telegram team alert~~ **done 2026-12-01**: bot `@hackerbasee_bot`, private chat of the team member; a direct `sendMessage` test arrived. `TEAM_TELEGRAM_BOT_TOKEN` and `TEAM_TELEGRAM_CHAT_ID` set on Production only (Secret) and production redeployed (`steadyfolio-e9txdb8sl`, revision `a0938a4`, same app code as `30c068e`): pages 200, tick 401 without a token. The authenticated tick was not re-run. No alert has gone through the deployed `teamAlert` yet (only failures trigger it).
-2. **Funded onboarding on production** once the user has ≥30 USDT and ≥19 CELO: create a fresh passkey wallet on `steadyfolio.vercel.app` (not Preview: passkeys bind to the hostname), deposit, preset, approve (3 passkey confirmations: approvals, grant, wildcard removal), activate. Get approval for each exact mainnet action. Then check the stop flow and, with separate approval, a first allocation (needs `AGENT_PAUSED=false` on Production for one tick; Preview must stay paused because it shares the Neon branch).
-3. **Scheduler**: set GitHub Actions secrets `APP_URL=https://steadyfolio.vercel.app` and `TICK_SECRET` (from `.vercel/production-secrets.local`), then unpause Production only after step 2.
-4. **Loops entry (11.2)**: draft with `npx loopshouse@0.7.1 … -e agents-open-for-business` (never `--confirm` without the user approving the exact draft). Known: app URL, guard, agent #10196, agent/payout wallet `0x64ad…ae78`, tag, Altana team wallet `0x9cd5…a4D7`, revoke evidence. Missing from the user: named user, contacts, founder/project X handles, walkthrough video, screenshots. README still needs pilot evidence and the measured fee/attribution notes listed in the status table.
-5. Pilot (Task 12) after steps 1–3.
+1. **Scheduler**: set GitHub Actions secrets `APP_URL=https://steadyfolio.vercel.app` and `TICK_SECRET` (from `.vercel/production-secrets.local`), then watch one scheduled run and the `agent_tick` log. Ask the user first.
+2. **User checks the new dashboard** on the onboarded browser (status sentence, grouped activity, phone tabs); re-run `/impeccable critique` afterwards if wanted.
+3. **Loops entry (11.2)**: draft with `npx loopshouse@0.7.1 … -e agents-open-for-business` (never `--confirm` without the user approving the exact draft). Known: app URL, guard, agent #10196, agent/payout wallet `0x64ad…ae78`, tag, Altana team wallet `0x9cd5…a4D7`, first user wallet `0x45a0…A686` and its tagged txs. Missing from the user: named user, contacts, founder/project X handles, walkthrough video, screenshots. README still needs pilot evidence and the measured fee/attribution notes listed in the status table.
+4. Pilot (Task 12): independent users onboard themselves; the team never funds their wallets.
+5. Stop flow (revoke) is still untested live: it costs a new ~8.5 CELO grant to resume, so test it at the end or on a separate wallet.
+
+Permissions note: the auto-mode classifier blocked `vercel deploy --prod` once and the authenticated production tick `curl`; the user ran them with `!`.
 
 Spike wallet drained (user decision 2026-12-01, untagged by request): owner execute moved 2.847772868454309663 CELO, 0.000346 XAUt0 and 1.543324 USDT to the user's EOA `0x2b33cb68c4d826a4fc36264bcdb46081c99f4f57`, tx `0x810371ce…4f85e9`, fee 0.005888 USDT. The spike wallet keeps 0.044112 USDT; its guard session can no longer trade. The agent EOA `0x64ad…ae78` was not touched (6.61 CELO, 0.17 USDC).
 
