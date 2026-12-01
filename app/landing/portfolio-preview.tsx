@@ -1,15 +1,31 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { ASSETS, PRESETS, type PresetId } from "@/lib/config";
-
 
 const names: Record<PresetId, string> = { defensive: "Defensive", balanced: "Balanced", growth: "Growth" };
 const colors = { USDT: "#373a35", XAUT0: "#d9a441", CELO: "#005fb0" };
 const labels = { USDT: "USDT", XAUT0: "XAUt0", CELO: "CELO" };
 
 export default function PortfolioPreview() {
-  const [preset, setPreset] = useState<PresetId>("balanced");
+  const [preset, setPreset] = useState<PresetId>("defensive");
+  const [manuallySelected, setManuallySelected] = useState(false);
+
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (manuallySelected || preset === "growth" || motion.matches) return;
+
+    const timer = window.setTimeout(() => {
+      if (!motion.matches) setPreset(preset === "defensive" ? "balanced" : "growth");
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [preset, manuallySelected]);
+
+  function selectPreset(id: PresetId) {
+    setManuallySelected(true);
+    setPreset(id);
+  }
+
   const weights = ASSETS.map(asset => (PRESETS[preset][asset] ?? 0) / 100);
   return (
     <section className="sf-panel" id="presets" aria-labelledby="preview-title">
@@ -27,10 +43,10 @@ export default function PortfolioPreview() {
       <div className="sf-controls">
         <div className="sf-selector" role="group" aria-label="Preview a portfolio preset">
           {(Object.keys(names) as PresetId[]).map(id =>
-            <button type="button" key={id} aria-pressed={preset === id} onClick={() => setPreset(id)}>{names[id]}</button>
+            <button type="button" key={id} aria-pressed={preset === id} onClick={() => selectPreset(id)}>{names[id]}</button>
           )}
         </div>
-        <dl className="sf-legend" aria-live="polite" aria-atomic="true">
+        <dl className="sf-legend" aria-live={manuallySelected ? "polite" : "off"} aria-atomic="true">
           {ASSETS.map((asset, i) => <div key={asset}><dt><i style={{ background: colors[asset] }} />{labels[asset]}</dt><dd>{weights[i]}<small>%</small></dd></div>)}
         </dl>
       </div>

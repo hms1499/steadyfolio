@@ -32,6 +32,7 @@
 .sf-plot { display: grid; place-items: center; padding: 9px 10% 2px; background-color: #e8e2d2; background-image: radial-gradient(#c7c0ac 0.75px, transparent 1px); background-size: 12px 12px; border-bottom: 1px solid var(--line); }
 .sf-stack { position: relative; width: min(100%, 380px); aspect-ratio: 1.58; }
 .sf-plate { position: absolute; inset: 0; transform: translateY(calc(-1 * var(--rise))); transition: transform .35s ease; }
+.sf-plate b, .sf-plate span { transition: clip-path .35s ease; }
 .sf-plate > * { position: absolute; inset: 0; }
 .sf-plate i {
   background-color: var(--asset);
@@ -84,4 +85,4 @@
   .sf-actions { gap: 12px; }
   .sf-selector button { font-size: .8rem; }
 }
-@media (prefers-reduced-motion: reduce) { .sf-plate { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sf-plate, .sf-plate > * { transition: none; } }
