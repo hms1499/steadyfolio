@@ -3,7 +3,9 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-11-30, after preparing the unsigned team-wallet Orchestrator removal and baseline swap quotes.
+Last updated: 2026-12-01, after adding the Steadyfolio logo assets.
+
+The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. This design delivery is independent of the existing header and favicon.
 
 ## Status by plan task
 

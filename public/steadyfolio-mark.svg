@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Steadyfolio</title>
+  <g transform="translate(34 34)">
+    <path fill="#BDB199" fill-rule="evenodd" d="M0 42h146v146H0z M7 49v132h132V49z"/>
+    <path fill="#322E25" fill-rule="evenodd" d="M42 0h146v146H42z M49 7v132h132V7z"/>
+    <path fill="#BDB199" d="M28 42h118v118H28z"/>
+    <path fill="#322E25" d="M42 28h118v118H94V94H42z"/>
+    <path fill="#005FB0" d="M42 42h52v52H42z M94 94h52v52H94z"/>
+    <path fill="#005FB0" fill-rule="evenodd" d="M21 21h146v146H21z M28 28v132h132V28z"/>
+  </g>
+</svg>
