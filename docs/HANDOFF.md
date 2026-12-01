@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01, end of session: production at `30c068e`, agent #10196 registered, 214 Vitest tests, lint and build passing.
+Last updated: 2026-12-01: Telegram team alert configured; production at `30c068e` (redeployed as `a0938a4`), agent #10196 registered, 214 Vitest tests, lint and build passing.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -98,7 +98,7 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 Session ended 2026-12-01 with everything committed. Production `https://steadyfolio.vercel.app` runs `30c068e` with `AGENT_PAUSED=true`; agent #10196 is registered. Deadline: Mon 7 Dec 2026 09:00 GMT.
 
-1. **Telegram team alert** (user creates the bot): set `TEAM_TELEGRAM_BOT_TOKEN` and `TEAM_TELEGRAM_CHAT_ID` on Vercel Production, redeploy, send one test alert.
+1. ~~Telegram team alert~~ **done 2026-12-01**: bot `@hackerbasee_bot`, private chat of the team member; a direct `sendMessage` test arrived. `TEAM_TELEGRAM_BOT_TOKEN` and `TEAM_TELEGRAM_CHAT_ID` set on Production only (Secret) and production redeployed (`steadyfolio-e9txdb8sl`, revision `a0938a4`, same app code as `30c068e`): pages 200, tick 401 without a token. The authenticated tick was not re-run. No alert has gone through the deployed `teamAlert` yet (only failures trigger it).
 2. **Funded onboarding on production** once the user has ≥30 USDT and ≥19 CELO: create a fresh passkey wallet on `steadyfolio.vercel.app` (not Preview: passkeys bind to the hostname), deposit, preset, approve (3 passkey confirmations: approvals, grant, wildcard removal), activate. Get approval for each exact mainnet action. Then check the stop flow and, with separate approval, a first allocation (needs `AGENT_PAUSED=false` on Production for one tick; Preview must stay paused because it shares the Neon branch).
 3. **Scheduler**: set GitHub Actions secrets `APP_URL=https://steadyfolio.vercel.app` and `TICK_SECRET` (from `.vercel/production-secrets.local`), then unpause Production only after step 2.
 4. **Loops entry (11.2)**: draft with `npx loopshouse@0.7.1 … -e agents-open-for-business` (never `--confirm` without the user approving the exact draft). Known: app URL, guard, agent #10196, agent/payout wallet `0x64ad…ae78`, tag, Altana team wallet `0x9cd5…a4D7`, revoke evidence. Missing from the user: named user, contacts, founder/project X handles, walkthrough video, screenshots. README still needs pilot evidence and the measured fee/attribution notes listed in the status table.
@@ -148,7 +148,7 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
   - grant/revoke untagged (SDK) and the CELO fee-token cap mismatch are good material for an Altana product review (5,000 XP).
 
 ## Blockers needing the user
-- 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields; Telegram bot for team alerts.
+- 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields.
 
 ## Env vars
 See `.env.example` (all names, comments). Server-only secrets never go to the browser; `NEXT_PUBLIC_ATTRIBUTION_CODE` is the only public one so far.
