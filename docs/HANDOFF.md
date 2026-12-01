@@ -104,6 +104,8 @@ Session ended 2026-12-01 with everything committed. Production `https://steadyfo
 4. **Loops entry (11.2)**: draft with `npx loopshouse@0.7.1 … -e agents-open-for-business` (never `--confirm` without the user approving the exact draft). Known: app URL, guard, agent #10196, agent/payout wallet `0x64ad…ae78`, tag, Altana team wallet `0x9cd5…a4D7`, revoke evidence. Missing from the user: named user, contacts, founder/project X handles, walkthrough video, screenshots. README still needs pilot evidence and the measured fee/attribution notes listed in the status table.
 5. Pilot (Task 12) after steps 1–3.
 
+Spike wallet drained (user decision 2026-12-01, untagged by request): owner execute moved 2.847772868454309663 CELO, 0.000346 XAUt0 and 1.543324 USDT to the user's EOA `0x2b33cb68c4d826a4fc36264bcdb46081c99f4f57`, tx `0x810371ce…4f85e9`, fee 0.005888 USDT. The spike wallet keeps 0.044112 USDT; its guard session can no longer trade. The agent EOA `0x64ad…ae78` was not touched (6.61 CELO, 0.17 USDC).
+
 Facts from this session worth keeping:
 - Reads right after a write can hit a lagging RPC node: pin to the receipt block. A Vercel alias can serve the previous deployment for a few seconds after `Aliased`.
 - `vercel env run` (CLI 63.1.0) mis-parses command arguments; never `vercel env pull` into `.env.local` (it holds wallet keys). Pipe secrets into `vercel env add … --sensitive --yes`; CLI 63 stores every variable as Secret.
