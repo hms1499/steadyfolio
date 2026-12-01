@@ -29,6 +29,7 @@ Steadyfolio: an agent that rebalances a preset USDT / XAUt0 (gold) / CELO portfo
 - Session secrets: generated server-side, sealed with AES-256-GCM, never logged, never returned by an API, never stored in the browser, deleted on revoke/invalid/expiry.
 - The team never sends funds or CELO to user wallets (they would stop counting as independent users).
 - The guard is immutable once deployed: any change to its rules is decided and tested before deploy.
+- Production (`https://steadyfolio.vercel.app`, the free Vercel domain) and Preview share one Neon branch (`steadyfolio-preview`, user decision 2026-12-01). Preview must keep `AGENT_PAUSED=true` while they share it, or its tick would act on real users' portfolios. Never move users to another hostname: their passkeys are bound to it.
 - Never broadcast a mainnet transaction, deploy, or submit/update the hackathon entry without the user's explicit OK for that exact action.
 
 ## Workflow

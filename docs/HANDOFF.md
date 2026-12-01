@@ -88,6 +88,12 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - Grant-step UX pass (2026-12-01, local): the approve screen states up to 3 passkey confirmations, keeps the Orchestrator detail under "Technical details", re-checks every 5 s while a signed step is landing and then activates by itself when nothing is left to sign, and shows plain messages for a cancelled passkey prompt and `below_minimum`. The rehearsal (4 scenarios incl. a long RPC lag) passed; not deployed yet.
 - Still untested: the funded mainnet onboarding (needs ≥30 USDT and ≥19 CELO in a fresh wallet). Before a pilot, pick the production domain once: passkeys are bound to the hostname.
 
+## Production (2026-12-01)
+
+- `https://steadyfolio.vercel.app` (free Vercel domain, public) serves revision `a04f13d` from a clean export (deployment `steadyfolio-gkljs0nb6`). Pages, `agent-registration.json`, holdings and recovery returned 200; the approve page serves the new copy; tick returned 401 without a token.
+- Production env: `CELO_RPC_URL`, `GUARD_ADDRESS`, both attribution codes and `AGENT_PAUSED=true` copied or set; new production-only `AUTH_SECRET`, `SESSION_ENC_KEY`, `TICK_SECRET` (backup in ignored `.vercel/production-secrets.local`). CLI 63 stores every variable as Secret, so values cannot be read back.
+- Production shares the Neon branch `steadyfolio-preview` with Preview (user decision). **Open:** the first `DATABASE_URL` added to Production held a pasted command instead of the pooled URL, so DB writes (tick) failed with 500. It must be replaced with the pooled URL of that branch and production redeployed, then tick with the token must return `[]`.
+
 ## Next step
 
 1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. An approved Codex session sent the 7.1 batch, then stopped on a credit limit before recording it. Do not resume that Codex turn as-is. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
