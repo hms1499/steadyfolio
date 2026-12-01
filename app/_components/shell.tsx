@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { RULES } from "@/lib/config";
 
 const STEPS = [
   { href: "/", title: "Create wallet", sub: "Passkey, no seed phrase" },
@@ -78,4 +79,11 @@ export function PasskeySheet({ text }: { text: string | null }) {
   );
 }
 
-export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 300);
+export function errorText(e: unknown) {
+  const message = e instanceof Error ? e.message : String(e);
+  if ((e instanceof Error && e.name === "NotAllowedError") || /timed out or was not allowed/i.test(message))
+    return "Passkey confirmation was cancelled or timed out. Nothing was signed. Try again when you're ready.";
+  if (message === "below_minimum")
+    return `Your wallet holds less than the $${RULES.minPortfolioUsd} minimum. Add funds on the Deposit step, then continue.`;
+  return message.split("\n")[0].slice(0, 300);
+}

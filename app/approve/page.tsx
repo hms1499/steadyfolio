@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePreset, useWallet } from "@/lib/altana/browser";
 import { awaitingConfirmation, changeSetup, getBrowserSetup, type BrowserSetup } from "@/lib/altana/browser-setup";
 import { PRESETS, RULES } from "@/lib/config";
@@ -22,6 +22,8 @@ export default function Approve() {
   const [setup, setSetup] = useState<BrowserSetup | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [revision, setRevision] = useState(0);
+  // Set while a signed step is still landing on Celo: once it lands with nothing left to sign, setup finishes by itself.
+  const finishWhenLanded = useRef(false);
   useEffect(() => {
     if (wallet === null) router.replace("/");
     if (!wallet) return;
@@ -31,10 +33,21 @@ export default function Approve() {
       if (!alive) return;
       setSetup(state);
       setWaiting(waitingForSignature);
+      if (waitingForSignature) finishWhenLanded.current = true;
+      else if (finishWhenLanded.current && "snapshot" in state) {
+        finishWhenLanded.current = false;
+        const s = state.snapshot;
+        if (state.status === "pending" && s.grant === "valid" && s.limitsMatch && !s.missingApprovals.length && !s.expired) run(false);
+      }
       if (state.status === "none" && preset !== undefined && !(preset && Object.hasOwn(PRESETS, preset))) router.replace("/plan");
     }).catch(e => { if (alive) { setSetup(null); setError(errorText(e)); } });
     return () => { alive = false; };
-  }, [wallet, preset, router, revision]);
+  }, [wallet, preset, router, revision]); // eslint-disable-line react-hooks/exhaustive-deps -- run only reads current state
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setRevision(n => n + 1), 5000);
+    return () => clearTimeout(timer);
+  }, [waiting, revision]);
 
   const snapshot = setup && "snapshot" in setup ? setup.snapshot : null;
   const dailyCap = snapshot ? usd(Number(snapshot.maxNotionalPerDayUsdt) / 1e6)
@@ -48,12 +61,17 @@ export default function Approve() {
       if (removing && destination === "/") setRemoved(true);
       else router.replace(destination);
     }
-    catch (e) { setError(errorText(e)); }
+    catch (e) {
+      const text = errorText(e);
+      // A step that is signed but not visible yet is not an error: the page re-checks until it lands.
+      if (/^(Waiting for|A signed step)/.test(text)) finishWhenLanded.current = true;
+      else setError(text);
+    }
     finally { setWorking(false); setBusy(null); setRevision(n => n + 1); }
   }
   const closing = setup?.status === "closing";
   const blocked = closing || snapshot?.expired || snapshot?.grant === "mismatch";
-  const statusText = waiting ? "A signed wallet step is awaiting confirmation. Check status again before continuing."
+  const statusText = waiting ? "Waiting for your last confirmation to land on Celo. This page checks again every few seconds."
     : closing ? "Removal is in progress. Continue to remove the remaining permissions."
     : snapshot?.expired ? "Setup expired. Remove the remaining access before starting again."
     : snapshot?.grant === "mismatch" ? "A session exists with different permissions. Steadyfolio has not activated the agent. Remove this access."
@@ -85,8 +103,11 @@ export default function Approve() {
         <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Raise its own limits.</span></div>
       </div>
       <p className="muted" style={{ fontSize: 12 }}>Every swap must stay close to the 30-minute average price. If the price is off, the swap is cancelled and retried an hour later.</p>
-      <p className="micro">Altana&apos;s SDK adds a permission on its Orchestrator contract to every session. A final passkey step removes it, and Steadyfolio checks the permissions on-chain before activation. If anything else differs, setup stops and you can revoke access.</p>
-      <p className="micro">Your passkey confirms guard approvals, the session grant and that final step. Each new registration costs about 8.5 CELO. You can return here to finish setup.</p>
+      <p className="micro">You&apos;ll confirm with your passkey up to 3 times: allow the guard, grant the agent&apos;s access, then lock that access to the guard only. Each new registration costs about 8.5 CELO. You can return here to finish setup.</p>
+      <details>
+        <summary className="micro">Technical details</summary>
+        <p className="micro">Altana&apos;s SDK adds an any-function permission on its Orchestrator contract to every session. The third confirmation removes it (<code>setCanExecute(…, false)</code>). Steadyfolio checks the session&apos;s permissions on-chain before activation; if anything else differs, setup stops and you can revoke access.</p>
+      </details>
       {statusText && <p role="status">{statusText}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!blocked && <button className="btn" type="button" disabled={!setup || working || waiting} onClick={() => run(false)}>
