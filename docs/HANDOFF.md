@@ -3,11 +3,13 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01, after pushing main and verifying the logo on Vercel Preview.
+Last updated: 2026-12-01, after preparing landing page mockups for review.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
 The [protected logo Preview](https://steadyfolio-riht8tr59-hms1499s-projects.vercel.app) is Ready at application revision `9cd75d1` with `AGENT_PAUSED=true`. The deployed home and dashboard both returned HTTP 200 and referenced the new header mark and favicon. Both served assets matched the committed files byte for byte.
+
+The proposed public landing page precedes passkey onboarding. [Desktop](design/landing/desktop.png) and [mobile](design/landing/mobile.png) are static design drafts awaiting user approval. The portfolio preview illustrates the Balanced preset.
 
 ## Status by plan task
 
