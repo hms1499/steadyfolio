@@ -20,6 +20,7 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
 
 vi.mock("@/lib/chain/setup", () => ({
   readGrant: vi.fn(async () => "valid"),
+  atLatestBlock: (read: (block: bigint) => Promise<unknown>) => read(100n),
   readSetupState: vi.fn(async () => ({ grant: "valid", missingApprovals: [], approvedTokens: [], limitsMatch: true, expired: false })),
 }));
 vi.mock("@/lib/chain/client", () => ({ publicClient: { getBlockNumber: async () => 100n } }));

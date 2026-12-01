@@ -65,4 +65,10 @@ describe("on-chain onboarding checks", () => {
     rpc.getCode.mockRejectedValue(new Error("RPC offline"));
     await expect(readSetupState(setup)).rejects.toThrow("RPC offline");
   });
+  it("retries once when a load-balanced node does not have the pinned block yet", async () => {
+    const read = rpc.readContract.getMockImplementation()!;
+    rpc.readContract.mockImplementationOnce(async () => { throw new Error("block is out of range"); }).mockImplementation(read);
+    expect((await readSetupState(setup)).grant).toBe("valid");
+    expect(rpc.getBlockNumber).toHaveBeenCalledTimes(2);
+  });
 });

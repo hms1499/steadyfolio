@@ -3,8 +3,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { isSessionValid, sessionKeyId } from "@/lib/chain/reads";
 import { setupSnapshot } from "@/lib/altana/setup-state";
 import { setupId } from "@/lib/altana/setup-cookie";
-import { readGrant } from "@/lib/chain/setup";
-import { publicClient } from "@/lib/chain/client";
+import { atLatestBlock, readGrant } from "@/lib/chain/setup";
 import type { SpendCapJson } from "@/lib/altana/session";
 import { PRESETS, type PresetId } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
@@ -45,8 +44,8 @@ export async function POST(req: Request) {
   } else {
     const guard = process.env.GUARD_ADDRESS as `0x${string}` | undefined;
     if (!guard) return err("server misconfigured", 500);
-    const grant = await readGrant(wallet, account.publicKey, guard, Math.floor(row.expiresAt.getTime() / 1000),
-      row.caps as SpendCapJson[], await publicClient.getBlockNumber());
+    const expiry = Math.floor(row.expiresAt.getTime() / 1000);
+    const grant = await atLatestBlock(block => readGrant(wallet, account.publicKey, guard, expiry, row.caps as SpendCapJson[], block));
     if (grant === "wildcard") return err(NOT_NARROWED, 409);
     if (grant !== "valid") return err("on-chain grant differs from the requested permissions", 409);
   }

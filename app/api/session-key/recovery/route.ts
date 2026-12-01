@@ -21,7 +21,8 @@ export async function GET(req: Request) {
   if (row.status === "active") return reply({ status: "active" });
   try {
     return reply({ status: row.setup?.closing ? "closing" : "pending", snapshot: await setupSnapshot(row) });
-  } catch {
+  } catch (e) {
+    console.error(`[recovery] snapshot failed: ${(e as Error).message}`);
     return reply({ error: "Could not verify permissions on Celo. Check status again." }, 503);
   }
 }

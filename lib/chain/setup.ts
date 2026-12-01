@@ -47,8 +47,18 @@ export type SetupDescriptor = {
   wallet: Hex; guard: Hex; sessionPublicKey: Hex; expiry: number; caps: SpendCapJson[]; maxNotionalPerDayUsdt: string;
 };
 
-export async function readSetupState(s: SetupDescriptor) {
-  const blockNumber = await publicClient.getBlockNumber({ cacheTime: 0 });
+/** Pinned reads at the latest block, retried once: a load-balanced RPC can name a block that the node serving the next call lacks ("block is out of range"). */
+export async function atLatestBlock<T>(read: (blockNumber: bigint) => Promise<T>): Promise<T> {
+  try { return await read(await publicClient.getBlockNumber({ cacheTime: 0 })); }
+  catch {
+    await new Promise(r => setTimeout(r, 1000));
+    return read(await publicClient.getBlockNumber({ cacheTime: 0 }));
+  }
+}
+
+export const readSetupState = (s: SetupDescriptor) => atLatestBlock(blockNumber => readSetupStateAt(s, blockNumber));
+
+async function readSetupStateAt(s: SetupDescriptor, blockNumber: bigint) {
   const tokens = ASSETS.map(a => TOKENS[a].address);
   const [allowances, limits, grant] = await Promise.all([
     publicClient.multicall({ blockNumber, allowFailure: false, contracts: tokens.map(address => ({
