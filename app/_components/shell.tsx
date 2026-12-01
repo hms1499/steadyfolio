@@ -24,7 +24,8 @@ export function TopBar({ right }: { right?: ReactNode }) {
 
 /** Onboarding frame: mobile progress segments, desktop step rail, Back to the previous step. */
 export function Onboarding({ step, children }: { step: 1 | 2 | 3 | 4; children: ReactNode }) {
-  const prev = step > 1 ? STEPS[step - 2] : null;
+  // Step 01 goes back to the home page, so every step starts at the same height.
+  const prev = step > 1 ? STEPS[step - 2] : { href: "/" };
   return (
     <>
       <TopBar right={<span className="eyebrow">[ 0{step} / 04 ]</span>} />
@@ -53,7 +54,7 @@ export function Onboarding({ step, children }: { step: 1 | 2 | 3 | 4; children: 
           <p className="muted" style={{ fontSize: 12 }}>Non-custodial: your funds never leave your own wallet. No returns are promised.</p>
         </aside>
         <main className="page stack">
-          {prev && <div><Link href={prev.href} className="back"><span aria-hidden="true">←</span>Back</Link></div>}
+          <div><Link href={prev.href} className="back"><span aria-hidden="true">←</span>Back</Link></div>
           {children}
         </main>
       </div>

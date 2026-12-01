@@ -13,7 +13,7 @@ export default function Landing() {
     <div className="sf-page">
       <header className="sf-header">
         <a className="sf-brand" href="#top" aria-label="Steadyfolio home">
-          <Image src="/steadyfolio-mark.svg" width={44} height={44} alt="" />STEADYFOLIO
+          <Image src="/steadyfolio-mark.svg" width={32} height={32} alt="" />STEADYFOLIO
         </a>
         <nav aria-label="Main navigation">
           <a href="#how">How it works</a>

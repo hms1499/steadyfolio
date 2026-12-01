@@ -5,6 +5,7 @@
   --gold: #d9a441;
   --mono: var(--font-plex), ui-monospace, monospace;
   --pixel: var(--font-pixel), var(--mono);
+  --gutter: 16px; /* one page edge for the landing page, top bar, step rail and pages */
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #161a15; --fg: #e7dfca; --card: #1c211a; --surface: #20261e; --pop: #252c22; --muted-bg: #2a3127;
@@ -63,30 +64,30 @@ a:hover { color: var(--fg); }
 .meter > b { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--fg); }
 
 /* Shell */
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px var(--gutter); border-bottom: 1px solid var(--line); background: var(--surface); }
 .logo { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; }
 .logo b { font: 700 20px var(--pixel); letter-spacing: .5px; }
-.segs { display: flex; gap: 4px; padding: 10px 16px 0; }
+.segs { display: flex; gap: 4px; padding: 10px var(--gutter) 0; }
 .segs span { flex: 1; height: 3px; background: var(--line); }
 .segs span.on { background: var(--spot); }
-.page { width: 100%; max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
+.page { width: 100%; max-width: 560px; margin: 0 auto; padding: 24px var(--gutter) 48px; }
 .onb { display: block; }
 .rail { display: none; }
 .dash { display: grid; gap: 16px; }
 .qr { display: none; image-rendering: pixelated; }
 
 @media (min-width: 900px) {
-  .top { padding: 14px 32px; }
+  :root { --gutter: 32px; }
   .segs { display: none; }
   .onb { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: calc(100dvh - 58px); }
-  .rail { display: flex; flex-direction: column; gap: 24px; padding: 32px 24px; border-right: 1px solid var(--line); background: var(--surface); }
+  .rail { display: flex; flex-direction: column; gap: 24px; padding: 32px var(--gutter); border-right: 1px solid var(--line); background: var(--surface); }
   .rail nav { display: flex; flex-direction: column; gap: 4px; }
   .step { display: flex; gap: 12px; padding: 10px 12px; border: 1px solid transparent; color: var(--muted); }
   .step[aria-current="step"] { border-color: var(--spot); background: var(--pop); color: var(--fg); }
   .step.done { color: var(--fg); }
   .step .n { width: 24px; font: 500 12px var(--mono); color: var(--spot); }
   .onb .page { max-width: 720px; margin: 0; padding: 48px clamp(20px, 5vw, 72px); }
-  .page.wide { max-width: 1200px; padding: 32px; }
+  .page.wide { max-width: 1200px; padding: 32px var(--gutter); }
   .dash { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
   .qr { display: block; }
 }
