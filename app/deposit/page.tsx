@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { renderSVG } from "uqr";
 import { useWallet } from "@/lib/altana/browser";
 import { ONBOARDING_CELO, RULES, TOKENS } from "@/lib/config";
 import { amount, raw, useHoldings } from "../_components/data";
@@ -17,6 +19,9 @@ export default function Deposit() {
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (wallet === null) router.replace("/"); }, [wallet, router]);
 
+  // Plain address: exchange withdrawal scanners accept it, unlike ethereum: URIs.
+  const qr = useMemo(() => wallet && "data:image/svg+xml;utf8," + encodeURIComponent(
+    renderSVG(wallet.address, { border: 2, blackColor: "#322e25", whiteColor: "#fff7e9" })), [wallet]);
   const usdtOk = raw(data, "USDT") >= MIN_USDT_RAW;
   const celoOk = raw(data, "CELO") >= ONBOARDING_CELO;
   const copy = async () => {
@@ -32,6 +37,7 @@ export default function Deposit() {
       <div className="card">
         <div className="bar"><span><b>&gt;_</b> your.wallet</span><span className="micro">Celo · 42220</span></div>
         <div className="pad stack tight">
+          {qr && <Image className="qr" src={qr} alt="QR code of your wallet address" width={168} height={168} unoptimized />}
           <p className="addr">{wallet?.address ?? "…"}</p>
           <button className="btn ghost compact" type="button" onClick={copy} disabled={!wallet}>
             <span>{copied ? "Copied" : "Copy address"}</span><span aria-hidden="true">⧉</span>
