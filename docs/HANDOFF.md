@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01, after verifying the landing page animation on Vercel Preview.
+Last updated: 2026-12-01, after adding dashboard notices (local build, 203 Vitest tests and lint passed; not deployed).
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -33,7 +33,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Deployed to Vercel Preview with AGENT_PAUSED=true. The authenticated paused tick returned HTTP 200 with an empty report. The pilot scheduler is not configured. |
 | 8 APIs + client call builders | done | `app/api/*`, `lib/altana/client.ts`. `POST /api/session-key` also returns `guard` and `maxNotionalPerDayUsdt` (decimal string, USDT raw) for the onboarding batch. |
 | 9 Notifications + team alerts | done | `lib/notify/messages.ts`, `lib/notify/alert.ts` (Telegram; logs to stderr if env missing). Manual check in preview pending. |
-| 10 UI | main screens implemented | Onboarding, dashboard, owner actions (`app/dashboard/actions.tsx`), `POST /api/withdraw-plan`, `session_keys.public_key` (migration 0002). Checked locally at 390/1440 px; nothing run on mainnet yet (needs 3.6 + DB + user). Public-key revoke worked in the headless spike. Deposit QR and dashboard notifications remain open. |
+| 10 UI | main screens implemented | Onboarding, dashboard, owner actions (`app/dashboard/actions.tsx`), `POST /api/withdraw-plan`, `session_keys.public_key` (migration 0002). Checked locally at 390/1440 px; nothing run on mainnet yet (needs 3.6 + DB + user). Public-key revoke worked in the headless spike. Dashboard shows non-trade notices (`20997d0`). Deposit QR remains open. |
 | 11.1 ERC-8004 | route + script done, **not registered** | `app/agent-registration.json/route.ts` (reads `AGENT_ID` env). `scripts/register-agent.mts`: dry run by default, `--send` broadcasts (user runs it, after the app is deployed). Then set `AGENT_ID` on Vercel. |
 | 11.2 README / submission | README drafted | `README.md` is judge-facing; guard address is present. Add app URL, agent ID and pilot evidence. Align deposit guidance (≥19 CELO), agent relay fees (USDT) and attribution exceptions (deploy, grant, revoke) with measured behavior. Loops entry not created. |
 | 12 Pilot | not started | User-led. |
@@ -109,7 +109,6 @@ UI notes: Cache Components is on (`next.config.ts`), so client pages must not re
 3. `POST /api/session-key/activate` requires matching on-chain permissions and guard configuration for the original setup. A mismatched grant can be revoked from the same screen.
 
 ### Known gaps to decide while building
-- Dashboard activity: `/api/portfolio` returns trades but not notifications.
 - No sign-in for a returning user on a new device: the auth cookie only comes from activate.
 - QR code on deposit: no QR library installed; mockup's desktop shows one.
 
