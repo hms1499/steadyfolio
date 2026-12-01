@@ -9,12 +9,14 @@ import { TopBar } from "../_components/shell";
 import { OwnerActions } from "./actions";
 
 type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
+type Notice = { id: string; body: string; createdAt: string };
 type Portfolio = {
   portfolio: { id: string; preset: string; status: "active" | "paused" | "revoked"; lastRebalanceAt: string | null };
   totalUsd: number;
   weights: Partial<Record<AssetId, number>>;
   targets: Partial<Record<AssetId, number>>;
   trades: Trade[];
+  notifications: Notice[];
   session: { address: string; publicKey: `0x${string}` | null; status: string; expiresAt: string | null } | null;
   limits: { remainingNotionalUsd: number; swapsLeft: number; limitsSet: boolean };
   needsLimitUpdate: boolean;
@@ -110,6 +112,13 @@ export default function Dashboard() {
               <div className="card">
                 <div className="bar"><span><b>&gt;_</b> activity.log</span><span className="micro">{data.trades.length} trades</span></div>
                 {data.trades.length === 0 && <p className="pad muted">No trades yet. The agent checks every 15 minutes; the first one buys your target mix.</p>}
+                {/* shortcut: trade notices repeat the trade rows (they carry the tx link); add a kind column if more notice types appear */}
+                {data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")).map((n) => (
+                  <div key={n.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
+                    <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(n.createdAt)}</span><span className="chip">NOTICE</span></span>
+                    <span style={{ whiteSpace: "pre-line" }}>{n.body}</span>
+                  </div>
+                ))}
                 {data.trades.map((t) => (
                   <div key={t.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
                     <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(t.createdAt)}</span><span className={`chip ${t.status === "ok" ? "ok" : t.status === "failed" ? "warn" : ""}`}>{t.status.toUpperCase()}</span></span>

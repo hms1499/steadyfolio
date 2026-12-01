@@ -95,6 +95,11 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
       return db.select().from(s.trades).where(eq(s.trades.portfolioId, portfolioId)).orderBy(desc(s.trades.createdAt)).limit(limit);
     },
 
+    async recentNotifications(userId: string, limit = 20) {
+      return db.select({ id: s.notifications.id, body: s.notifications.body, createdAt: s.notifications.createdAt })
+        .from(s.notifications).where(eq(s.notifications.userId, userId)).orderBy(desc(s.notifications.createdAt)).limit(limit);
+    },
+
     async activateSession(wallet: `0x${string}`, address: `0x${string}`, expiresAt: Date, caps: unknown,
       setup?: { preset: string; targets: unknown }) {
       const w = lc(wallet);

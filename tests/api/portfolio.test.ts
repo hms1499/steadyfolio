@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { capsFor } from "@/lib/altana/client";
 import { capsToJson } from "@/lib/altana/session";
 import { issueAuthCookie } from "@/lib/auth";
@@ -67,6 +68,18 @@ describe("/api/portfolio", () => {
     expect(b.limits).toEqual({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true });
     expect(b.trades).toEqual([]);
     expect(b.needsLimitUpdate).toBe(false);
+  });
+
+  it("GET returns the user's notifications, newest first", async () => {
+    const [u] = await db.select().from(s.users);
+    await repo.addNotification(u.id, "first");
+    await repo.addNotification(u.id, "second");
+    const other = await repo.ensureUser("0x3333333333333333333333333333333333333333");
+    await repo.addNotification(other, "not yours");
+    await db.update(s.notifications).set({ createdAt: new Date("2026-01-01Z") }).where(eq(s.notifications.body, "first"));
+    const b = await (await get()).json();
+    expect(b.notifications.map((n: { body: string }) => n.body)).toEqual(["second", "first"]);
+    expect(Object.keys(b.notifications[0]).sort()).toEqual(["body", "createdAt", "id"]);
   });
 
   it("needsLimitUpdate once total value > 1.5 × value at grant", async () => {

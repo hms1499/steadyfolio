@@ -15,7 +15,9 @@ export async function GET(req: Request) {
   const repo = getRepo();
   const portfolio = await repo.getLivePortfolio(wallet);
   if (!portfolio) return err("no portfolio", 404);
-  const [session, trades] = await Promise.all([repo.getActiveSession(wallet), repo.recentTrades(portfolio.id)]);
+  const [session, trades, notifications] = await Promise.all([
+    repo.getActiveSession(wallet), repo.recentTrades(portfolio.id), repo.recentNotifications(portfolio.userId),
+  ]);
 
   let holdings, prices, limits;
   try {
@@ -36,6 +38,7 @@ export async function GET(req: Request) {
     weights: weightsBps(inv, prices),
     targets: portfolio.targets,
     trades,
+    notifications,
     // Public fields only: secret_enc never leaves the server.
     session: session ? { address: session.address, publicKey: session.publicKey, status: session.status, expiresAt: session.expiresAt, caps: session.caps } : null,
     limits,
