@@ -396,7 +396,8 @@ const steps: Record<string, () => Promise<void>> = {
     const entries = packed.map((p) => ({ target: `0x${p.slice(2, 42)}` as Hex, selector: `0x${p.slice(58, 66)}` as Hex }));
     const wildcard = entries.find((e) => e.target.toLowerCase() === orchestrator.toLowerCase() && e.selector === ANY_SELECTOR);
     out("current session permissions", { block, wallet: w, keyHash, expiry, orchestrator, entries, wildcardPresent: !!wildcard });
-    if (!wildcard) return;
+    // --quote-anyway: check that renewals, which always send this call, do not fail once the entry is gone.
+    if (!wildcard && process.argv[3] !== "--quote-anyway") return;
     const call: Call = { to: w, value: 0n,
       data: encodeFunctionData({ abi: accountAbi, functionName: "setCanExecute", args: [keyHash, orchestrator, ANY_SELECTOR, false] }) };
     const calls = tagged([call], CODE, { session: false });
