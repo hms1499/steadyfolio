@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { accessNotice, daysLeft, driftText, groupTrades, statusLine, type Portfolio, type Trade } from "@/app/dashboard/summary";
+
+const NOW = Date.parse("2026-12-01T14:00:00Z");
+const trade = (p: Partial<Trade>): Trade => ({
+  id: "t", txHash: "0xaa", asset: "XAUT0", side: "buy", usd: 8, feeUsd: null, reason: "initial", status: "ok", error: null,
+  createdAt: "2026-12-01T13:37:00Z", ...p,
+});
+const base = (p: Partial<Portfolio> = {}): Portfolio => ({
+  portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: "2026-12-01T13:37:00Z" },
+  holdings: { USDT: "14705309", XAUT0: "2263", CELO: "141547831723340368251" },
+  totalUsd: 31.28, weights: { USDT: 4000, XAUT0: 3000, CELO: 3000 }, targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 },
+  trades: [trade({})], notifications: [],
+  session: { address: "0xs", publicKey: null, status: "active", expiresAt: "2026-12-31T13:53:31Z" },
+  limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true }, needsLimitUpdate: false, guard: null, ...p,
+});
+const drifted = { USDT: 4701, XAUT0: 2639, CELO: 2660 };
+
+describe("statusLine", () => {
+  it("is calm when the mix is within the drift band", () => {
+    expect(statusLine(base(), NOW)).toEqual({ tone: "ok", text: expect.stringMatching(/^On target\. .*more than 5% off target\.$/) });
+  });
+  it("explains a used daily limit instead of showing an error", () => {
+    const s = statusLine(base({ weights: drifted, limits: { remainingNotionalUsd: 0, swapsLeft: 22, limitsSet: true } }), NOW);
+    expect(s.tone).toBe("ok");
+    expect(s.text).toMatch(/^Today's trading limit is used\. The agent continues toward your Balanced mix after it resets at .+\.$/);
+  });
+  it("explains the pause between rebalances", () => {
+    const s = statusLine(base({ weights: drifted }), NOW);
+    expect(s.text).toMatch(/^Rebalanced at .+\. The agent waits 1 hour between rebalances/);
+  });
+  it("says the next check will trade once the pause is over", () => {
+    expect(statusLine(base({ weights: drifted }), NOW + 2 * 3600_000).text).toMatch(/^Off target\. The agent rebalances on its next check/);
+    const fresh = base({ weights: { USDT: 10000 }, trades: [], portfolio: { id: "p", preset: "growth", status: "active", lastRebalanceAt: null } });
+    expect(statusLine(fresh, NOW).text).toMatch(/^Starting\. The agent buys your Growth mix on its next check/);
+  });
+  it("puts a pending trade, a pause, a stop and a small portfolio first", () => {
+    expect(statusLine(base({ weights: drifted, trades: [trade({ status: "pending" })] }), NOW).text).toMatch(/^Confirming a trade on Celo/);
+    expect(statusLine(base({ totalUsd: 12, weights: drifted }), NOW).text).toMatch(/^Waiting for funds\. .*at least \$30/);
+    expect(statusLine(base({ portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null } }), NOW))
+      .toEqual({ tone: "wait", text: expect.stringMatching(/^Paused\./) });
+    expect(statusLine(base({ session: null }), NOW)).toEqual({ tone: "stop", text: expect.stringMatching(/^Stopped\. .*funds stay in your wallet\.$/) });
+  });
+});
+
+describe("driftText", () => {
+  it("reads as plain over/under, on target inside half a percent", () => {
+    expect(driftText(701)).toBe("7.0% over target");
+    expect(driftText(-361)).toBe("3.6% under target");
+    expect(driftText(-40)).toBe("on target");
+  });
+});
+
+describe("groupTrades", () => {
+  it("merges the legs of one transaction and counts its fee once", () => {
+    const groups = groupTrades([
+      trade({ id: "a", usd: 8.25, feeUsd: 0.0059 }), trade({ id: "b", asset: "CELO", usd: 7.93 }),
+      trade({ id: "c", txHash: null, status: "failed", error: "price moved", reason: "drift" }),
+    ]);
+    expect(groups.map(g => [g.legs.length, g.feeUsd, g.status, g.initial])).toEqual([[2, 0.0059, "ok", true], [1, null, "failed", false]]);
+  });
+});
+
+describe("access", () => {
+  it("counts whole days left and warns only in the last week", () => {
+    const s = base().session!;
+    expect(daysLeft(s.expiresAt, NOW)).toBe(30);
+    expect(accessNotice(base(), NOW)).toBeNull();
+    const late = NOW + 26 * 86400_000;
+    expect(daysLeft(s.expiresAt, late)).toBe(4);
+    expect(accessNotice(base(), late)).toMatch(/^Agent access ends in 4 days\. .*about 9\.5 CELO .*you have 141\.5 CELO\)\.$/);
+    expect(accessNotice(base({ holdings: { CELO: "3000000000000000000" } }), late)).toMatch(/Deposit about 6\.5 CELO first\.$/);
+  });
+});
