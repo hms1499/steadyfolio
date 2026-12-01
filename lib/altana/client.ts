@@ -1,9 +1,9 @@
-import type { Call, GrantSessionOptions } from "@altananetwork/sdk";
-import { encodeFunctionData, erc20Abi, getAddress, maxUint256, parseUnits } from "viem";
+import { keyHashForSessionOrKey, type Call, type GrantSessionOptions } from "@altananetwork/sdk";
+import { encodeFunctionData, erc20Abi, getAddress, maxUint256, parseAbi, parseUnits } from "viem";
 import { publicKeyToAddress } from "viem/accounts";
 import type { GuardCall } from "@/lib/altana/server";
 import { guardAbi } from "@/lib/chain/guardAbi";
-import { ASSETS, RULES, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, ASSETS, RULES, TOKENS } from "@/lib/config";
 import { investable, totalUsd, type Holdings, type Prices } from "@/lib/rebalance/weights";
 import { sessionPermissions, tagged, type SpendCap } from "./session";
 
@@ -64,6 +64,14 @@ export function buildSessionGrant(a: { sessionAddress: Hex; sessionPublicKey: He
     expiry: a.expiry,
     sessionSigner: { type: "privateKey", address, publicKey: a.sessionPublicKey, signDigest: async () => { throw new Error("the session key is held by the server"); } },
   };
+}
+
+const setCanExecuteAbi = parseAbi(["function setCanExecute(bytes32 keyHash, address target, bytes4 fnSel, bool can)"]);
+
+/** Owner self-call removing the Orchestrator wildcard the SDK adds to every grant (the relay works without it, 2026-12-01). */
+export function buildNarrowSessionCalls(a: { wallet: Hex; sessionPublicKey: Hex }): readonly Call[] {
+  return ownerTagged([{ to: a.wallet, value: 0n, data: encodeFunctionData({ abi: setCanExecuteAbi, functionName: "setCanExecute",
+    args: [keyHashForSessionOrKey(a.sessionPublicKey), ALTANA_ORCHESTRATOR, ANY_SELECTOR, false] }) }]);
 }
 
 export function buildStopCalls(a: { guard: Hex; tokens: Hex[] }): readonly Call[] {

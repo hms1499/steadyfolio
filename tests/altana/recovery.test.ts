@@ -11,7 +11,7 @@ const snapshot: SetupSnapshot = {
 function scenario(...states: SetupSnapshot[]) {
   return {
     read: vi.fn(async () => states.length > 1 ? states.shift()! : states[0]),
-    approve: vi.fn(async () => {}), grant: vi.fn(async () => {}), activate: vi.fn(async () => {}),
+    approve: vi.fn(async () => {}), grant: vi.fn(async () => {}), narrow: vi.fn(async () => {}), activate: vi.fn(async () => {}),
     revoke: vi.fn(async () => {}), clear: vi.fn(async () => {}), finish: vi.fn(async () => {}),
   };
 }
@@ -29,6 +29,20 @@ describe("recovering onboarding", () => {
     expect(d.approve).not.toHaveBeenCalled();
     expect(d.grant).not.toHaveBeenCalled();
     expect(d.activate).toHaveBeenCalledOnce();
+  });
+  it("narrows the SDK-added Orchestrator wildcard after the grant, then activates", async () => {
+    const d = scenario(snapshot, { ...snapshot, grant: "wildcard" }, { ...snapshot, grant: "valid" });
+    await resumeSetup(d);
+    expect(d.grant).toHaveBeenCalledOnce();
+    expect(d.narrow).toHaveBeenCalledOnce();
+    expect(d.activate).toHaveBeenCalledOnce();
+  });
+  it("a returning user with a wildcard grant only narrows, and waits if it is not visible yet", async () => {
+    const d = scenario({ ...snapshot, grant: "wildcard" });
+    await expect(resumeSetup(d)).rejects.toThrow(/confirm/);
+    expect(d.grant).not.toHaveBeenCalled();
+    expect(d.narrow).toHaveBeenCalledOnce();
+    expect(d.activate).not.toHaveBeenCalled();
   });
   it("blocks an overprivileged grant before signing or activating", async () => {
     const d = scenario({ ...snapshot, grant: "mismatch" });
@@ -60,6 +74,12 @@ describe("signed step reconciliation", () => {
     expect(storage.removeItem).not.toHaveBeenCalled();
     expect(await awaitingConfirmation({ ...snapshot, grant: "mismatch" })).toBe(false);
     expect(storage.removeItem).toHaveBeenCalledOnce();
+  });
+
+  it("a signed narrow step stays pending until the wildcard is gone", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => "narrow", removeItem: vi.fn() });
+    expect(await awaitingConfirmation({ ...snapshot, grant: "wildcard" })).toBe(true);
+    expect(await awaitingConfirmation({ ...snapshot, grant: "valid" })).toBe(false);
   });
 
   it("releases a pending owner signature only on an authoritative terminal relay failure", async () => {

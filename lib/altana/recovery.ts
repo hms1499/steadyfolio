@@ -1,18 +1,21 @@
 import type { Hex } from "viem";
 import type { PresetId } from "@/lib/config";
+import type { GrantState } from "@/lib/chain/setup";
 import type { SpendCapJson } from "./session";
 
 export type SetupSnapshot = {
   wallet: Hex; preset: PresetId; guard: Hex; maxNotionalPerDayUsdt: string;
   sessionAddress: Hex; sessionPublicKey: Hex; caps: SpendCapJson[]; expiry: number;
   missingApprovals: Hex[]; approvedTokens: Hex[]; limitsMatch: boolean;
-  grant: "absent" | "valid" | "mismatch"; expired: boolean;
+  grant: GrantState; expired: boolean;
 };
 
 export async function resumeSetup(d: {
   read(): Promise<SetupSnapshot>;
   approve(s: SetupSnapshot): Promise<void>;
   grant(s: SetupSnapshot): Promise<void>;
+  /** Owner batch removing the SDK-added Orchestrator wildcard. */
+  narrow(s: SetupSnapshot): Promise<void>;
   activate(s: SetupSnapshot): Promise<void>;
 }) {
   let s = await d.read();
@@ -31,8 +34,14 @@ export async function resumeSetup(d: {
     await d.grant(s);
     s = await d.read();
     check(s);
-    if (s.grant !== "valid") throw new Error("Waiting for the session grant to confirm. Check status again.");
+    if (s.grant === "absent") throw new Error("Waiting for the session grant to confirm. Check status again.");
   }
+  if (s.grant === "wildcard") {
+    await d.narrow(s);
+    s = await d.read();
+    check(s);
+  }
+  if (s.grant !== "valid") throw new Error("Waiting for the session permissions to confirm. Check status again.");
   await d.activate(s);
 }
 

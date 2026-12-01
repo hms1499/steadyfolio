@@ -1,6 +1,6 @@
 import { RELAY_URL, signerFromPasskey } from "@altananetwork/sdk";
 import type { Hex } from "viem";
-import { buildOnboardingCalls, buildSessionGrant, buildStopCalls } from "./client";
+import { buildNarrowSessionCalls, buildOnboardingCalls, buildSessionGrant, buildStopCalls } from "./client";
 import { capsFromJson, type SpendCap } from "./session";
 import { altana, type StoredWallet } from "./browser";
 import { removeSetup, resumeSetup, type SetupSnapshot } from "./recovery";
@@ -27,7 +27,7 @@ export async function setupDestination(wallet: Hex) {
   return state.status === "none" ? "/deposit" : "/approve";
 }
 
-type Operation = "approve" | "grant" | "revoke" | "clear";
+type Operation = "approve" | "grant" | "narrow" | "revoke" | "clear";
 const markerKey = (s: SetupSnapshot) => "steadyfolio.signed." + s.sessionAddress.toLowerCase();
 
 // Save only the operation name once the passkey actually signed, before returning the assertion to the relay.
@@ -43,7 +43,7 @@ export async function awaitingConfirmation(s: SetupSnapshot) {
   const [op, callsId] = (localStorage.getItem(markerKey(s)) ?? "").split("/");
   if (!op) return false;
   const visible = (op === "approve" && !s.missingApprovals.length && s.limitsMatch)
-    || (op === "grant" && s.grant !== "absent") || (op === "revoke" && s.grant === "absent")
+    || (op === "grant" && s.grant !== "absent") || (op === "narrow" && s.grant !== "wildcard") || (op === "revoke" && s.grant === "absent")
     || (op === "clear" && !s.approvedTokens.length);
   let failed = false;
   if (!visible && callsId) {
@@ -85,9 +85,11 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
     };
     const client = altana();
     const w = { address: wallet.address };
-    const ownerBatch = async (s: SetupSnapshot, op: "approve" | "clear") => {
-      step(op === "clear" ? "Remove the remaining guard approvals." : "Confirm the remaining guard permissions.");
+    const ownerBatch = async (s: SetupSnapshot, op: "approve" | "narrow" | "clear") => {
+      step(op === "clear" ? "Remove the remaining guard approvals." : op === "narrow" ? "Limit the session to the guard contract."
+        : "Confirm the remaining guard permissions.");
       const calls = op === "clear" ? buildStopCalls({ guard: s.guard, tokens: s.approvedTokens })
+        : op === "narrow" ? buildNarrowSessionCalls({ wallet: s.wallet, sessionPublicKey: s.sessionPublicKey })
         : buildOnboardingCalls({ guard: s.guard, tokens: s.missingApprovals,
             maxNotionalPerDayUsdt: s.limitsMatch ? undefined : BigInt(s.maxNotionalPerDayUsdt) });
       const result = await client.execute({ wallet: w, signer: trackedSigner(wallet, s, op), calls });
@@ -120,6 +122,7 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
           throw err;
         }
       },
+      narrow: s => ownerBatch(s, "narrow"),
       activate: s => request("/api/session-key/activate", { wallet: w.address, sessionAddress: s.sessionAddress, preset: s.preset }),
     });
     return "/dashboard";

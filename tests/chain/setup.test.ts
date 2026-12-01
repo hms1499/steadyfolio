@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { maxUint256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { ASSETS, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, ASSETS, TOKENS } from "@/lib/config";
 import { REBALANCE_SELECTOR } from "@/lib/altana/session";
 import { readSetupState } from "@/lib/chain/setup";
 
@@ -45,6 +45,17 @@ describe("on-chain onboarding checks", () => {
     ["spendInfos", []], ["isValidKey", false],
   ])("rejects a differing %s", async (name, value) => {
     reads[String(name)] = value;
+    expect((await readSetupState(setup)).grant).toBe("mismatch");
+  });
+  it("reports the SDK-added Orchestrator wildcard as its own state, in either order", async () => {
+    const wildcard = ALTANA_ORCHESTRATOR.toLowerCase() + "0".repeat(16) + "32323232";
+    reads.canExecutePackedInfos = [guardCall, wildcard];
+    expect((await readSetupState(setup)).grant).toBe("wildcard");
+    reads.canExecutePackedInfos = [wildcard, guardCall];
+    expect((await readSetupState(setup)).grant).toBe("wildcard");
+    reads.canExecutePackedInfos = [guardCall, wildcard, guard + "0".repeat(16) + "32323232"];
+    expect((await readSetupState(setup)).grant).toBe("mismatch");
+    reads.canExecutePackedInfos = [wildcard];
     expect((await readSetupState(setup)).grant).toBe("mismatch");
   });
   it("distinguishes a fresh wallet from unavailable RPC", async () => {

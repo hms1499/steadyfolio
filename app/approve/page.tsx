@@ -58,6 +58,7 @@ export default function Approve() {
     : snapshot?.expired ? "Setup expired. Remove the remaining access before starting again."
     : snapshot?.grant === "mismatch" ? "A session exists with different permissions. Steadyfolio has not activated the agent. Remove this access."
     : snapshot?.grant === "valid" ? "Your session is already granted. Continue to finish setup."
+    : snapshot?.grant === "wildcard" ? "Your session is granted. One more passkey step limits it to the guard contract."
     : snapshot?.limitsMatch && !snapshot.missingApprovals.length ? "Guard approvals are confirmed. The agent still needs a session grant."
     : snapshot ? "Setup is saved. Continue to approve the remaining permissions." : null;
   if (removed) return (
@@ -84,8 +85,8 @@ export default function Approve() {
         <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Raise its own limits.</span></div>
       </div>
       <p className="muted" style={{ fontSize: 12 }}>Every swap must stay close to the 30-minute average price. If the price is off, the swap is cancelled and retried an hour later.</p>
-      <p className="micro">Steadyfolio checks the granted permissions before activation. If Altana adds an extra contract, setup stops and you can revoke access. Registration fees still apply.</p>
-      <p className="micro">Your passkey confirms guard approvals and the session grant. Each new registration costs about 8.5 CELO. You can return here to finish setup.</p>
+      <p className="micro">Altana&apos;s SDK adds a permission on its Orchestrator contract to every session. A final passkey step removes it, and Steadyfolio checks the permissions on-chain before activation. If anything else differs, setup stops and you can revoke access.</p>
+      <p className="micro">Your passkey confirms guard approvals, the session grant and that final step. Each new registration costs about 8.5 CELO. You can return here to finish setup.</p>
       {statusText && <p role="status">{statusText}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!blocked && <button className="btn" type="button" disabled={!setup || working || waiting} onClick={() => run(false)}>

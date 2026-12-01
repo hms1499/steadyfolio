@@ -12,6 +12,8 @@ import { issueAuthCookie } from "@/lib/auth";
 import { getRepo } from "@/lib/db/client";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
+// The owner's wildcard removal can lag on a load-balanced RPC; clients retry this one.
+const NOT_NARROWED = "session not narrowed on-chain";
 /**
  * Spec 6.1 step 3: the on-chain grant is the proof of wallet ownership. With `preset` it creates the portfolio
  * (409 if one is live); without it, it renews the session of the existing portfolio.
@@ -37,6 +39,7 @@ export async function POST(req: Request) {
 
   if (row.setup) {
     const chain = await setupSnapshot(row);
+    if (chain.grant === "wildcard") return err(NOT_NARROWED, 409);
     if (chain.guard.toLowerCase() !== process.env.GUARD_ADDRESS?.toLowerCase() || chain.grant !== "valid" || !chain.limitsMatch || chain.missingApprovals.length || chain.expired)
       return err("on-chain setup differs from the requested permissions", 409);
   } else {
@@ -44,6 +47,7 @@ export async function POST(req: Request) {
     if (!guard) return err("server misconfigured", 500);
     const grant = await readGrant(wallet, account.publicKey, guard, Math.floor(row.expiresAt.getTime() / 1000),
       row.caps as SpendCapJson[], await publicClient.getBlockNumber());
+    if (grant === "wildcard") return err(NOT_NARROWED, 409);
     if (grant !== "valid") return err("on-chain grant differs from the requested permissions", 409);
   }
 

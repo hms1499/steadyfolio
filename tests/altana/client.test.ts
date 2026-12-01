@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toDataSuffix } from "@celo/attribution-tags";
-import { decodeFunctionData, erc20Abi, maxUint256, toFunctionSelector, type Hex } from "viem";
+import { decodeFunctionData, erc20Abi, maxUint256, parseAbi, toFunctionSelector, type Hex } from "viem";
+import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-  buildLimitUpdateCalls, buildOnboardingCalls, buildSessionGrant, buildStopCalls, buildWithdrawCalls, capsFor, valueAtGrantUsd,
+  buildLimitUpdateCalls, buildNarrowSessionCalls, buildOnboardingCalls, buildSessionGrant, buildStopCalls, buildWithdrawCalls, capsFor, valueAtGrantUsd,
 } from "@/lib/altana/client";
 import { capsFromJson, capsToJson, sessionPermissions } from "@/lib/altana/session";
 import { guardAbi } from "@/lib/chain/guardAbi";
-import { CELO_FEE_RESERVE, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, CELO_FEE_RESERVE, TOKENS } from "@/lib/config";
 
 const GUARD = "0x9999999999999999999999999999999999999999" as const;
 const ACCT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
@@ -98,6 +99,16 @@ describe("owner call builders", () => {
     const calls = buildLimitUpdateCalls({ guard: GUARD, maxNotionalPerDayUsdt: 80_000_000n });
     expect(calls).toHaveLength(1);
     expect(dec(guardAbi, calls[0].data)).toMatchObject({ functionName: "setLimits", args: [80_000_000n, 24] });
+    expectTagged(calls);
+  });
+
+  it("buildNarrowSessionCalls = wallet self-call setCanExecute(session key, Orchestrator, anySelector, false), tagged", () => {
+    const W = "0x1111111111111111111111111111111111111111";
+    const calls = buildNarrowSessionCalls({ wallet: W, sessionPublicKey: ACCT.publicKey });
+    expect(calls.map((c) => c.to)).toEqual([W]);
+    const abi = parseAbi(["function setCanExecute(bytes32 keyHash, address target, bytes4 fnSel, bool can)"]);
+    expect(decodeFunctionData({ abi, data: strip(calls[0].data) }).args)
+      .toEqual([keyHashForSessionOrKey(ACCT.publicKey), ALTANA_ORCHESTRATOR, "0x32323232", false]);
     expectTagged(calls);
   });
 

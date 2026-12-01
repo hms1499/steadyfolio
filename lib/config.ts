@@ -35,6 +35,9 @@ export const TOKENS: Record<AssetId | "USDC", { address: Addr; decimals: number 
 };
 
 export const CELO_FEE_RESERVE = 10n ** 18n;
+// The SDK (Porto 0.2.37) adds an any-selector permission on this target to every session grant; onboarding removes it.
+export const ALTANA_ORCHESTRATOR: Addr = "0xAF140d0416A994Aebb3fA6212B16CE6700f09751";
+export const ANY_SELECTOR = "0x32323232"; // Porto Call.anySelector
 // Onboarding pays two Altana KeyStore registrations (wallet + session, ~8.45 CELO each, USD-priced; the wallet must
 // hold ~9.3 CELO at each send) on top of the reserve (spike 2.1). shortcut: fixed CELO amount, use quoteGrantSession if CELO moves a lot.
 export const ONBOARDING_CELO = 19n * 10n ** 18n;

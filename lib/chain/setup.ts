@@ -1,6 +1,6 @@
 import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { erc20Abi, maxUint256, parseAbi, type Hex } from "viem";
-import { ASSETS, RULES, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, ASSETS, RULES, TOKENS } from "@/lib/config";
 import { REBALANCE_SELECTOR, type SpendCapJson } from "@/lib/altana/session";
 import { guardAbi } from "./guardAbi";
 import { publicClient } from "./client";
@@ -14,7 +14,10 @@ const accountAbi = parseAbi([
   "function approvedSignatureCheckers(bytes32) view returns (address[])",
 ]);
 
-export async function readGrant(wallet: Hex, publicKey: Hex, guard: Hex, expiry: number, caps: SpendCapJson[], blockNumber: bigint) {
+export type GrantState = "absent" | "valid" | "wildcard" | "mismatch";
+
+/** "wildcard": everything matches except the SDK-added Orchestrator any-selector entry, which the owner still has to remove. */
+export async function readGrant(wallet: Hex, publicKey: Hex, guard: Hex, expiry: number, caps: SpendCapJson[], blockNumber: bigint): Promise<GrantState> {
   const hash = keyHashForSessionOrKey(publicKey);
   const account = { abi: accountAbi, address: wallet, blockNumber } as const;
   const [code, registered] = await Promise.all([
@@ -34,7 +37,10 @@ export async function readGrant(wallet: Hex, publicKey: Hex, guard: Hex, expiry:
   const expected = guard.toLowerCase() + "0".repeat(16) + REBALANCE_SELECTOR.slice(2);
   const matchingCaps = spend.length === caps.length && caps.every(c => c.period === "day" && spend.some(
     s => s.token.toLowerCase() === c.token.toLowerCase() && s.period === 2 && s.limit === BigInt(c.limit)));
-  return calls.length === 1 && calls[0] === expected && matchingCaps && !checkers.length && !signatures.length ? "valid" : "mismatch";
+  const packed: readonly string[] = calls;
+  if (!matchingCaps || checkers.length || signatures.length || !packed.includes(expected)) return "mismatch";
+  const wildcard = ALTANA_ORCHESTRATOR.toLowerCase() + "0".repeat(16) + ANY_SELECTOR.slice(2);
+  return packed.length === 1 ? "valid" : packed.length === 2 && packed.includes(wildcard) ? "wildcard" : "mismatch";
 }
 
 export type SetupDescriptor = {

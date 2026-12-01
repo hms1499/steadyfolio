@@ -162,6 +162,18 @@ describe("POST /api/session-key/activate", () => {
     });
   });
 
+  it("renewal with the Orchestrator wildcard still visible → retryable 409, then activates once narrowed", async () => {
+    const a = (await newKey()).body;
+    await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: a.sessionAddress, preset: "balanced" }));
+    const b = (await newKey()).body;
+    const { readGrant } = await import("@/lib/chain/setup");
+    vi.mocked(readGrant).mockResolvedValueOnce("wildcard");
+    const renew = () => activate(post("/api/session-key/activate", { wallet: W, sessionAddress: b.sessionAddress }));
+    const first = await renew();
+    expect([first.status, (await first.json()).error]).toEqual([409, "session not narrowed on-chain"]);
+    expect((await renew()).status).toBe(200);
+  });
+
   it("400 on an unknown preset or bad address; 404 for an unknown session; no-preset activate without a portfolio → 400", async () => {
     const { body } = await newKey();
     const act = (b: unknown) => activate(post("/api/session-key/activate", b)).then((r) => r.status);
