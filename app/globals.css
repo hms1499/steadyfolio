@@ -96,3 +96,16 @@ a:hover { color: var(--fg); }
 .sheet { position: fixed; inset: 0; z-index: 10; display: grid; place-items: end center; background: rgb(0 0 0 / .35); }
 .sheet > div { width: 100%; max-width: 420px; padding: 28px 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: var(--pop); border: 1px solid var(--line); }
 @media (min-width: 900px) { .sheet { place-items: center; } }
+
+/* Dashboard: one section per bottom tab on phones, every section in two columns on desktop */
+.dash-page { padding-bottom: 96px; }
+.dash .sec:not(.on) { display: none; }
+.tech > summary { padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.tabs { position: fixed; inset: auto 0 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
+.tabs button { min-height: 56px; border: 0; border-top: 2px solid transparent; background: none; color: var(--muted); font: 500 11px var(--mono); letter-spacing: .6px; text-transform: uppercase; cursor: pointer; }
+.tabs button[aria-current="page"] { border-top-color: var(--spot); color: var(--spot); }
+@media (min-width: 900px) {
+  .dash-page { padding-bottom: 32px; }
+  .dash .sec:not(.on) { display: flex; }
+  .tabs { display: none; }
+}

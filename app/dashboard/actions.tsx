@@ -6,7 +6,7 @@ import { altana, signerOf, type StoredWallet } from "@/lib/altana/browser";
 import { buildStopCalls, buildWithdrawCalls } from "@/lib/altana/client";
 import { onboard } from "@/lib/altana/onboard";
 import { ASSETS, PRESETS, TOKENS, type PresetId } from "@/lib/config";
-import { usd } from "../_components/data";
+import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
 
 type Hex = `0x${string}`;
@@ -26,9 +26,11 @@ const WITHDRAW_ERRORS: Record<string, string> = {
   too_large: "Selling that much at once would move the price too far. Try a smaller amount.",
 };
 
-// 10.6 Owner actions. Every on-chain step is the owner's own passkey-signed, pre-tagged batch.
+const mixText = (id: PresetId) => ASSETS.map((a) => `${(PRESETS[id][a] ?? 0) / 100}% ${ASSET_LABEL[a]}`).join(" · ");
+
+// 10.6 Owner actions, split by dashboard section. Every on-chain step is the owner's own passkey-signed, pre-tagged batch.
 export function OwnerActions(p: {
-  wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked"; sessionActive: boolean;
+  part: "manage" | "withdraw" | "access"; wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked"; sessionActive: boolean;
   sessionPublicKey: Hex | null; reload: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -39,6 +41,7 @@ export function OwnerActions(p: {
   const [to, setTo] = useState("");
   const [plan, setPlan] = useState<WithdrawPlan | null>(null);
   const [confirmStop, setConfirmStop] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const w = { address: p.wallet.address };
   const run = async (fn: () => Promise<string | void>) => {
@@ -104,73 +107,83 @@ export function OwnerActions(p: {
     return "Agent stopped and access revoked. Your funds stay in your wallet.";
   });
 
+  const copy = async () => { await navigator.clipboard.writeText(p.wallet.address); setCopied(true); };
+  const title = { manage: "manage", withdraw: "withdraw", access: "controls" }[p.part];
+
   return (
     <div className="card">
-      <div className="bar"><span><b>&gt;_</b> owner.actions</span><span className="micro">signed by you</span></div>
+      <div className="bar"><span><b>&gt;_</b> {title}</span><span className="micro">{p.part === "manage" ? "you decide" : "signed with your passkey"}</span></div>
       {error && <p className="error" role="alert" style={{ margin: 14 }}>{error}</p>}
       {done && <p className="pad" role="status" style={{ color: "var(--spot)" }}>{done}</p>}
 
-      <div className="pad stack tight">
-        <span className="micro">Deposit more</span>
-        <p className="addr" style={{ fontSize: 13 }}>{p.wallet.address}</p>
-        <p className="muted" style={{ fontSize: 12 }}>Send USDT on the Celo network. The agent spreads it over your mix.</p>
-      </div>
+      {p.part === "manage" && <>
+        <div className="pad stack tight">
+          <span className="micro">Add funds</span>
+          <p className="addr" style={{ fontSize: 13 }}>{p.wallet.address}</p>
+          <button className="btn ghost compact" type="button" onClick={copy}><span>{copied ? "Copied" : "Copy address"}</span><span aria-hidden="true">⧉</span></button>
+          <p className="muted" style={{ fontSize: 12 }}>Send USDT on the Celo network. The agent spreads it over your mix.</p>
+        </div>
+        <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
+          <label className="micro" htmlFor="preset">Change mix</label>
+          <select id="preset" className="field" value={preset} onChange={(e) => setPreset(e.target.value)}>
+            {(Object.keys(PRESETS) as PresetId[]).map((id) => <option key={id} value={id}>{id[0].toUpperCase() + id.slice(1)}</option>)}
+          </select>
+          <p className="muted" style={{ fontSize: 12 }}>{mixText(preset as PresetId)}</p>
+          {preset !== p.preset && <p className="muted" style={{ fontSize: 12 }}>The agent moves to the new mix step by step, within your daily limit. Each rebalance pays a small network fee.</p>}
+          <button className="btn ghost compact" type="button" disabled={preset === p.preset || !!busy} onClick={changePreset}><span>Save new mix</span><span aria-hidden="true">→</span></button>
+        </div>
+      </>}
 
-      <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
-        <label className="micro" htmlFor="preset">Change portfolio</label>
-        <select id="preset" className="field" value={preset} onChange={(e) => setPreset(e.target.value)}>
-          {(Object.keys(PRESETS) as PresetId[]).map((id) => <option key={id} value={id}>{id[0].toUpperCase() + id.slice(1)}</option>)}
-        </select>
-        <button className="btn ghost compact" type="button" disabled={preset === p.preset || !!busy} onClick={changePreset}><span>Save</span><span aria-hidden="true">→</span></button>
-      </div>
+      {p.part === "withdraw" && (
+        <div className="pad stack tight">
+          <p className="muted" style={{ fontSize: 12 }}>Sells what is needed for USDT and sends it to an address you choose, in one passkey confirmation.</p>
+          <label className="micro" htmlFor="amt">Amount in USD</label>
+          <input id="amt" className="field" type="number" inputMode="decimal" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setPlan(null); }} />
+          <label className="micro" htmlFor="to">Recipient address (Celo network)</label>
+          <input id="to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} value={to} onChange={(e) => { setTo(e.target.value.trim()); setPlan(null); }} />
+          {to && !toValid && <span style={{ color: "var(--danger)", fontSize: 12 }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
+          {!plan ? (
+            <button className="btn ghost compact" type="button" disabled={!toValid || !(Number(amount) > 0) || !!busy} onClick={review}><span>Review</span><span aria-hidden="true">→</span></button>
+          ) : (
+            <>
+              <div className="card">
+                <div className="row"><span className="micro">Sells first</span><span>{plan.sells.length} swap{plan.sells.length === 1 ? "" : "s"} via the guard</span></div>
+                <div className="row"><span className="micro">You send</span><b>{usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT</b></div>
+                <div className="row"><span className="micro">To</span><span style={{ overflowWrap: "anywhere" }}>{to}</span></div>
+              </div>
+              <p className="error">Double-check the address. Onchain transfers can&apos;t be undone.</p>
+              <button className="btn compact" type="button" disabled={!!busy} onClick={withdraw}><span>Confirm withdrawal</span><span aria-hidden="true">→</span></button>
+            </>
+          )}
+        </div>
+      )}
 
-      <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
-        <span className="micro">Withdraw to USDT</span>
-        <label className="micro" htmlFor="amt">Amount in USD</label>
-        <input id="amt" className="field" type="number" inputMode="decimal" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setPlan(null); }} />
-        <label className="micro" htmlFor="to">Recipient address (Celo network)</label>
-        <input id="to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} value={to} onChange={(e) => { setTo(e.target.value.trim()); setPlan(null); }} />
-        {to && !toValid && <span style={{ color: "var(--danger)", fontSize: 12 }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
-        {!plan ? (
-          <button className="btn ghost compact" type="button" disabled={!toValid || !(Number(amount) > 0) || !!busy} onClick={review}><span>Review</span><span aria-hidden="true">→</span></button>
-        ) : (
-          <>
-            <div className="card">
-              <div className="row"><span className="micro">Sells first</span><span>{plan.sells.length} swap{plan.sells.length === 1 ? "" : "s"} via the guard</span></div>
-              <div className="row"><span className="micro">You send</span><b>{usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT</b></div>
-              <div className="row"><span className="micro">To</span><span style={{ overflowWrap: "anywhere" }}>{to}</span></div>
-            </div>
-            <p className="error">Double-check the address. Onchain transfers can&apos;t be undone.</p>
-            <button className="btn compact" type="button" disabled={!!busy} onClick={withdraw}><span>Confirm withdrawal</span><span aria-hidden="true">→</span></button>
-          </>
-        )}
-      </div>
-
-      <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
-        <span className="micro">Limits</span>
-        <p className="muted" style={{ fontSize: 12 }}>Re-sets the daily limits to your current portfolio size with a new 30-day session. Increases apply after 24 h. A new session pays Altana&apos;s registration fee again: about 8.5 CELO (≈ $0.50), and your wallet must hold about 9.5 CELO first.</p>
-        <button className="btn ghost compact" type="button" disabled={!p.sessionActive || !!busy} onClick={() => renew("Limits updated with a new 30-day session. Increases take effect after 24 hours.")}><span>Update limits</span><span aria-hidden="true">→</span></button>
-      </div>
-
-      <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
-        {p.sessionActive && !confirmStop && <button className="btn danger compact" type="button" onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>}
-        {confirmStop && (
-          <>
-            <p style={{ fontSize: 12 }}>The agent stops now, its session key is revoked and the guard loses its token approvals. Your funds stay where they are.</p>
-            <div className="inline">
-              <button className="btn danger compact" type="button" disabled={!!busy} onClick={stop} style={{ width: "auto" }}><span>Yes, stop it</span></button>
-              <button className="lnk" type="button" onClick={() => setConfirmStop(false)}>Cancel</button>
-            </div>
-          </>
-        )}
-        {p.sessionActive && p.status === "paused" && <button className="btn compact" type="button" disabled={!!busy} onClick={resume}><span>Resume agent</span><span aria-hidden="true">→</span></button>}
-        {!p.sessionActive && (
-          <>
-            <p style={{ fontSize: 12 }}>The agent has no valid permission on your wallet (stopped, expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee of about 8.5 CELO; deposit about 9.5 CELO first.</p>
-            <button className="btn compact" type="button" disabled={!!busy} onClick={() => renew("Access granted again. The agent resumes on its next check.")}><span>Grant access again</span><span aria-hidden="true">→</span></button>
-          </>
-        )}
-      </div>
+      {p.part === "access" && <>
+        <div className="pad stack tight">
+          <span className="micro">Renew access</span>
+          <p className="muted" style={{ fontSize: 12 }}>Starts a new 30-day session with a daily limit sized to your current portfolio. Increases apply after 24 h. Renewal pays Altana&apos;s registration fee again: about 8.5 CELO (≈ $0.50), and your wallet must hold about 9.5 CELO first.</p>
+          <button className="btn ghost compact" type="button" disabled={!p.sessionActive || !!busy} onClick={() => renew("Access renewed for 30 days. Limit increases take effect after 24 hours.")}><span>Renew access</span><span aria-hidden="true">→</span></button>
+        </div>
+        <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
+          {p.sessionActive && !confirmStop && <button className="btn danger compact" type="button" onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>}
+          {confirmStop && (
+            <>
+              <p style={{ fontSize: 12 }}>The agent stops now, its session key is revoked and the guard loses its token approvals. Your funds stay where they are.</p>
+              <div className="inline">
+                <button className="btn danger compact" type="button" disabled={!!busy} onClick={stop} style={{ width: "auto" }}><span>Yes, stop it</span></button>
+                <button className="lnk" type="button" onClick={() => setConfirmStop(false)}>Cancel</button>
+              </div>
+            </>
+          )}
+          {p.sessionActive && p.status === "paused" && <button className="btn compact" type="button" disabled={!!busy} onClick={resume}><span>Resume agent</span><span aria-hidden="true">→</span></button>}
+          {!p.sessionActive && (
+            <>
+              <p style={{ fontSize: 12 }}>The agent has no valid permission on your wallet (stopped, expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee of about 8.5 CELO; deposit about 9.5 CELO first.</p>
+              <button className="btn compact" type="button" disabled={!!busy} onClick={() => renew("Access granted again. The agent resumes on its next check.")}><span>Grant access again</span><span aria-hidden="true">→</span></button>
+            </>
+          )}
+        </div>
+      </>}
       <PasskeySheet text={busy} />
     </div>
   );

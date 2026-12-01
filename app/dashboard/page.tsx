@@ -3,35 +3,25 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useWallet } from "@/lib/altana/browser";
-import { ASSETS, RULES, type AssetId } from "@/lib/config";
+import { ASSETS, RULES } from "@/lib/config";
 import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar } from "../_components/shell";
 import { OwnerActions } from "./actions";
-
-type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
-type Notice = { id: string; body: string; createdAt: string };
-type Portfolio = {
-  portfolio: { id: string; preset: string; status: "active" | "paused" | "revoked"; lastRebalanceAt: string | null };
-  totalUsd: number;
-  weights: Partial<Record<AssetId, number>>;
-  targets: Partial<Record<AssetId, number>>;
-  trades: Trade[];
-  notifications: Notice[];
-  session: { address: string; publicKey: `0x${string}` | null; status: string; expiresAt: string | null } | null;
-  limits: { remainingNotionalUsd: number; swapsLeft: number; limitsSet: boolean };
-  needsLimitUpdate: boolean;
-  guard: `0x${string}` | null;
-};
+import { accessNotice, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, type Portfolio } from "./summary";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
-const pts = (bps: number) => `${bps >= 0 ? "+" : ""}${(bps / 100).toFixed(1)}`;
+const TABS = [["overview", "Overview"], ["activity", "Activity"], ["withdraw", "Withdraw"], ["access", "Access"]] as const;
+type Tab = (typeof TABS)[number][0];
+const TRADE_STATUS = { ok: ["ok", "DONE"], pending: ["", "CONFIRMING"], failed: ["warn", "FAILED"] } as const;
 
-// 10.5 Dashboard
+// 10.5 Dashboard. Phone: one section per bottom tab. Desktop: every section, in two columns.
 export default function Dashboard() {
   const wallet = useWallet();
   const [data, setData] = useState<Portfolio | null>(null);
+  const [now, setNow] = useState(0); // read when data arrives: render must not read the clock
   const [error, setError] = useState<{ status: number; text: string } | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [tab, setTab] = useState<Tab>("overview");
 
   useEffect(() => {
     let alive = true;
@@ -40,17 +30,23 @@ export default function Dashboard() {
       if (!alive) return;
       if (!r) return setError({ status: 0, text: "Network error. Retrying." });
       const j = await r.json().catch(() => ({}));
-      if (r.ok) { setData(j); setError(null); } else setError({ status: r.status, text: j.error ?? `HTTP ${r.status}` });
+      if (r.ok) { setData(j); setNow(Date.now()); setError(null); } else setError({ status: r.status, text: j.error ?? `HTTP ${r.status}` });
     };
     load();
     const t = setInterval(load, 30_000);
     return () => { alive = false; clearInterval(t); };
   }, [nonce]);
 
-  const running = data?.portfolio.status === "active" && data.session?.status === "active";
+  const running = data ? isRunning(data) : false;
   const status = !data ? null : running ? ["ok", "RUNNING"] : data.portfolio.status === "paused" ? ["", "PAUSED"] : ["warn", "STOPPED"];
-  const drifts = data ? ASSETS.map((a) => (data.weights[a] ?? 0) - (data.targets[a] ?? 0)) : [];
-  const maxDrift = Math.max(0, ...drifts.map(Math.abs));
+  const line = data && statusLine(data, now);
+  const notice = data && accessNotice(data, now);
+  const groups = data ? groupTrades(data.trades) : [];
+  const sec = (t: Tab) => `sec stack${tab === t ? " on" : ""}`;
+  const actions = (part: "manage" | "withdraw" | "access") => wallet && data && (
+    <OwnerActions part={part} wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
+      sessionActive={data.session?.status === "active"} sessionPublicKey={data.session?.publicKey ?? null} reload={() => setNonce((n) => n + 1)} />
+  );
 
   return (
     <>
@@ -59,7 +55,7 @@ export default function Dashboard() {
         {wallet && <span className="chip" style={{ color: "var(--fg)" }}>{short(wallet.address)}</span>}
         {status && <span className={`chip ${status[0]}`}>{status[1]}</span>}
       </>} />
-      <main className="page wide stack">
+      <main className="page wide stack dash-page">
         {error && (error.status === 401 || error.status === 404 ? (
           <div className="card pad stack tight">
             <p>{error.status === 401 ? "This browser is not signed in to a Steadyfolio portfolio." : "No active portfolio for this wallet."}</p>
@@ -67,26 +63,27 @@ export default function Dashboard() {
           </div>
         ) : <p className="error" role="alert">{error.text}</p>)}
         {!data && !error && <div className="card"><div className="loader" /><p className="pad muted">Reading your portfolio…</p></div>}
-        {data && (
+        {data && line && (
           <div className="dash">
-            <div className="stack">
+            <section className={sec("overview")} aria-label="Overview">
               <div className="card">
-                <div className="bar"><span><b>&gt;_</b> agent.status</span>{status && <span className={`chip ${status[0]}`}>{status[1]}</span>}</div>
+                <div className="bar"><span><b>&gt;_</b> overview</span>{status && <span className={`chip ${status[0]}`}>{status[1]}</span>}</div>
                 <div className="pad stack tight">
-                  <span className="micro">Total value</span>
+                  <p role="status" style={{ fontSize: 14, color: line.tone === "stop" ? "var(--danger)" : "var(--fg)" }}>{line.text}</p>
+                  <span className="micro" style={{ marginTop: 8 }}>Total value</span>
                   <span className="px" style={{ fontSize: 40, lineHeight: 1.1 }}>{usd(data.totalUsd)}</span>
-                  <span className="muted" style={{ fontSize: 12 }}>{data.portfolio.preset[0].toUpperCase() + data.portfolio.preset.slice(1)} · excludes the 1 CELO fee reserve</span>
-                  {data.totalUsd < RULES.minPortfolioUsd && <span className="chip warn">Below {RULES.minPortfolioUsd} USD: the agent waits until you deposit more</span>}
+                  <span className="muted" style={{ fontSize: 12 }}>{presetName(data.portfolio.preset)} mix · excludes the 1 CELO kept for fees</span>
                 </div>
               </div>
+              {notice && <div className="banner"><p className="micro" style={{ color: "#fff" }}>Renew access</p><p style={{ marginTop: 6 }}>{notice}</p></div>}
               {data.needsLimitUpdate && (
                 <div className="banner">
-                  <p className="micro" style={{ color: "#fff" }}>Update limits</p>
-                  <p style={{ marginTop: 6 }}>Your portfolio grew more than 50% since you granted access, so the daily limits now cap rebalancing. Updating them takes a new 30-day session; increases start after 24 h.</p>
+                  <p className="micro" style={{ color: "#fff" }}>Daily limit too small</p>
+                  <p style={{ marginTop: 6 }}>Your portfolio grew more than 50% since you granted access, so the daily limit now slows rebalancing. Renew access under Access to resize it; increases start after 24 h.</p>
                 </div>
               )}
               <div className="card">
-                <div className="bar"><span className="micro">Allocation</span><span className="micro">current / target</span></div>
+                <div className="bar"><span className="micro">Your mix</span><span className="micro">now / target</span></div>
                 {ASSETS.map((a, i) => {
                   const w = data.weights[a] ?? 0, t = data.targets[a] ?? 0;
                   return (
@@ -97,52 +94,76 @@ export default function Dashboard() {
                       </div>
                       <div className="meter" aria-hidden="true"><i style={{ width: `${w / 100}%`, background: ASSET_COLOR[a] }} /><b style={{ left: `calc(${t / 100}% - 1px)` }} /></div>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }} className="muted">
-                        <span>{(w / 100).toFixed(1)}% · target {t / 100}%</span>
-                        <span className={`chip ${Math.abs(w - t) > RULES.driftBps ? "warn" : ""}`}>drift {pts(w - t)}</span>
+                        <span>{(w / 100).toFixed(1)}% now · target {t / 100}%</span>
+                        <span className={`chip ${!running && Math.abs(w - t) > RULES.driftBps ? "warn" : ""}`}>{driftText(w - t)}</span>
                       </div>
                     </div>
                   );
                 })}
-                <div className="row"><span className="micro">Max drift</span><span>{(maxDrift / 100).toFixed(1)} pts · rebalances above {RULES.driftBps / 100}</span></div>
+                <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent rebalances when a holding is more than {RULES.driftBps / 100}% off target.</span></div>
                 <div className="row"><span className="micro">Last rebalance</span><span>{when(data.portfolio.lastRebalanceAt)}</span></div>
               </div>
               <p className="micro">No promised returns · XAUt0 tracks the world gold price, not physical or local gold</p>
-            </div>
+              {actions("manage")}
+            </section>
+
             <div className="stack">
-              <div className="card">
-                <div className="bar"><span><b>&gt;_</b> activity.log</span><span className="micro">{data.trades.length} trades</span></div>
-                {data.trades.length === 0 && <p className="pad muted">No trades yet. The agent checks every 15 minutes; the first one buys your target mix.</p>}
-                {/* shortcut: trade notices repeat the trade rows (they carry the tx link); add a kind column if more notice types appear */}
-                {data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")).map((n) => (
-                  <div key={n.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
-                    <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(n.createdAt)}</span><span className="chip">NOTICE</span></span>
-                    <span style={{ whiteSpace: "pre-line" }}>{n.body}</span>
-                  </div>
-                ))}
-                {data.trades.map((t) => (
-                  <div key={t.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
-                    <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(t.createdAt)}</span><span className={`chip ${t.status === "ok" ? "ok" : t.status === "failed" ? "warn" : ""}`}>{t.status.toUpperCase()}</span></span>
-                    <span style={{ fontWeight: 600 }}>{t.side === "sell" ? "Sold" : "Bought"} {usd(t.usd)} {ASSET_LABEL[t.asset] ?? t.asset}</span>
-                    <span className="muted" style={{ fontSize: 12 }}>{t.reason === "initial" ? "Initial allocation." : "Drifted from target."}{t.feeUsd != null ? ` Fee ${usd(t.feeUsd)}.` : ""}{t.status === "failed" && t.error ? ` ${t.error}` : ""}</span>
-                    {t.txHash && <a href={`https://celoscan.io/tx/${t.txHash}`} target="_blank" rel="noreferrer" style={{ fontSize: 11 }}>tx {short(t.txHash)} ↗</a>}
-                  </div>
-                ))}
-              </div>
-              <div className="card">
-                <div className="bar"><span><b>&gt;_</b> session.key</span><span className="micro">{data.session?.status ?? "none"}</span></div>
-                <div className="row"><span className="micro">Can call</span><span>RebalanceGuard.rebalanceSwap</span></div>
-                <div className="row"><span className="micro">Left today</span><span>{data.limits.limitsSet ? `${usd(data.limits.remainingNotionalUsd)} · ${data.limits.swapsLeft} swaps` : "limits not set"}</span></div>
-                <div className="row"><span className="micro">Expires</span><span>{when(data.session?.expiresAt ?? null)}</span></div>
-                <div className="row"><span className="micro">ERC-8021 tag</span><span>{process.env.NEXT_PUBLIC_ATTRIBUTION_CODE}</span></div>
-              </div>
-              {wallet && (
-                <OwnerActions wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
-                  sessionActive={data.session?.status === "active"} sessionPublicKey={data.session?.publicKey ?? null} reload={() => setNonce((n) => n + 1)} />
-              )}
+              <section className={sec("activity")} aria-label="Activity">
+                <div className="card">
+                  <div className="bar"><span><b>&gt;_</b> activity</span><span className="micro">{groups.length} {groups.length === 1 ? "trade" : "trades"}</span></div>
+                  {groups.length === 0 && <p className="pad muted">No trades yet. The agent checks every 15 minutes; the first trade buys your target mix.</p>}
+                  {/* shortcut: trade notices repeat the trade rows (they carry the tx link); add a kind column if more notice types appear */}
+                  {data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")).map((n) => (
+                    <div key={n.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
+                      <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(n.createdAt)}</span><span className="chip">NOTICE</span></span>
+                      <span style={{ whiteSpace: "pre-line" }}>{n.body}</span>
+                    </div>
+                  ))}
+                  {groups.map((g) => (
+                    <div key={g.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
+                      <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(g.createdAt)}</span><span className={`chip ${TRADE_STATUS[g.status][0]}`}>{TRADE_STATUS[g.status][1]}</span></span>
+                      <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
+                      {g.legs.map((t) => <span key={t.id}>{t.side === "sell" ? "Sold" : "Bought"} {usd(t.usd)} of {ASSET_LABEL[t.asset] ?? t.asset}</span>)}
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        {g.initial ? "Bought your target mix." : `A holding was more than ${RULES.driftBps / 100}% off target.`}
+                        {g.feeUsd != null ? ` Network fee ${usd(g.feeUsd)}.` : ""}{g.status === "failed" && g.error ? ` ${g.error}` : ""}
+                      </span>
+                      {g.txHash && <a href={`https://celoscan.io/tx/${g.txHash}`} target="_blank" rel="noreferrer" style={{ fontSize: 11 }}>View on Celoscan ↗</a>}
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className={sec("access")} aria-label="Access">
+                <div className="card">
+                  <div className="bar"><span><b>&gt;_</b> agent access</span><span className="micro">{running ? "active" : "none"}</span></div>
+                  <div className="row start"><span style={{ color: "var(--spot)" }}>+</span><span>Swaps between USDT, gold and CELO inside your wallet, only through the guard contract.</span></div>
+                  <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Can&apos;t send funds out of your wallet, call other contracts or raise its own limits.</span></div>
+                  <div className="row"><span className="micro">Left today</span><span>{data.limits.limitsSet ? `${data.limits.swapsLeft ? usd(data.limits.remainingNotionalUsd) : "no swaps"} · resets ${nextReset(now)}` : "limits not set"}</span></div>
+                  <div className="row"><span className="micro">Access ends</span><span>{data.session?.expiresAt ? `${when(data.session.expiresAt)} · in ${daysLeft(data.session.expiresAt, now)} days` : "no access"}</span></div>
+                  <details className="tech">
+                    <summary className="micro">Technical details</summary>
+                    <div className="row"><span className="micro">Session key</span><span>{data.session ? short(data.session.address) : "none"}</span></div>
+                    <div className="row"><span className="micro">Can call</span><span>RebalanceGuard.rebalanceSwap</span></div>
+                    {data.guard && <div className="row"><span className="micro">Guard</span><a href={`https://celoscan.io/address/${data.guard}`} target="_blank" rel="noreferrer">{short(data.guard)} ↗</a></div>}
+                    <div className="row"><span className="micro">ERC-8021 tag</span><span>{process.env.NEXT_PUBLIC_ATTRIBUTION_CODE}</span></div>
+                  </details>
+                </div>
+                {actions("access")}
+              </section>
+
+              <section className={sec("withdraw")} aria-label="Withdraw">{actions("withdraw")}</section>
             </div>
           </div>
         )}
       </main>
+      {data && (
+        <nav className="tabs" aria-label="Dashboard sections">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); window.scrollTo(0, 0); }}>{label}</button>
+          ))}
+        </nav>
+      )}
     </>
   );
 }
