@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -12,7 +13,7 @@ export function TopBar({ right }: { right?: ReactNode }) {
   return (
     <header className="top">
       <Link href="/" className="logo" aria-label="Steadyfolio home">
-        <i aria-hidden="true"><span /><span /><span /><span /></i>
+        <Image src="/steadyfolio-mark.svg" width={32} height={32} alt="" />
         <b>STEADYFOLIO</b>
       </Link>
       <div className="inline">{right}</div>

@@ -65,9 +65,6 @@ a:hover { color: var(--fg); }
 /* Shell */
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .logo { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; }
-.logo i { display: grid; grid-template-columns: repeat(2, 7px); gap: 2px; }
-.logo i span { width: 7px; height: 7px; background: var(--fg); }
-.logo i span:nth-child(1), .logo i span:nth-child(4) { background: var(--spot); }
 .logo b { font: 700 20px var(--pixel); letter-spacing: .5px; }
 .segs { display: flex; gap: 4px; padding: 10px 16px 0; }
 .segs span { flex: 1; height: 3px; background: var(--line); }
