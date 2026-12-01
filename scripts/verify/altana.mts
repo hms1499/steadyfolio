@@ -60,6 +60,12 @@ const GUARD_CAPS: SpendCap[] = [
   { token: TOKENS.CELO.address, limit: 60n * 10n ** 18n, period: "day" },
 ];
 const SWAP_USDT = 100_000n; // $0.10
+const ANY_SELECTOR = "0x32323232" as const; // Porto Call.anySelector
+const accountAbi = parseAbi([
+  "function ORCHESTRATOR() view returns (address)",
+  "function canExecutePackedInfos(bytes32) view returns (bytes32[])",
+  "function setCanExecute(bytes32 keyHash, address target, bytes4 fnSel, bool can)",
+]);
 const FEE_TOKENS = [TOKENS.CELO.address, NATIVE_TOKEN] as const;
 
 const env = (): Record<string, string> => existsSync(FILE)
@@ -285,6 +291,27 @@ const steps: Record<string, () => Promise<void>> = {
     out(`executeOrders ${kind}`, r.status === "ok" ? { ...r, tag: await tagCheck(r.txHash) } : r);
     out("balance change", diff(before, await balances(w)));
   },
+  // Read-only: guard simulation + unsigned session relay quote for a 1.05 USDT gold buy (nothing is signed or sent).
+  async "guard-swap-quote"() {
+    const w = need("SPIKE_WALLET") as Hex;
+    const path = encodePath([TOKENS.USDT.address, TOKENS.XAUT0.address], [3000]);
+    const amountIn = 1_050_000n;
+    const quote = await quoteExactInput(path, amountIn);
+    const call: GuardCall = { path, amountIn, minOut: (quote * 9900n) / 10000n, deadline: BigInt(Math.floor(Date.now() / 1000) + 600) };
+    const sim = await simulateCalls(w, [call]);
+    const { secret, expiry } = await activeGuardSession(w);
+    const signer = signerFromPrivateKey(secret);
+    const g = buildSessionGrant({ sessionAddress: signer.address, sessionPublicKey: signer.publicKey, guard: GUARD, caps: GUARD_CAPS, expiry });
+    const s: Session = { walletAddress: w, signer, publicKey: signer.publicKey, permissions: g.permissions, expiry: g.expiry };
+    const data = encodeFunctionData({ abi: guardAbi, functionName: "rebalanceSwap", args: [call.path, call.amountIn, call.minOut, call.deadline] });
+    try {
+      const q = await client().quoteExecute({ session: s, calls: tagged([{ to: GUARD, value: 0n, data }], CODE, { session: true }), feeToken: TOKENS.USDT.address });
+      out("unsigned session relay quote", { block: await publicClient.getBlockNumber(), sim, quotedXaut0Raw: quote, minOutRaw: call.minOut,
+        maxFeeUsdt: formatUnits(q.fee, 6), value: q.value, feeTokenDeficit: q.feeTokenDeficit, limits: await readGuardLimits(w) });
+    } catch (e) {
+      out("session relay quote failed", { sim, ...errInfo(e) });
+    }
+  },
   // A preview fixes the sell input, both output floors and the deadline for a separately approved send.
   async "guard-batch"() {
     const args = process.argv.slice(3);
@@ -352,6 +379,40 @@ const steps: Record<string, () => Promise<void>> = {
       if (!usdt) throw new Error(`no daily USDT cap for this session at block ${block}`);
       out("USDT spend cap (raw units)", { hash, block, wallet, keyHash, periodStart: usdt.current, limit: usdt.limit, spent: usdt.currentSpent });
     }
+  },
+  // Read-only: the owner self-call that disables the SDK-added Orchestrator wildcard on the guard session, quoted unsigned.
+  async "wildcard-off"() {
+    const { wallet, signer } = owner();
+    const w = wallet.address;
+    if (w.toLowerCase() !== "0x9cd5dc7fe50d73ab568d18d9f0a16bcf1306a4d7" || await publicClient.getChainId() !== 42220)
+      throw new Error("expected the team spike wallet on Celo mainnet");
+    const { secret, expiry } = await activeGuardSession(w);
+    const keyHash = keyHashForSessionOrKey(privateKeyToAccount(secret).publicKey);
+    const block = await publicClient.getBlockNumber();
+    const read = <T,>(functionName: "ORCHESTRATOR" | "canExecutePackedInfos", args: readonly unknown[] = []) =>
+      publicClient.readContract({ address: w, abi: accountAbi, functionName, args, blockNumber: block } as never) as Promise<T>;
+    const [orchestrator, packed] = await Promise.all([read<Hex>("ORCHESTRATOR"), read<Hex[]>("canExecutePackedInfos", [keyHash])]);
+    // Packed info = target (20 bytes) ‖ 8 zero bytes ‖ selector (4 bytes), as lib/chain/setup.ts reads it.
+    const entries = packed.map((p) => ({ target: `0x${p.slice(2, 42)}` as Hex, selector: `0x${p.slice(58, 66)}` as Hex }));
+    const wildcard = entries.find((e) => e.target.toLowerCase() === orchestrator.toLowerCase() && e.selector === ANY_SELECTOR);
+    out("current session permissions", { block, wallet: w, keyHash, expiry, orchestrator, entries, wildcardPresent: !!wildcard });
+    if (!wildcard) return;
+    const call: Call = { to: w, value: 0n,
+      data: encodeFunctionData({ abi: accountAbi, functionName: "setCanExecute", args: [keyHash, orchestrator, ANY_SELECTOR, false] }) };
+    const calls = tagged([call], CODE, { session: false });
+    const q = await client().quoteExecute({ wallet, signer, calls, feeToken: TOKENS.USDT.address });
+    out("unsigned owner draft: setCanExecute(sessionKey, Orchestrator, anySelector, false)", {
+      to: call.to, data: calls[0].data, tag: CODE, // tagged() throws unless the last call ends with the tag
+      maxFeeUsdt: formatUnits(q.fee, 6), feeToken: q.feeToken, value: q.value, feeTokenDeficit: q.feeTokenDeficit, legs: q.legs.length });
+    if (process.argv[3] !== "--send") return;
+    // Approved 2026-12-01 for exactly this key and target, with a fee near the 0.010358 USDT quote.
+    if (keyHash !== "0xe282f924cb5c4930a601e8fe4adf596c36e2d9b6600045b9af910ae014f098cf" ||
+        orchestrator.toLowerCase() !== "0xaf140d0416a994aebb3fa6212b16ce6700f09751" || q.fee > 20_000n || q.value !== 0n || q.feeTokenDeficit !== 0n)
+      throw new Error("draft differs from the approved one; preview again");
+    const r = await client().execute({ wallet, signer, calls, feeToken: TOKENS.USDT.address });
+    out("sent", { status: r.status, tag: await tagCheck(r.transactionHash) });
+    const after = await publicClient.readContract({ address: w, abi: accountAbi, functionName: "canExecutePackedInfos", args: [keyHash] });
+    out("permissions after", after.map((p) => ({ target: `0x${p.slice(2, 42)}`, selector: `0x${p.slice(58, 66)}` })));
   },
   // The session must not reach setLimits or approve, even on allowlisted contracts.
   async "guard-negative"() {

@@ -262,3 +262,9 @@ Sources:
 - https://support.valoraapp.com/hc/en-us/articles/24796177023757-How-to-withdraw-Celo-tokens-through-a-crypto-exchange
 - https://brokeralmanac.com/guides/cheapest-way-to-withdraw-usdt/
 - https://phemex.com/announcements/phemex-will-delist-the-perp-usdt-spot-pair-100459
+
+### Team-wallet Orchestrator wildcard removed (2026-12-01)
+
+With the user's approval, the owner sent one tagged self-call `setCanExecute(sessionKeyHash, Orchestrator, 0x32323232, false)` for the guard session key `0xe282f924…098cf` (`scripts/verify/altana.mts wildcard-off --send`). Transaction [0xc6137d85…9863](https://celoscan.io/tx/0xc6137d85ed98871b274cdc31a4f75cb382c0085add2a463cc4a14e441e689863) succeeded at block 84,206,916 with codes `altana` and `celo_400e6a5862d6`. It emitted `CanExecuteSet(key, 0xaf14…9751, 0x32323232, false)` and paid 0.004781 USDT (quote maximum 0.010361). At the receipt block and at block 84,207,057 `canExecutePackedInfos` returned only the guard `rebalanceSwap` entry. An immediate read through the load-balanced RPC still showed the wildcard; pin reads to the receipt block after a write.
+
+At block 84,207,088 a 1.05 USDT gold buy passed guard simulation and session relay preparation without the wildcard (`guard-swap-quote`): 288 raw XAUt0 quoted, 285 raw floor, 0.019814 USDT maximum fee, zero deficit, guard limits 5 USDT and 24 swaps. Nothing was signed or sent. A preparation does not prove execution through the Orchestrator; a live session swap needs separate approval.
