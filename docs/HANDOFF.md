@@ -90,9 +90,9 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Production (2026-12-01)
 
-- `https://steadyfolio.vercel.app` (free Vercel domain, public) serves revision `a04f13d` from a clean export (deployment `steadyfolio-gkljs0nb6`). Pages, `agent-registration.json`, holdings and recovery returned 200; the approve page serves the new copy; tick returned 401 without a token.
+- `https://steadyfolio.vercel.app` (free Vercel domain, public) serves revision `a04f13d` from a clean export. Pages, `agent-registration.json`, holdings and recovery returned 200; the approve page serves the new copy; tick returned 401 without a token.
 - Production env: `CELO_RPC_URL`, `GUARD_ADDRESS`, both attribution codes and `AGENT_PAUSED=true` copied or set; new production-only `AUTH_SECRET`, `SESSION_ENC_KEY`, `TICK_SECRET` (backup in ignored `.vercel/production-secrets.local`). CLI 63 stores every variable as Secret, so values cannot be read back.
-- Production shares the Neon branch `steadyfolio-preview` with Preview (user decision). **Open:** the first `DATABASE_URL` added to Production held a pasted command instead of the pooled URL, so DB writes (tick) failed with 500. It must be replaced with the pooled URL of that branch and production redeployed, then tick with the token must return `[]`.
+- Production shares the Neon branch `steadyfolio-preview` with Preview (user decision). The first `DATABASE_URL` held a pasted command (tick 500); after the user replaced it with the pooled URL, production was redeployed (`steadyfolio-f3laf0ckf`, same revision). Tick returned 401 without a token and `[]` with it; the log recorded `paused=true`, `completed=true`, 740 ms of DB work.
 
 ## Next step
 
