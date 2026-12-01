@@ -3,13 +3,15 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01, after preparing landing page mockups for review.
+Last updated: 2026-12-01, after building the interactive landing page for design review.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
 The [protected logo Preview](https://steadyfolio-riht8tr59-hms1499s-projects.vercel.app) is Ready at application revision `9cd75d1` with `AGENT_PAUSED=true`. The deployed home and dashboard both returned HTTP 200 and referenced the new header mark and favicon. Both served assets matched the committed files byte for byte.
 
-The proposed public landing page precedes passkey onboarding. [Desktop](design/landing/desktop.png) and [mobile](design/landing/mobile.png) are static design drafts awaiting user approval. The portfolio preview illustrates the Balanced preset.
+The interactive landing page is available at `/landing` for review. The wallet setup CTA goes to the existing onboarding at `/`. The [desktop](design/landing/review-desktop.png) and [mobile](design/landing/review-mobile.png) captures show the implemented design. Decide whether to promote this route to the home page after design approval.
+
+The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
 ## Status by plan task
 

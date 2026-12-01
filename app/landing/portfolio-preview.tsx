@@ -1,0 +1,39 @@
+"use client";
+
+import { useState, type CSSProperties } from "react";
+import { ASSETS, PRESETS, type PresetId } from "@/lib/config";
+
+
+const names: Record<PresetId, string> = { defensive: "Defensive", balanced: "Balanced", growth: "Growth" };
+const colors = { USDT: "#373a35", XAUT0: "#d9a441", CELO: "#005fb0" };
+const labels = { USDT: "USDT", XAUT0: "XAUt0", CELO: "CELO" };
+
+export default function PortfolioPreview() {
+  const [preset, setPreset] = useState<PresetId>("balanced");
+  const weights = ASSETS.map(asset => (PRESETS[preset][asset] ?? 0) / 100);
+  return (
+    <section className="sf-panel" id="presets" aria-labelledby="preview-title">
+      <div className="sf-panelHead"><h2 id="preview-title">Portfolio preview</h2><small>Target allocation</small></div>
+      <div className="sf-plot" aria-hidden="true">
+        <div className="sf-stack">
+          {ASSETS.map((asset, i) => (
+            <div className="sf-plate" key={asset} style={{
+              "--depth": weights[i] * 0.23 + "%", "--rise": weights.slice(i + 1).reduce((a, b) => a + b, 0) * 0.23 + (weights.length - i - 1) * 12 + "%",
+              "--asset": colors[asset], zIndex: weights.length - i,
+            } as CSSProperties}><i /><b /><span /></div>
+          ))}
+        </div>
+      </div>
+      <div className="sf-controls">
+        <div className="sf-selector" role="group" aria-label="Preview a portfolio preset">
+          {(Object.keys(names) as PresetId[]).map(id =>
+            <button type="button" key={id} aria-pressed={preset === id} onClick={() => setPreset(id)}>{names[id]}</button>
+          )}
+        </div>
+        <dl className="sf-legend" aria-live="polite" aria-atomic="true">
+          {ASSETS.map((asset, i) => <div key={asset}><dt><i style={{ background: colors[asset] }} />{labels[asset]}</dt><dd>{weights[i]}<small>%</small></dd></div>)}
+        </dl>
+      </div>
+    </section>
+  );
+}
