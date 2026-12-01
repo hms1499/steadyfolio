@@ -19,7 +19,7 @@ export default function Plan() {
   const wallet = useWallet();
   const saved = usePreset();
   const [picked, setPicked] = useState<PresetId | null>(null);
-  useEffect(() => { if (wallet === null) router.replace("/"); }, [wallet, router]);
+  useEffect(() => { if (wallet === null) router.replace("/start"); }, [wallet, router]);
   const choice = picked ?? (saved && Object.hasOwn(PRESETS, saved) ? saved : null);
 
   return (

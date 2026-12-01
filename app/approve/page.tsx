@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePreset, useWallet } from "@/lib/altana/browser";
 import { awaitingConfirmation, changeSetup, getBrowserSetup, type BrowserSetup } from "@/lib/altana/browser-setup";
 import { PRESETS, RULES } from "@/lib/config";
-import { useHoldings, usd } from "../_components/data";
+import { depositOk, useHoldings, usd } from "../_components/data";
 import { Onboarding, PasskeySheet, errorText } from "../_components/shell";
 
 // 10.4 Permission review, grant, activate
@@ -25,7 +25,7 @@ export default function Approve() {
   // Set while a signed step is still landing on Celo: once it lands with nothing left to sign, setup finishes by itself.
   const finishWhenLanded = useRef(false);
   useEffect(() => {
-    if (wallet === null) router.replace("/");
+    if (wallet === null) router.replace("/start");
     if (!wallet) return;
     let alive = true;
     getBrowserSetup(wallet.address).then(async state => {
@@ -43,6 +43,11 @@ export default function Approve() {
     }).catch(e => { if (alive) { setSetup(null); setError(errorText(e)); } });
     return () => { alive = false; };
   }, [wallet, preset, router, revision]); // eslint-disable-line react-hooks/exhaustive-deps -- run only reads current state
+  // A fresh setup needs the deposit first; a started one has already spent CELO on fees, so it is never sent back.
+  useEffect(() => {
+    const ok = depositOk(data);
+    if (setup?.status === "none" && data && !(ok.usdt && ok.celo)) router.replace("/deposit");
+  }, [setup, data, router]);
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => setRevision(n => n + 1), 5000);
@@ -58,7 +63,7 @@ export default function Approve() {
     setWorking(true);
     try {
       const destination = await changeSetup(wallet, preset, removing, setBusy);
-      if (removing && destination === "/") setRemoved(true);
+      if (removing && destination === "/start") setRemoved(true);
       else router.replace(destination);
     }
     catch (e) {
@@ -83,7 +88,7 @@ export default function Approve() {
     <Onboarding step={4}>
       <h1 className="h">Setup access removed</h1>
       <p role="status">The session and guard approvals for this setup have been cleared. Your assets remain in your wallet.</p>
-      <Link className="btn" href="/">Back to wallet</Link>
+      <Link className="btn" href="/start">Back to wallet</Link>
     </Onboarding>
   );
   return (

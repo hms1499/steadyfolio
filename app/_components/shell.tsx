@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { RULES } from "@/lib/config";
 
 const STEPS = [
-  { href: "/", title: "Create wallet", sub: "Passkey, no seed phrase" },
+  { href: "/start", title: "Create wallet", sub: "Passkey, no seed phrase" },
   { href: "/deposit", title: "Deposit", sub: "USDT + a little CELO" },
   { href: "/plan", title: "Choose a portfolio", sub: "Three presets" },
   { href: "/approve", title: "Grant agent access", sub: "Limited, revocable" },

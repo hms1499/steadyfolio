@@ -5,11 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { renderSVG } from "uqr";
 import { useWallet } from "@/lib/altana/browser";
-import { ONBOARDING_CELO, RULES, TOKENS } from "@/lib/config";
-import { amount, raw, useHoldings } from "../_components/data";
+import { amount, depositOk, useHoldings } from "../_components/data";
 import { Onboarding } from "../_components/shell";
-
-const MIN_USDT_RAW = BigInt(RULES.minPortfolioUsd) * 10n ** BigInt(TOKENS.USDT.decimals);
 
 // 10.2 Deposit
 export default function Deposit() {
@@ -17,13 +14,12 @@ export default function Deposit() {
   const wallet = useWallet();
   const { data, error } = useHoldings(wallet?.address);
   const [copied, setCopied] = useState(false);
-  useEffect(() => { if (wallet === null) router.replace("/"); }, [wallet, router]);
+  useEffect(() => { if (wallet === null) router.replace("/start"); }, [wallet, router]);
 
   // Plain address: exchange withdrawal scanners accept it, unlike ethereum: URIs.
   const qr = useMemo(() => wallet && "data:image/svg+xml;utf8," + encodeURIComponent(
     renderSVG(wallet.address, { border: 2, blackColor: "#322e25", whiteColor: "#fff7e9" })), [wallet]);
-  const usdtOk = raw(data, "USDT") >= MIN_USDT_RAW;
-  const celoOk = raw(data, "CELO") >= ONBOARDING_CELO;
+  const { usdt: usdtOk, celo: celoOk } = depositOk(data);
   const copy = async () => {
     if (!wallet) return;
     await navigator.clipboard.writeText(wallet.address);

@@ -72,7 +72,7 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
       return "/dashboard";
     }
     if (status.status === "none") {
-      if (removing) return "/";
+      if (removing) return "/start";
       if (!preset) throw new Error("Choose a portfolio first.");
       await request("/api/session-key", { wallet: wallet.address, preset });
     }
@@ -107,7 +107,7 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
           if (r.status !== "revoked") throw new Error("Revocation was not confirmed. Check status again.");
         },
       });
-      return "/";
+      return "/start";
     }
     await resumeSetup({ read, approve: s => ownerBatch(s, "approve"),
       grant: async s => {

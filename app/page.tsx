@@ -1,75 +1,67 @@
-"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { PRESETS, RULES } from "@/lib/config";
+import PortfolioPreview from "./_landing/portfolio-preview";
+import "./_landing/landing.css";
 
-import type { PasskeySigner } from "@altananetwork/sdk";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { altana, saveWallet, useWallet } from "@/lib/altana/browser";
-import { setupDestination } from "@/lib/altana/browser-setup";
-import { Onboarding, PasskeySheet, errorText } from "./_components/shell";
+const goldTarget = (PRESETS.balanced.XAUT0 ?? 0) / 100;
+const threshold = RULES.driftBps / 100;
+const exampleWeight = goldTarget + threshold + 1;
 
-// 10.1 Create wallet
-export default function Home() {
-  const router = useRouter();
-  const wallet = useWallet();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function run(text: string, fn: () => Promise<{ address: `0x${string}`; signer: PasskeySigner }>) {
-    setError(null);
-    setBusy(text);
-    try {
-      const r = await fn();
-      saveWallet({ address: r.address, credential: r.signer.credential });
-      router.push(await setupDestination(r.address));
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-  async function resume() {
-    if (!wallet) return;
-    setBusy("Checking your wallet setup.");
-    setError(null);
-    try { router.push(await setupDestination(wallet.address)); }
-    catch (e) { setError(errorText(e)); }
-    finally { setBusy(null); }
-  }
-  const create = () => run("Create a passkey for your new wallet.", () => altana().createPasskeyWallet({ name: "Steadyfolio" }));
-  const recover = () => run("Pick the Steadyfolio passkey you saved before.", () => altana().recoverFromPasskey());
-
+export default function Landing() {
   return (
-    <Onboarding step={1}>
-      <span className="eyebrow">01 / Create wallet</span>
-      <h1 className="h">Set your mix.<br />Stay steady.</h1>
-      <p>An agent that rebalances your USDT · gold · CELO portfolio inside your own passkey wallet on Celo.</p>
-      <div className="card">
-        <div className="row start"><span className="eyebrow">[01]</span><span>Funds stay in your wallet. The agent can&apos;t withdraw them.</span></div>
-        <div className="row start"><span className="eyebrow">[02]</span><span>The agent can only swap through a guard contract, with daily limits.</span></div>
-        <div className="row start"><span className="eyebrow">[03]</span><span>Stop it and revoke access with one confirmation.</span></div>
-      </div>
-      <div className="banner">
-        <p className="micro" style={{ color: "#fff" }}>Note</p>
-        <p style={{ marginTop: 6 }}>No promised returns. Rebalancing keeps the risk level you chose; it does not guarantee profit.</p>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {wallet ? (
-        <div className="stack tight">
-          <button className="btn" type="button" disabled={!!busy} onClick={resume}>
-            <span>Continue with {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}</span><span aria-hidden="true">→</span>
-          </button>
-          <button className="lnk" type="button" onClick={create}>Create a different wallet</button>
-        </div>
-      ) : (
-        <div className="stack tight">
-          <button className="btn" type="button" disabled={wallet === undefined || !!busy} onClick={create}>
-            <span>Create wallet with Face ID</span><span aria-hidden="true">→</span>
-          </button>
-          <button className="lnk" type="button" disabled={!!busy} onClick={recover}>I already have a Steadyfolio wallet</button>
-        </div>
-      )}
-      <p className="micro">Celo mainnet · Altana passkey wallet</p>
-      <PasskeySheet text={busy} />
-    </Onboarding>
+    <div className="sf-page">
+      <header className="sf-header">
+        <a className="sf-brand" href="#top" aria-label="Steadyfolio home">
+          <Image src="/steadyfolio-mark.svg" width={44} height={44} alt="" />STEADYFOLIO
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#how">How it works</a>
+          <a href="#control">Wallet controls</a>
+          <Link className="sf-open" href="/start">Open app</Link>
+        </nav>
+      </header>
+      <main id="top">
+        <section className="sf-hero" aria-labelledby="headline">
+          <div className="sf-intro">
+            <p className="sf-kicker">Portfolio rebalancing on Celo</p>
+            <h1 id="headline">Set your mix.<br /><em>Stay steady.</em></h1>
+            <p className="sf-lead">Choose how much USDT, gold and CELO to hold. Steadyfolio rebalances toward that mix inside your own passkey wallet.</p>
+            <div className="sf-actions">
+              <Link href="/start" className="sf-primary">Set up your wallet</Link>
+              <a href="#presets" className="sf-textLink">Explore presets</a>
+            </div>
+          </div>
+          <PortfolioPreview />
+        </section>
+        <section id="how" className="sf-how" aria-labelledby="how-title">
+          <div>
+            <p className="sf-kicker">How it works</p>
+            <h2 id="how-title">When the mix shifts.</h2>
+            <p>After the initial allocation, the agent looks for a gap of more than {threshold} percentage points in any asset. It can rebalance at most once per hour, within your swap limits.</p>
+          </div>
+          <div className="sf-example">
+            <div className="sf-exampleHead"><strong>Gold in the Balanced preset</strong><small>Example</small></div>
+            {[[ "Target weight", goldTarget ], [ "After a price move", exampleWeight ]].map(([label, value]) => (
+              <div className="sf-barRow" key={label}><span>{label}</span><b>{value}%</b>
+                <div aria-hidden="true"><i style={{width: value + "%"}} /></div>
+              </div>
+            ))}
+            <p>A {exampleWeight - goldTarget}-point gap crosses the threshold. The agent can sell some gold to move back toward {goldTarget}%.</p>
+          </div>
+        </section>
+        <section id="control" className="sf-control" aria-labelledby="control-title">
+          <p className="sf-kicker">Wallet controls</p>
+          <h2 id="control-title">You set the limits.</h2>
+          <div className="sf-columns">
+            <article><h3>Your passkey</h3><p>Create or recover your Altana wallet with a passkey. You approve the setup and keep control of the account.</p></article>
+            <article><h3>Daily swap limits</h3><p>The guard checks each swap against your daily allowance and sends the output back to your wallet.</p></article>
+            <article><h3>Revocable access</h3><p>Agent sessions last {RULES.sessionDays} days. You can stop the agent and revoke access earlier from the dashboard.</p></article>
+          </div>
+          <a className="sf-textLink" href="https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code">View the guard contract on Celoscan</a>
+        </section>
+      </main>
+      <footer className="sf-footer"><strong>Steadyfolio</strong><p>XAUt0 tracks the world gold price. It is not physical or local gold such as SJC. Portfolio values can fall. Returns are not guaranteed.</p></footer>
+    </div>
   );
 }

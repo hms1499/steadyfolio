@@ -63,7 +63,7 @@ export default function Dashboard() {
         {error && (error.status === 401 || error.status === 404 ? (
           <div className="card pad stack tight">
             <p>{error.status === 401 ? "This browser is not signed in to a Steadyfolio portfolio." : "No active portfolio for this wallet."}</p>
-            <Link href="/" className="lnk">Start or continue setup</Link>
+            <Link href="/start" className="lnk">Start or continue setup</Link>
           </div>
         ) : <p className="error" role="alert">{error.text}</p>)}
         {!data && !error && <div className="card"><div className="loader" /><p className="pad muted">Reading your portfolio…</p></div>}
