@@ -3,13 +3,13 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01, after adding the landing page preset animation.
+Last updated: 2026-12-01, after verifying the landing page animation on Vercel Preview.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
 The [protected logo Preview](https://steadyfolio-riht8tr59-hms1499s-projects.vercel.app) is Ready at application revision `9cd75d1` with `AGENT_PAUSED=true`. The deployed home and dashboard both returned HTTP 200 and referenced the new header mark and favicon. Both served assets matched the committed files byte for byte.
 
-The interactive landing page is available at `/landing` for review. The wallet setup CTA goes to the existing onboarding at `/`. The [desktop](design/landing/review-desktop.png) and [mobile](design/landing/review-mobile.png) captures show the implemented design. Decide whether to promote this route to the home page after design approval.
+The [protected landing page Preview](https://steadyfolio-a2k6ycwms-hms1499s-projects.vercel.app/landing) is Ready at application revision `60f41c7` with `AGENT_PAUSED=true`. Chrome verified all three steps and their weights, the final Growth state, manual selection during playback, and reduced motion. A click immediately after HTML delivery, before interactivity was ready, did not stop playback. The wallet setup CTA goes to the existing onboarding at `/`. The [desktop](design/landing/review-desktop.png) and [mobile](design/landing/review-mobile.png) captures show the implemented design. Decide whether to promote this route to the home page after design approval.
 
 On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 seconds between selections. It stops at Growth or on manual selection. Reduced-motion users start on a static Defensive preview.
 
