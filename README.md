@@ -12,9 +12,9 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 
 | | |
 |---|---|
-| App | TBD (Vercel deploy pending) |
+| App | [steadyfolio.vercel.app](https://steadyfolio.vercel.app) |
 | Guard contract | [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) (verified source: `contracts/src/RebalanceGuard.sol`) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
-| ERC-8004 agent | TBD: registered from the agent wallet with `scripts/register-agent.mts` |
+| ERC-8004 agent | **#10196** in the Celo registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xd4825eee0fb679a420a81062befdb2c3469d16fafa753c110dcb6b8b6810d365), tagged; [registration file](https://steadyfolio.vercel.app/agent-registration.json)) |
 | Agent wallet / payout | `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78` |
 | ERC-8021 attribution tag | `celo_400e6a5862d6` |
 

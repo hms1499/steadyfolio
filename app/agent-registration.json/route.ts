@@ -10,8 +10,7 @@ export function GET(req: Request) {
     description:
       "Keeps a preset USDT / gold (XAUt0) / CELO portfolio on target inside each user's own Altana passkey wallet on Celo, " +
       "trading only through a non-custodial guard contract. XAUt0 tracks the world gold price, not physical or local gold. No returns are promised.",
-    // shortcut: favicon as the agent image, replace with a proper logo for the submission (Task 11.2)
-    image: `${appUrl}/favicon.ico`,
+    image: `${appUrl}/steadyfolio-mark.png`, // 1024 px transparent brand mark
     services: [{ name: "web", endpoint: appUrl }],
     x402Support: false,
     active: true,
