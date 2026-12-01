@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01: funded onboarding verified; production at `5cb1894`, agent #10196 registered, 214 Vitest tests, lint and build passing.
+Last updated: 2026-12-01: funded onboarding verified, first trade settled; production at `047d4fa` (agent unpaused), agent #10196 registered, 214 Vitest tests, lint and build passing.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -110,7 +110,7 @@ Funded onboarding on production done (2026-12-01) by the user with passkey walle
 
 First allocation (2026-12-01, user-approved): `AGENT_PAUSED=false` on Production only (Preview stays `true`), production redeployed by the user from a clean export, one authenticated tick returned `pending / awaiting_receipt` for portfolio `34fd99f1-bdae-4393-b2a3-6cbfa09d04e4`. Guard batch tx `0xf5302a2e5cfc4bba5b3b052021a8a2653edfedc6b2a1f3383867c7b98344500e` (block 84,233,420) succeeded with tags `altana` + `celo_400e6a5862d6`. Wallet after: 14.705309 USDT, 0.002263 XAUt0, 141.5478 CELO (spent the full $16.18 daily cap). The DB settles the pending legs on the next tick (reconciliation). The GitHub scheduler has no secrets yet, so nothing calls tick automatically.
 
-The first trade settled: a third tick (more than 60 s after the send; `getPendingAttempts` only reconciles attempts older than 60 s) reconciled it and the user saw it on the dashboard. Dashboard reworked for first-time users after a design critique (`829ca53`, `ed89410`, not deployed yet): status sentence (`app/dashboard/summary.ts`), plain access card with Technical details, one activity row per tx, renewal notice in the last 7 days, phone bottom tabs. Checked locally at 390/1440 px with a mocked `/api/portfolio`.
+The first trade settled: a third tick (more than 60 s after the send; `getPendingAttempts` only reconciles attempts older than 60 s) reconciled it and the user saw it on the dashboard. Dashboard reworked for first-time users after a design critique (`829ca53`, `ed89410`; production at `047d4fa` since 2026-12-01: pages 200, tick 401 without a token, new dashboard strings served): status sentence (`app/dashboard/summary.ts`), plain access card with Technical details, one activity row per tx, renewal notice in the last 7 days, phone bottom tabs. Checked locally at 390/1440 px with a mocked `/api/portfolio`.
 
 Facts from this session worth keeping:
 - Reads right after a write can hit a lagging RPC node: pin to the receipt block. A Vercel alias can serve the previous deployment for a few seconds after `Aliased`.
