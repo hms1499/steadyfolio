@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01, after removing the Orchestrator wildcard on mainnet and adding the narrowing step to onboarding (`b86f89a`; local build, 211 Vitest tests and lint passed; not deployed).
+Last updated: 2026-12-01, end of session: production at `30c068e`, agent #10196 registered, 214 Vitest tests, lint and build passing.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -96,12 +96,18 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 ## Next step
 
-1. Task 3.6 and the 7.1 batch are done; evidence is in `docs/verification-results.md`. Do not repeat any of the four guard swaps. An approved Codex session sent the 7.1 batch, then stopped on a credit limit before recording it. Do not resume that Codex turn as-is. The team wallet now holds about 2.85 CELO and 2.76 USDT. Guard notional of 0.59 USDT and 20 swaps remain today.
-   - Done 2026-12-01: the Orchestrator wildcard was removed from the team session (tx `0xc6137d85…9863`) and a live 1.15 USDT session swap succeeded without it (tx `0x5a0f44b4…4c7f`). Onboarding now removes the wildcard after every grant (`b86f89a`). The [protected Preview](https://steadyfolio-8zs5r4y3r-hms1499s-projects.vercel.app) is Ready at `d810055` (clean export, no new migrations): home, approve, dashboard and landing returned 200, the approve page serves the new copy, recovery without a cookie returned `none`, tick returned 401 without a token and `[]` with it (paused). Next: verify the extra step with a fresh passkey wallet.
-   - Reads right after a write can hit a lagging RPC node: pin to the receipt block.
-2. Configure the Telegram team alert before pilot. Prepare a fresh passkey wallet for onboarding, first allocation and stop-flow checks, obtaining approval for each exact mainnet action. Enable the 15-minute scheduler for pilot users after those checks.
-3. Done 2026-12-01: ERC-8004 agent #10196 registered (see the status table).
-4. Manual mainnet pass of every 10.x screen (also count passkey prompts), then the 12 pilot.
+Session ended 2026-12-01 with everything committed. Production `https://steadyfolio.vercel.app` runs `30c068e` with `AGENT_PAUSED=true`; agent #10196 is registered. Deadline: Mon 7 Dec 2026 09:00 GMT.
+
+1. **Telegram team alert** (user creates the bot): set `TEAM_TELEGRAM_BOT_TOKEN` and `TEAM_TELEGRAM_CHAT_ID` on Vercel Production, redeploy, send one test alert.
+2. **Funded onboarding on production** once the user has ≥30 USDT and ≥19 CELO: create a fresh passkey wallet on `steadyfolio.vercel.app` (not Preview: passkeys bind to the hostname), deposit, preset, approve (3 passkey confirmations: approvals, grant, wildcard removal), activate. Get approval for each exact mainnet action. Then check the stop flow and, with separate approval, a first allocation (needs `AGENT_PAUSED=false` on Production for one tick; Preview must stay paused because it shares the Neon branch).
+3. **Scheduler**: set GitHub Actions secrets `APP_URL=https://steadyfolio.vercel.app` and `TICK_SECRET` (from `.vercel/production-secrets.local`), then unpause Production only after step 2.
+4. **Loops entry (11.2)**: draft with `npx loopshouse@0.7.1 … -e agents-open-for-business` (never `--confirm` without the user approving the exact draft). Known: app URL, guard, agent #10196, agent/payout wallet `0x64ad…ae78`, tag, Altana team wallet `0x9cd5…a4D7`, revoke evidence. Missing from the user: named user, contacts, founder/project X handles, walkthrough video, screenshots. README still needs pilot evidence and the measured fee/attribution notes listed in the status table.
+5. Pilot (Task 12) after steps 1–3.
+
+Facts from this session worth keeping:
+- Reads right after a write can hit a lagging RPC node: pin to the receipt block. A Vercel alias can serve the previous deployment for a few seconds after `Aliased`.
+- `vercel env run` (CLI 63.1.0) mis-parses command arguments; never `vercel env pull` into `.env.local` (it holds wallet keys). Pipe secrets into `vercel env add … --sensitive --yes`; CLI 63 stores every variable as Secret.
+- Deploy production from a clean `git archive` export (no dotenv files), as done for every deployment so far.
 
 UI notes: Cache Components is on (`next.config.ts`), so client pages must not read the clock or randomness during render (lint `react-hooks/purity` and prerender both fail). Wallet + preset live in `localStorage` via `useSyncExternalStore` (`lib/altana/browser.ts`). The repo sits in an iCloud-synced Desktop folder: duplicate files like `routes.d 2.ts` appear under `.next/types` and break `tsc`; delete them (`find .next -name "* [0-9].*" -delete`).
 
