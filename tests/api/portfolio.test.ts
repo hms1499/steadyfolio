@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { capsFor } from "@/lib/altana/client";
 import { capsToJson } from "@/lib/altana/session";
 import { issueAuthCookie } from "@/lib/auth";
-import { CELO_FEE_RESERVE, PRESETS } from "@/lib/config";
+import { CELO_FEE_RESERVE, GUARD_V1, PRESETS } from "@/lib/config";
 import * as s from "@/lib/db/schema";
 import { freshDb } from "./pglite";
 
@@ -16,7 +16,7 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true })),
 }));
 
-const { readHoldings } = await import("@/lib/chain/reads");
+const { readHoldings, readGuardLimits } = await import("@/lib/chain/reads");
 const portfolio = await import("@/app/api/portfolio/route");
 const holdingsRoute = await import("@/app/api/holdings/route");
 
@@ -80,6 +80,21 @@ describe("/api/portfolio", () => {
     const b = await (await get()).json();
     expect(b.next).toBe("orders_too_small");
     expect(b.minTradeUsd).toBe(50);
+  });
+
+  it("GET marks a wallet with no limits on the current guard as legacy (v1) and returns the v1 guard", async () => {
+    vi.stubEnv("GUARD_ADDRESS", "0x3333333333333333333333333333333333333333");
+    vi.mocked(readGuardLimits).mockResolvedValueOnce({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false });
+    const b = await (await get()).json();
+    expect(b.legacy).toBe(true);
+    expect(b.guard).toBe(GUARD_V1);
+  });
+
+  it("GET reports a wallet set up on the current guard as not legacy", async () => {
+    vi.stubEnv("GUARD_ADDRESS", "0x3333333333333333333333333333333333333333");
+    const b = await (await get()).json();
+    expect(b.legacy).toBe(false);
+    expect(b.guard).toBe("0x3333333333333333333333333333333333333333");
   });
 
   it("GET returns the user's notifications, newest first", async () => {

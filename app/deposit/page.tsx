@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { renderSVG } from "uqr";
 import { useWallet } from "@/lib/altana/browser";
-import { amount, depositOk, useHoldings } from "../_components/data";
+import { RULES } from "@/lib/config";
+import { amount, depositOk, usd, useHoldings } from "../_components/data";
 import { Onboarding } from "../_components/shell";
 
 // 10.2 Deposit
@@ -19,7 +20,7 @@ export default function Deposit() {
   // Plain address: exchange withdrawal scanners accept it, unlike ethereum: URIs.
   const qr = useMemo(() => wallet && "data:image/svg+xml;utf8," + encodeURIComponent(
     renderSVG(wallet.address, { border: 2, blackColor: "#322e25", whiteColor: "#fff7e9" })), [wallet]);
-  const { usdt: usdtOk, celo: celoOk } = depositOk(data);
+  const { value: valueOk, celo: celoOk } = depositOk(data);
   const copy = async () => {
     if (!wallet) return;
     await navigator.clipboard.writeText(wallet.address);
@@ -47,11 +48,11 @@ export default function Deposit() {
       </div>
       <div className="card" aria-live="polite">
         <div className="bar"><span className="micro">Onchain balance</span><span className="micro">{data ? "checking every 10 s" : "reading…"}</span></div>
-        <div className="row"><span>USDT ≥ 30</span><span className="inline">{amount(data, "USDT").toFixed(2)}<span className={`chip ${usdtOk ? "ok" : ""}`}>{usdtOk ? "OK" : "WAITING"}</span></span></div>
+        <div className="row"><span>Value ≥ ${RULES.minPortfolioUsd}</span><span className="inline">{usd(data?.totalUsd ?? 0)}<span className={`chip ${valueOk ? "ok" : ""}`}>{valueOk ? "OK" : "WAITING"}</span></span></div>
         <div className="row"><span>CELO ≥ 19</span><span className="inline">{amount(data, "CELO").toFixed(3)}<span className={`chip ${celoOk ? "ok" : ""}`}>{celoOk ? "OK" : "WAITING"}</span></span></div>
       </div>
       {error && <p className="error" role="alert">Could not read balances: {error}. Retrying.</p>}
-      <button className="btn" type="button" disabled={!usdtOk || !celoOk} onClick={() => router.push("/plan")}>
+      <button className="btn" type="button" disabled={!valueOk || !celoOk} onClick={() => router.push("/plan")}>
         <span>Continue</span><span aria-hidden="true">→</span>
       </button>
     </Onboarding>

@@ -46,7 +46,7 @@ export default function Approve() {
   // A fresh setup needs the deposit first; a started one has already spent CELO on fees, so it is never sent back.
   useEffect(() => {
     const ok = depositOk(data);
-    if (setup?.status === "none" && data && !(ok.usdt && ok.celo)) router.replace("/deposit");
+    if (setup?.status === "none" && data && !(ok.value && ok.celo)) router.replace("/deposit");
   }, [setup, data, router]);
   useEffect(() => {
     if (!waiting) return;

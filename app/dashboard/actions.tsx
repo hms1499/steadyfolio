@@ -1,13 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getAddress, isAddress } from "viem";
 import { altana, signerOf, type StoredWallet } from "@/lib/altana/browser";
 import { buildStopCalls, buildWithdrawCalls } from "@/lib/altana/client";
 import { onboard } from "@/lib/altana/onboard";
-import { ASSETS, PRESETS, TOKENS, type PresetId } from "@/lib/config";
+import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type PresetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
+import { RENEW_CELO } from "./summary";
 
 type Hex = `0x${string}`;
 type WithdrawPlan = { guard: Hex; usdt: Hex; transferUsdtRaw: string; sells: { path: Hex; amountIn: string; minOut: string; deadline: string }[] };
@@ -31,8 +33,9 @@ const mixText = (id: PresetId) => ASSETS.map((a) => `${(PRESETS[id][a] ?? 0) / 1
 // 10.6 Owner actions, split by dashboard section. Every on-chain step is the owner's own passkey-signed, pre-tagged batch.
 export function OwnerActions(p: {
   part: "manage" | "withdraw" | "access"; wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked"; sessionActive: boolean;
-  sessionPublicKey: Hex | null; reload: () => void;
+  sessionPublicKey: Hex | null; reload: () => void; legacy: boolean; celo: number;
 }) {
+  const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -91,7 +94,8 @@ export function OwnerActions(p: {
     return `Sent ${usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT. Transaction ${tx}.`;
   });
 
-  const stop = () => run(async () => {
+  // Pause, revoke the session, clear the guard's approvals (v1 tokens on a v1 wallet), mark the portfolio revoked.
+  const revokeAccess = async () => {
     if (!p.guard) throw new Error("Guard address unknown");
     // Pause first: the agent stops at once even if a wallet step below is cancelled.
     await must(api("/api/portfolio", { status: "paused" }, "PATCH"));
@@ -101,10 +105,20 @@ export function OwnerActions(p: {
       await client.revokeSession({ wallet: w, signer, session: p.sessionPublicKey });
     }
     setBusy("Remove the guard's permission to move your tokens.");
-    confirmed(await client.execute({ wallet: w, signer, calls: buildStopCalls({ guard: p.guard, tokens: ASSETS.map((a) => TOKENS[a].address) }) }));
+    const tokens = p.legacy ? V1_TOKENS : GUARD_TOKENS.map((a) => TOKENS[a].address);
+    confirmed(await client.execute({ wallet: w, signer, calls: buildStopCalls({ guard: p.guard, tokens }) }));
     await must(api("/api/portfolio", { status: "revoked" }, "PATCH"));
+  };
+  const stop = () => run(async () => {
+    await revokeAccess();
     setConfirmStop(false);
     return "Agent stopped and access revoked. Your funds stay in your wallet.";
+  });
+  // v1 → current guard: stop on v1, then the normal setup (pick a mix, approve, grant) on the current guard.
+  const move = () => run(async () => {
+    if (p.celo < RENEW_CELO) throw new Error(`Moving pays Altana's registration fee of about 8.5 CELO. Deposit about ${(RENEW_CELO - p.celo).toFixed(1)} CELO first.`);
+    await revokeAccess();
+    router.push("/plan");
   });
 
   const copy = async () => { await navigator.clipboard.writeText(p.wallet.address); setCopied(true); };
@@ -134,7 +148,15 @@ export function OwnerActions(p: {
         </div>
       </>}
 
-      {p.part === "withdraw" && (
+      {p.part === "withdraw" && p.legacy && (
+        <div className="pad stack tight">
+          <span className="micro">Move to the new mix</span>
+          <p className="muted" style={{ fontSize: 12 }}>The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving stops the agent on the old guard (two passkey confirmations), then you pick a mix and grant access again. Granting pays Altana&apos;s registration fee of about 8.5 CELO; keep about {RENEW_CELO} CELO in your wallet. Your funds stay in your wallet throughout.</p>
+          <button className="btn compact" type="button" disabled={!!busy} onClick={move}><span>Move to the new mix</span><span aria-hidden="true">→</span></button>
+        </div>
+      )}
+
+      {p.part === "withdraw" && !p.legacy && (
         <div className="pad stack tight">
           <p className="muted" style={{ fontSize: 12 }}>Sells what is needed for USDT and sends it to an address you choose, in one passkey confirmation.</p>
           <label className="micro" htmlFor="amt">Amount in USD</label>
@@ -159,11 +181,11 @@ export function OwnerActions(p: {
       )}
 
       {p.part === "access" && <>
-        <div className="pad stack tight">
+        {!p.legacy && <div className="pad stack tight">
           <span className="micro">Renew access</span>
           <p className="muted" style={{ fontSize: 12 }}>Starts a new 30-day session with a daily limit sized to your current portfolio. Increases apply after 24 h. Renewal pays Altana&apos;s registration fee again: about 8.5 CELO (≈ $0.50), and your wallet must hold about 9.5 CELO first.</p>
           <button className="btn ghost compact" type="button" disabled={!p.sessionActive || !!busy} onClick={() => renew("Access renewed for 30 days. Limit increases take effect after 24 hours.")}><span>Renew access</span><span aria-hidden="true">→</span></button>
-        </div>
+        </div>}
         <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
           {p.sessionActive && !confirmStop && <button className="btn danger compact" type="button" onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>}
           {confirmStop && (

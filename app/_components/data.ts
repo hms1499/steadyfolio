@@ -33,9 +33,8 @@ export function useHoldings(wallet: string | undefined, everyMs = 10_000) {
 }
 
 export const raw = (h: HoldingsResponse | null, a: AssetId) => BigInt(h?.holdings[a] ?? "0");
-const MIN_USDT_RAW = BigInt(RULES.minPortfolioUsd) * 10n ** BigInt(TOKENS.USDT.decimals);
-/** The deposit gate: enough USDT to start and enough CELO for both registration fees. */
-export const depositOk = (h: HoldingsResponse | null) => ({ usdt: raw(h, "USDT") >= MIN_USDT_RAW, celo: raw(h, "CELO") >= ONBOARDING_CELO });
+/** The deposit gate: a portfolio worth the minimum (any mix, so a v1 wallet holding gold can move) and CELO for both registration fees. */
+export const depositOk = (h: HoldingsResponse | null) => ({ value: (h?.totalUsd ?? 0) >= RULES.minPortfolioUsd, celo: raw(h, "CELO") >= ONBOARDING_CELO });
 export const amount = (h: HoldingsResponse | null, a: AssetId) => Number(formatUnits(raw(h, a), TOKENS[a].decimals));
 export const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;

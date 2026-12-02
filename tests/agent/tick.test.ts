@@ -257,6 +257,15 @@ describe("runTick", () => {
     expect(notice.body).toContain("Bought CELO");
   }, 20_000);
 
+  it("skips a v1 wallet (no limits on the current guard) quietly: no send, no alert, no retry", async () => {
+    const t = deps();
+    t.reads.readGuardLimits.mockResolvedValueOnce({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false });
+    expect(await runTick(t.d)).toEqual([{ portfolioId: "p1", outcome: "skipped", detail: "guard_limits" }]);
+    expect(t.exec).not.toHaveBeenCalled();
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
+  });
+
   it("reconciles pending WBTC and WETH legs", async () => {
     const t = deps({ rows: [] });
     const leg = (i: number, asset: string, side: "buy" | "sell") => ({ id: `l${i}`, asset, side, amountIn: "1000000", usd: 1, reason: "drift", createdAt: NOW, error: null });

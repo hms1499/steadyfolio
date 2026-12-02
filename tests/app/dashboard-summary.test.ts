@@ -13,7 +13,7 @@ const base = (p: Partial<Portfolio> = {}): Portfolio => ({
   trades: [trade({})], notifications: [],
   session: { address: "0xs", publicKey: null, status: "active", expiresAt: "2026-12-31T13:53:31Z" },
   limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true }, needsLimitUpdate: false, guard: null,
-  next: "in_band", minTradeUsd: 2, ...p,
+  next: "in_band", minTradeUsd: 2, legacy: false, ...p,
 });
 const drifted = { USDT: 4701, XAUT0: 2639, CELO: 2660 };
 
@@ -34,6 +34,10 @@ describe("statusLine", () => {
     expect(statusLine(base({ weights: drifted, next: "drift" }), NOW + 2 * 3600_000).text).toMatch(/^Off target\. The agent rebalances on its next check/);
     const fresh = base({ weights: { USDT: 10000 }, trades: [], portfolio: { id: "p", preset: "growth", status: "active", lastRebalanceAt: null }, next: "initial" });
     expect(statusLine(fresh, NOW).text).toMatch(/^Starting\. The agent buys your Growth mix on its next check/);
+  });
+  it("asks a v1 wallet to move to the BTC/ETH mix before anything else but a pending trade", () => {
+    expect(statusLine(base({ legacy: true }), NOW)).toEqual({ tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." });
+    expect(statusLine(base({ legacy: true, trades: [trade({ status: "pending" })] }), NOW).text).toMatch(/^Confirming a trade/);
   });
   it("says when the gaps are too small to be worth a trade", () => {
     const s = statusLine(base({ weights: drifted, next: "orders_too_small", minTradeUsd: 2 }), NOW + 2 * 3600_000);

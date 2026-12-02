@@ -2,7 +2,7 @@ import { valueAtGrantUsd } from "@/lib/altana/client";
 import { capsFromJson } from "@/lib/altana/session";
 import { readAuthWallet } from "@/lib/auth";
 import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
-import { minTradeUsd, PRESETS, type PresetId, type Targets } from "@/lib/config";
+import { GUARD_V1, minTradeUsd, PRESETS, type PresetId, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { planRebalance } from "@/lib/rebalance/plan";
 import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
@@ -33,6 +33,9 @@ export async function GET(req: Request) {
   // The agent's own planner, so the dashboard says exactly what the next check will do.
   const plan = planRebalance({ holdings: inv, prices, targets: portfolio.targets as Targets, lastRebalanceAt: portfolio.lastRebalanceAt,
     now: new Date(), remainingNotionalUsd: limits.remainingNotionalUsd, minTradeUsd: minTrade });
+  // A v1 wallet: its session was activated on guard v1, so the current guard has no limits for it (activation
+  // always sets them on its own guard). Its owner batches (stop) must target v1.
+  const legacy = !!session && !limits.limitsSet;
   const atGrant = session ? valueAtGrantUsd(capsFromJson(session.caps)) : null;
 
   return Response.json({
@@ -50,7 +53,8 @@ export async function GET(req: Request) {
     needsLimitUpdate: atGrant !== null && total > LIMIT_UPDATE_RATIO * atGrant,
     next: plan.reason,
     minTradeUsd: minTrade,
-    guard: process.env.GUARD_ADDRESS ?? null, // owner batches (stop, withdraw, limits) target it
+    legacy,
+    guard: legacy ? GUARD_V1 : process.env.GUARD_ADDRESS ?? null, // owner batches (stop, withdraw, limits) target it
   });
 }
 

@@ -18,6 +18,8 @@ export type Portfolio = {
   /** What the agent's planner decides on its next check (from /api/portfolio). */
   next: Plan["reason"];
   minTradeUsd: number;
+  /** Set up on guard v1 (no BTC/ETH): the agent no longer trades it until the owner moves to the current mix. */
+  legacy: boolean;
   guard: `0x${string}` | null;
 };
 
@@ -41,6 +43,7 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
     return { tone: "stop", text: "Stopped. The agent has no access to your wallet and is not trading. Your funds stay in your wallet." };
   if (d.portfolio.status === "paused") return { tone: "wait", text: "Paused. The agent is not trading until you resume it." };
   if (d.trades.some(t => t.status === "pending")) return { tone: "ok", text: "Confirming a trade on Celo. This usually takes under a minute." };
+  if (d.legacy) return { tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." };
   if (d.totalUsd < RULES.minPortfolioUsd)
     return { tone: "wait", text: `Waiting for funds. The agent trades once your portfolio is worth at least $${RULES.minPortfolioUsd}.` };
   if (d.next === "in_band")
