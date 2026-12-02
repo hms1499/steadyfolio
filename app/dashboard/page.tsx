@@ -17,6 +17,7 @@ const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["
 type Tab = (typeof TABS)[number][0];
 const TRADE_STATUS = { ok: ["ok", "DONE"], pending: ["", "CONFIRMING"], failed: ["warn", "FAILED"] } as const;
 const DAY_MS = 86_400_000;
+const TICKER: Record<string, string> = { XAUT0: "XAUt0", WBTC: "WBTC", WETH: "WETH" };
 
 // 10.5 Dashboard. Phone: one section per bottom tab. Desktop: left = what is happening (status, mix, activity),
 // right = what the owner can do, in rising risk (money, agent access, stop).
@@ -63,7 +64,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <TopBar right={wallet && <span className="chip" style={{ color: "var(--fg)" }}>{short(wallet.address)}</span>} />
+      <TopBar right={wallet && <span className="chip" style={{ color: "var(--fg)", fontSize: 11 }}>{short(wallet.address)}</span>} />
       <main className="page wide stack dash-page">
         {error && (error.status === 401 || error.status === 404 ? (
           <div className="card pad stack tight">
@@ -74,23 +75,23 @@ export default function Dashboard() {
         {!data && !error && <div className="card"><div className="loader" /><p className="pad muted">Reading your portfolio…</p></div>}
         {data && line && status && (
           <div className="dash">
+            <h1 className="sr">Your Steadyfolio portfolio</h1>
             <div className="stack">
               <section id="home" className={sec("home")} aria-label="Status and mix">
                 <div className="card">
-                  <div className="bar"><span className={`chip ${status[0]}`}>{status[1]}</span><span className="micro">{stopped ? "" : checkedText(data.portfolio.lastCheckedAt, now)}</span></div>
+                  <div className="bar"><h2 className="sr">Status</h2><span className={`chip ${status[0]}`}>{status[1]}</span><span className="micro">{stopped ? "" : checkedText(data.portfolio.lastCheckedAt, now)}</span></div>
                   <div className="pad stack tight">
-                    <p role="status" className="lead" style={{ color: line.tone === "stop" ? "var(--danger)" : "var(--fg)" }}>{line.text}</p>
+                    <p role="status" className="lead">{line.text}</p>
                     {belowFloor && <button className="lnk" type="button" onClick={() => show("money")}>Add funds</button>}
-                    <span className="px" style={{ fontSize: 40, lineHeight: 1.1, marginTop: 8 }}>{usd(data.totalUsd)}</span>
+                    <span className="money">{usd(data.totalUsd)}</span>
                     <span className="muted" style={{ fontSize: 12 }}>{presetName(data.portfolio.preset)} mix · {stopped ? `plus ${celoKept.toFixed(1)} CELO` : celoKept > 10 ? `plus 10 CELO kept for fees; the other ${(celoKept - 10).toFixed(1)} CELO is counted and sold into your mix` : `plus ${celoKept.toFixed(1)} CELO kept for fees, not counted`}</span>
                   </div>
                   {data.session && !stopped ? <>
                     <div className="row start"><span style={{ color: "var(--spot)" }}>+</span>
-                      <span>The agent only swaps inside your wallet, through the guard contract. It can&apos;t send funds out. {data.guard && <a href={`https://celoscan.io/address/${data.guard}#code`} target="_blank" rel="noreferrer" style={{ whiteSpace: "nowrap" }}>Verify the guard ↗</a>}</span></div>
-                    <div className="row"><span className="micro">Trade allowance left today</span><span>{data.limits.limitsSet ? `${data.limits.swapsLeft ? usd(data.limits.remainingNotionalUsd) : "no swaps"} · resets ${nextReset(now)}` : "not set"}</span></div>
-                    <div className="row"><span className="micro">Access until</span><span>{when(expires)} · {daysLeft(expires, now)} days</span></div>
+                      <span className="stack tight">The agent only swaps inside your wallet, through the guard contract, up to {data.limits.limitsSet ? `${usd(data.limits.remainingNotionalUsd)} more today` : "its daily limit"}. It can&apos;t send funds out. Access ends in {daysLeft(expires, now)} days.
+                        {data.guard && <a className="lnk" href={`https://celoscan.io/address/${data.guard}#code`} target="_blank" rel="noreferrer">Verify the guard contract ↗</a>}</span></div>
                   </> : (
-                    <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span className="stack tight">Your funds are in your own wallet {wallet ? short(wallet.address) : ""}. You can send any of them anywhere.
+                    <div className="row"><span className="stack tight">Your funds are in your own wallet <span style={{ whiteSpace: "nowrap" }}>{wallet ? short(wallet.address) : ""}</span>. You can send any of them anywhere.
                       <button className="lnk" type="button" onClick={() => show("money")}>Send funds</button></span></div>
                   )}
                   {notice && <div className="row start note"><span>{notice}</span></div>}
@@ -99,33 +100,36 @@ export default function Dashboard() {
                 </div>
 
                 <div className="card">
-                  <div className="bar"><span><b>&gt;_</b> your mix</span><span className="micro">now / target</span></div>
+                  <div className="bar"><h2><b>&gt;_</b> {stopped ? "holdings" : "your mix"}</h2><span className="micro">{stopped ? "share of value" : "now / target · allowed range"}</span></div>
                   {ASSETS.map((a, i) => {
                     const w = data.weights[a] ?? 0, t = data.targets[a] ?? 0;
                     return (
                       <div key={a} className="pad stack tight" style={{ borderTop: i ? "1px solid var(--line)" : 0 }}>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
-                          <span className="inline"><span className="swatch" style={{ background: ASSET_COLOR[a] }} aria-hidden="true" /><b style={{ fontWeight: 600 }}>{ASSET_LABEL[a]}{a === "XAUT0" ? " · XAUt0" : ""}</b></span>
+                          <span className="inline"><span className="swatch" style={{ background: ASSET_COLOR[a] }} aria-hidden="true" /><b style={{ fontWeight: 600 }}>{ASSET_LABEL[a]}{TICKER[a] ? ` · ${TICKER[a]}` : ""}</b></span>
                           <span>{usd((data.totalUsd * w) / 10000)}</span>
                         </div>
-                        <div className="meter" aria-hidden="true"><i style={{ width: `${w / 100}%`, background: ASSET_COLOR[a] }} /><b style={{ left: `calc(${t / 100}% - 1px)` }} /></div>
+                        <div className="meter" aria-hidden="true">
+                          <i style={{ width: `${w / 100}%`, background: ASSET_COLOR[a] }} />
+                          {!stopped && <><s style={{ left: `${(t - bandBps(t)) / 100}%`, width: `${(2 * bandBps(t)) / 100}%` }} /><b style={{ left: `calc(${t / 100}% - 1px)` }} /></>}
+                        </div>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }} className="muted">
-                          <span>{(w / 100).toFixed(1)}% now · target {t / 100}%</span>
-                          <span className={`chip ${!running && Math.abs(w - t) > bandBps(t) ? "warn" : ""}`}>{driftText(w - t)}</span>
+                          <span>{(w / 100).toFixed(1)}%{stopped ? " of value" : ` now · target ${t / 100}%`}</span>
+                          {!stopped && <span className={`chip ${Math.abs(w - t) > bandBps(t) ? "warn" : ""}`}>{driftText(w - t, t)}</span>}
                         </div>
                       </div>
                     );
                   })}
-                  <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent rebalances when a holding drifts {BAND_TEXT}. It sells CELO above the 10 it keeps for fees and never buys CELO.</span></div>
+                  {!stopped && <div className="row"><span className="muted" style={{ fontSize: 12 }}>The marks around each target show its allowed range: the agent trades only when a holding leaves it ({BAND_TEXT}). It sells CELO above the 10 it keeps for fees and never buys CELO.</span></div>}
                   <div className="row"><span className="micro">Last trade</span><span>{when(data.portfolio.lastRebalanceAt)}</span></div>
                   {actions("mix")}
                 </div>
-                <p className="muted" style={{ fontSize: 12 }}>No promised returns. XAUt0 tracks the world gold price, not physical or local gold. WBTC and WETH are bridged tokens that track BTC and ETH.</p>
+                <p className="muted" style={{ fontSize: 12 }}>No promised returns. XAUt0 tracks the world gold price, not physical or local gold. WBTC and WETH are bridged tokens that track the price of bitcoin and ether.</p>
               </section>
 
               <section id="activity" className={sec("activity")} aria-label="Activity">
                 <div className="card">
-                  <div className="bar"><span><b>&gt;_</b> activity</span><span className="micro">{groups.length} {groups.length === 1 ? "rebalance" : "rebalances"}</span></div>
+                  <div className="bar"><h2><b>&gt;_</b> activity</h2><span className="micro">{groups.length} {groups.length === 1 ? "rebalance" : "rebalances"}</span></div>
                   {groups.length === 0 && <p className="pad muted">No trades yet. The agent checks every 15 minutes; the first trade buys your target mix.</p>}
                   {/* shortcut: trade notices repeat the trade rows (they carry the tx link); add a kind column if more notice types appear */}
                   {data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")).map((n) => (
@@ -155,7 +159,7 @@ export default function Dashboard() {
 
               <section id="agent" className={sec("agent")} aria-label="Agent access">
                 <div className="card">
-                  <div className="bar"><span><b>&gt;_</b> agent access</span><span className="micro">{running ? "active" : stopped ? "revoked" : data.session ? "paused" : "none"}</span></div>
+                  <div className="bar"><h2><b>&gt;_</b> agent access</h2><span className="micro">{running ? "active" : stopped ? "revoked" : data.session ? "paused" : "none"}</span></div>
                   {stopped ? <div className="row"><span>Access revoked. The agent can&apos;t act in your wallet, and the guard can&apos;t move your tokens.</span></div> : <>
                   <div className="row start"><span style={{ color: "var(--spot)" }}>+</span><span>Swaps between USDT, gold, BTC and ETH inside your wallet, only through the guard contract, and sells CELO above the 10 it keeps.</span></div>
                   <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Can&apos;t send funds out of your wallet, call other contracts or raise its own limits.</span></div>
@@ -163,6 +167,7 @@ export default function Dashboard() {
                   {!stopped && <>
                   <div className="row"><span className="micro">Trade allowance left today</span><span>{data.limits.limitsSet && data.session ? `${data.limits.swapsLeft ? usd(data.limits.remainingNotionalUsd) : "no swaps"} · resets ${nextReset(now)}` : "none"}</span></div>
                   <div className="row"><span className="micro">Access ends</span><span>{expires ? `${when(expires)} · in ${daysLeft(expires, now)} days` : "no access"}</span></div>
+                  <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent runs on this site and only with this key: if the site is down, it can&apos;t trade either.</span></div>
                   {running && expires && (
                     <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent stops when access ends.</span>
                       <a className="lnk" href={`/api/renewal-reminder?until=${encodeURIComponent(expires)}`}>Add renewal reminder</a></div>

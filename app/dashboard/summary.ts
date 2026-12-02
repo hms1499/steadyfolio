@@ -2,6 +2,7 @@ import { formatUnits } from "viem";
 import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
 import { ASSET_LABEL } from "../_components/data";
 import { portfolioFloorUsd, type Plan } from "@/lib/rebalance/plan";
+import { bandBps } from "@/lib/rebalance/weights";
 
 export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
 export type Notice = { id: string; body: string; createdAt: string };
@@ -62,8 +63,9 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
   return { tone: "ok", text: `Off target. The agent rebalances on its next check, within ${CHECK_MINUTES} minutes.` };
 }
 
-/** Drift in basis points as plain words. */
-export const driftText = (bps: number) => Math.abs(bps) < 50 ? "on target" : `${(Math.abs(bps) / 100).toFixed(1)}% ${bps > 0 ? "over" : "under"} target`;
+/** Drift in plain words: "within range" inside the agent's own 5/25 band, so it never contradicts "On target". */
+export const driftText = (bps: number, targetBps: number) =>
+  Math.abs(bps) <= bandBps(targetBps) ? "within range" : `${(Math.abs(bps) / 100).toFixed(1)}% ${bps > 0 ? "over" : "under"} target`;
 
 export type TradeGroup = { id: string; txHash: string | null; createdAt: string; legs: Trade[]; feeUsd: number | null; status: Trade["status"]; initial: boolean; error: string | null };
 /** The legs of one batch share a tx hash; the fee is stored on one leg only. */

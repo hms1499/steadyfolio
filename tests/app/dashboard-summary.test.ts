@@ -62,10 +62,11 @@ describe("statusLine", () => {
 });
 
 describe("driftText", () => {
-  it("reads as plain over/under, on target inside half a percent", () => {
-    expect(driftText(701)).toBe("7.0% over target");
-    expect(driftText(-361)).toBe("3.6% under target");
-    expect(driftText(-40)).toBe("on target");
+  it("says within range inside the 5/25 band, over/under only outside it", () => {
+    expect(driftText(701, 2500)).toBe("7.0% over target"); // band of a 25% target: 5 points
+    expect(driftText(-361, 1000)).toBe("3.6% under target"); // band of a 10% target: 2.5 points
+    expect(driftText(110, 2500)).toBe("within range");
+    expect(driftText(-500, 2500)).toBe("within range"); // the edge itself is in band
   });
 });
 
