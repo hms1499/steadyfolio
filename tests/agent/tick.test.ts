@@ -4,7 +4,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { seal } from "@/lib/crypto/sealed";
 import { OracleUnavailableError } from "@/lib/chain/reads";
 import { encodePath } from "@/lib/chain/path";
-import { ROUTES, type AssetId } from "@/lib/config";
+import { ROUTES, TOKENS, type AssetId } from "@/lib/config";
 import { runTick, type TickDeps } from "@/lib/agent/tick";
 import type { PendingAttempt } from "@/lib/db/repo";
 import { freshDb } from "../api/pglite";
@@ -256,6 +256,19 @@ describe("runTick", () => {
     expect(notice.body).toContain("Sold gold (XAUt0)");
     expect(notice.body).toContain("Bought CELO");
   }, 20_000);
+
+  it("reconciles pending WBTC and WETH legs", async () => {
+    const t = deps({ rows: [] });
+    const leg = (i: number, asset: string, side: "buy" | "sell") => ({ id: `l${i}`, asset, side, amountIn: "1000000", usd: 1, reason: "drift", createdAt: NOW, error: null });
+    t.repo.getPendingAttempts.mockResolvedValueOnce([{ id: "a1", wallet: "0x1111111111111111111111111111111111111111", portfolioId: "p1", userId: "u1", legacy: false,
+      callsId: "0x01", legs: [leg(0, "WBTC", "sell"), leg(1, "WETH", "buy")] } as unknown as PendingAttempt]);
+    const reconcile = vi.fn<TickDeps["reconcile"]>(async () => ({ status: "ok", txHash: "0xabc", amountsOut: [1n, 2n], feeUsd: 0.01 }));
+    t.d.reconcile = reconcile;
+    await runTick(t.d);
+    expect(t.alert).not.toHaveBeenCalled();
+    expect(reconcile.mock.calls[0][1].map((l) => l.tokenIn)).toEqual([TOKENS.WBTC.address, TOKENS.USDT.address]);
+    expect(t.repo.settleTrades).toHaveBeenCalledWith(["l0", "l1"], expect.objectContaining({ status: "ok" }), NOW, expect.anything());
+  });
 
   it("no stale trades → no alert", async () => {
     const t = deps();

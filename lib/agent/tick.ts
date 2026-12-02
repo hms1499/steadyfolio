@@ -1,7 +1,7 @@
 import type { executeOrders, reconcileOrders, simulateCalls } from "@/lib/altana/server";
 import { capsFromJson } from "@/lib/altana/session";
 import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
-import { RULES, TOKENS, type Targets } from "@/lib/config";
+import { ROUTES, RULES, TOKENS, type Targets } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
 import { sizeOrder } from "./size";
 import type { PendingAttempt, Repo, RunnablePortfolio } from "@/lib/db/repo";
@@ -159,8 +159,8 @@ async function recoverAttempt(d: TickDeps, batch: PendingAttempt, now: Date) {
   const ids = batch.legs.map(leg => leg.id);
   if (!batch.legacy && (batch.callsId || batch.txHash)) {
     const orders = batch.legs.map((leg): Order => {
-      if (leg.asset !== "XAUT0" && leg.asset !== "CELO") throw new Error("unknown trade asset");
-      return { asset: leg.asset, side: leg.side, amountIn: BigInt(leg.amountIn), usd: leg.usd };
+      if (!Object.hasOwn(ROUTES, leg.asset)) throw new Error("unknown trade asset");
+      return { asset: leg.asset as Order["asset"], side: leg.side, amountIn: BigInt(leg.amountIn), usd: leg.usd };
     });
     const expected = orders.map(o => ({
       amountIn: o.amountIn,

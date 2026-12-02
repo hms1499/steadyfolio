@@ -27,6 +27,8 @@ function sellOrder(asset: Risk, usd: number, h: Holdings, p: Prices): Order {
 }
 
 const risky = (t: Targets): Risk[] => (Object.keys(t) as AssetId[]).filter((a): a is Risk => a !== "USDT");
+// Targeted assets plus any held one without a target (CELO above CELO_KEEP), which counts as target 0: sold, never bought.
+const tradable = (t: Targets, h: Holdings): Risk[] => [...new Set([...risky(t), ...risky(h as Targets).filter((a) => (h[a] ?? 0n) > 0n)])];
 
 export function planRebalance(i: {
   holdings: Holdings; prices: Prices; targets: Targets; lastRebalanceAt: Date | null; now: Date;
@@ -46,8 +48,8 @@ export function planRebalance(i: {
   const values = valuesUsd(holdings, prices);
   const sells: Order[] = [];
   const buys: Order[] = [];
-  for (const a of risky(targets)) {
-    const diff = (values[a] ?? 0) - (targets[a]! / 10000) * total;
+  for (const a of tradable(targets, holdings)) {
+    const diff = (values[a] ?? 0) - ((targets[a] ?? 0) / 10000) * total;
     if (diff > 0) sells.push(sellOrder(a, diff, holdings, prices));
     else if (diff < 0) buys.push({ asset: a, side: "buy", amountIn: usdToRaw("USDT", -diff, 1), usd: -diff });
   }

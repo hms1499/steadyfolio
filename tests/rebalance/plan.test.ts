@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseUnits } from "viem";
 import { investable, type Holdings } from "@/lib/rebalance/weights";
+import { PRESETS } from "@/lib/config";
 import { planRebalance, fundBuys, planWithdrawToUsdt, type Order } from "@/lib/rebalance/plan";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
@@ -165,5 +166,39 @@ describe("kept CELO", () => {
     const r = planWithdrawToUsdt({ holdings: investable(raw), prices, targets: balanced, usd: 1000 });
     const sold = r.sells.filter((o) => o.asset === "CELO").reduce((s, o) => s + o.amountIn, 0n);
     expect(sold).toBe(raw.CELO - 10n * 10n ** 18n);
+  });
+});
+
+describe("v2 mix (USDT / gold / BTC / ETH, CELO sell-only)", () => {
+  const p2 = { USDT: 1, XAUT0: 4000, WBTC: 100000, WETH: 3000, CELO: 0.06 };
+  const v2 = { ...base, prices: p2 };
+  it("sells CELO above the kept 10 into the mix", () => {
+    const p = planRebalance({ ...v2, targets: PRESETS.balanced, holdings: investable({ USDT: 30_000000n, CELO: celo("141") }), lastRebalanceAt: null });
+    expect(p.action).toBe("trade");
+    if (p.action !== "trade") return;
+    expect(p.orders[0]).toMatchObject({ asset: "CELO", side: "sell", amountIn: celo("131") });
+    expect(p.orders.some((o) => o.asset === "CELO" && o.side === "buy")).toBe(false);
+  });
+  it("ignores CELO dust under minTradeUsd", () => {
+    const p = planRebalance({ ...v2, targets: PRESETS.balanced, holdings: investable({ USDT: 60_000000n, CELO: celo("12") }), lastRebalanceAt: null });
+    expect(p.action).toBe("trade");
+    if (p.action === "trade") expect(p.orders.some((o) => o.asset === "CELO")).toBe(false);
+  });
+  it("initial growth plan buys XAUT0, WBTC and WETH", () => {
+    const p = planRebalance({ ...v2, targets: PRESETS.growth, holdings: { USDT: 100_000000n }, lastRebalanceAt: null });
+    expect(p.action).toBe("trade");
+    if (p.action !== "trade") return;
+    expect(p.orders.map((o) => [o.asset, o.side])).toEqual([["XAUT0", "buy"], ["WBTC", "buy"], ["WETH", "buy"]]);
+    expect(p.orders.find((o) => o.asset === "WBTC")!.amountIn).toBe(30_000000n); // USDT raw in
+  });
+  it("sells WBTC at 8 decimals without rounding up past holdings", () => {
+    // $100: all in 0.001 WBTC; growth wants 30% WBTC -> sell $70, capped at the 100000 sats held.
+    const p = planRebalance({ ...v2, targets: PRESETS.growth, holdings: { WBTC: 100_000n }, lastRebalanceAt: null });
+    expect(p.action).toBe("trade");
+    if (p.action !== "trade") return;
+    const sell = p.orders.find((o) => o.asset === "WBTC" && o.side === "sell")!;
+    expect(sell.amountIn).toBe(70_000n);
+    const all = planRebalance({ ...v2, targets: { USDT: 10000 }, holdings: { WBTC: 12_345n }, lastRebalanceAt: null, minTradeUsd: 1 });
+    if (all.action === "trade") expect(all.orders[0].amountIn).toBeLessThanOrEqual(12_345n);
   });
 });
