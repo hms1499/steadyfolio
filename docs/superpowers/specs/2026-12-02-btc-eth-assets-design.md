@@ -1,6 +1,6 @@
 # Steadyfolio v2 assets: BTC and ETH in every preset (design)
 
-Status: draft for user approval, 2026-12-02. Hackathon timeline explicitly ignored (user decision). Extends `2026-11-27-celo-rebalance-agent-design.md`; everything not mentioned here stays as decided there.
+Status: approved by the user 2026-12-02. Hackathon timeline explicitly ignored (user decision). Extends `2026-11-27-celo-rebalance-agent-design.md`; everything not mentioned here stays as decided there.
 
 ## Intent
 
@@ -84,7 +84,7 @@ The 5/25 drift band (`bandBps`) applies unchanged. For example, WETH 5% has a ba
 
 - CELO stays in the guard (CELO/USDT hop) **only so the agent can sell CELO above a kept amount into the mix**. The builder's wallet holds ~141 CELO.
 - CELO is never bought by the agent and never counted in the invested total.
-- **Kept CELO = 10 CELO (builder's call, flagged for the user):** enough for one session renewal (~8.5 CELO fee, needs ~9.5 in the wallet at send time). It replaces the 1 CELO `CELO_FEE_RESERVE` in v2 mode.
+- **Kept CELO = 10 CELO (user decision 2026-12-02):** enough for one session renewal (~8.5 CELO fee, needs ~9.5 in the wallet at send time). It replaces the 1 CELO `CELO_FEE_RESERVE` in v2 mode.
   - Above 10 CELO, the excess is sold to USDT once it is worth at least `minTradeUsd`.
   - A fresh user keeps ~2 CELO after onboarding fees, so nothing is sold for them.
 
