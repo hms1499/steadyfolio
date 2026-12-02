@@ -3,7 +3,7 @@ import { encodeFunctionData, erc20Abi, getAddress, maxUint256, parseAbi, parseUn
 import { publicKeyToAddress } from "viem/accounts";
 import type { GuardCall } from "@/lib/altana/server";
 import { guardAbi } from "@/lib/chain/guardAbi";
-import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, ASSETS, RULES, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, ASSETS, GUARD_V1, RULES, TOKENS } from "@/lib/config";
 import { investable, totalUsd, type Holdings, type Prices } from "@/lib/rebalance/weights";
 import { sessionPermissions, tagged, type SpendCap } from "./session";
 
@@ -69,10 +69,18 @@ export function buildSessionGrant(a: { sessionAddress: Hex; sessionPublicKey: He
 
 const setCanExecuteAbi = parseAbi(["function setCanExecute(bytes32 keyHash, address target, bytes4 fnSel, bool can)"]);
 
-/** Owner self-call removing the Orchestrator wildcard the SDK adds to every grant (the relay works without it, 2026-12-01). */
-export function buildNarrowSessionCalls(a: { wallet: Hex; sessionPublicKey: Hex }): readonly Call[] {
-  return ownerTagged([{ to: a.wallet, value: 0n, data: encodeFunctionData({ abi: setCanExecuteAbi, functionName: "setCanExecute",
-    args: [keyHashForSessionOrKey(a.sessionPublicKey), ALTANA_ORCHESTRATOR, ANY_SELECTOR, false] }) }]);
+/**
+ * The one owner batch that finishes setup after the grant (one passkey prompt): clear guard v1 approvals (Move),
+ * approve the guard for each missing token, set its limits, and remove the SDK-added Orchestrator wildcard.
+ */
+export function buildSetupCalls(a: {
+  wallet: Hex; guard: Hex; tokens: Hex[]; maxNotionalPerDayUsdt?: bigint; sessionPublicKey?: Hex; clearV1?: Hex[];
+}): readonly Call[] {
+  const calls = [...(a.clearV1 ?? []).map(t => approve(t, GUARD_V1, 0n)), ...a.tokens.map(t => approve(t, a.guard, maxUint256))];
+  if (a.maxNotionalPerDayUsdt !== undefined) calls.push(setLimits(a.guard, a.maxNotionalPerDayUsdt));
+  if (a.sessionPublicKey) calls.push({ to: a.wallet, value: 0n, data: encodeFunctionData({ abi: setCanExecuteAbi, functionName: "setCanExecute",
+    args: [keyHashForSessionOrKey(a.sessionPublicKey), ALTANA_ORCHESTRATOR, ANY_SELECTOR, false] }) });
+  return ownerTagged(calls);
 }
 
 export function buildStopCalls(a: { guard: Hex; tokens: Hex[] }): readonly Call[] {

@@ -1,6 +1,6 @@
 import type { Call } from "@altananetwork/sdk";
 import { GUARD_TOKENS, TOKENS, type PresetId } from "@/lib/config";
-import { buildNarrowSessionCalls, buildOnboardingCalls, buildSessionGrant, type SessionGrant } from "./client";
+import { buildSessionGrant, buildSetupCalls, type SessionGrant } from "./client";
 import { capsFromJson, type SpendCap } from "./session";
 
 type Hex = `0x${string}`;
@@ -13,8 +13,9 @@ const ACTIVATE_TRIES = 5;
 const ACTIVATE_WAIT_MS = 3000; // the RPC behind isSessionValid can lag the grant by a block or two
 
 /**
- * Spec 6.1 onboarding: server session key → owner batch (approve guard per token + setLimits) → grant the session
- * → remove the SDK-added Orchestrator wildcard → activate (sets the auth cookie). Re-running the approvals on a renewal is harmless. Each wallet step prompts the passkey; `step` names it for the UI.
+ * Spec 6.1 onboarding, two passkey prompts: server session key → grant the session → one owner batch (approve the
+ * guard per token, setLimits, remove the SDK-added Orchestrator wildcard) → activate (sets the auth cookie).
+ * Re-running the approvals on a renewal is harmless; `step` names each wallet step for the UI.
  */
 export async function onboard(d: {
   wallet: Hex;
@@ -31,20 +32,17 @@ export async function onboard(d: {
   if (created.status !== 200) throw new Error(`Could not prepare the agent key: ${created.json.error ?? created.status}`);
   const s = created.json as unknown as SessionKeyResponse;
 
-  d.step("Allow the guard to swap your tokens and set its daily limits.");
-  const exec = await d.execute(buildOnboardingCalls({
-    guard: s.guard, tokens: GUARD_TOKENS.map((a) => TOKENS[a].address), maxNotionalPerDayUsdt: BigInt(s.maxNotionalPerDayUsdt),
-  }));
-  if (exec.status !== "CONFIRMED") throw new Error(`Approval transaction ${exec.status.toLowerCase()}${exec.transactionHash ? ` (${exec.transactionHash})` : ""}`);
-
-  d.step("Grant the agent its limited 30-day session.");
+  d.step("Step 1 of 2: grant the agent its limited 30-day session.");
   await d.grant(buildSessionGrant({
     sessionAddress: s.sessionAddress, sessionPublicKey: s.sessionPublicKey, guard: s.guard,
     caps: capsFromJson(s.caps) as SpendCap[], expiry: s.expiry,
   }));
-  d.step("Limit the session to the guard contract.");
-  const narrow = await d.execute(buildNarrowSessionCalls({ wallet: d.wallet, sessionPublicKey: s.sessionPublicKey }));
-  if (narrow.status !== "CONFIRMED") throw new Error(`Permission transaction ${narrow.status.toLowerCase()}${narrow.transactionHash ? ` (${narrow.transactionHash})` : ""}`);
+  d.step("Step 2 of 2: allow the guard, set its daily limits and lock the session to it.");
+  const exec = await d.execute(buildSetupCalls({
+    wallet: d.wallet, guard: s.guard, tokens: GUARD_TOKENS.map((a) => TOKENS[a].address),
+    maxNotionalPerDayUsdt: BigInt(s.maxNotionalPerDayUsdt), sessionPublicKey: s.sessionPublicKey,
+  }));
+  if (exec.status !== "CONFIRMED") throw new Error(`Setup transaction ${exec.status.toLowerCase()}${exec.transactionHash ? ` (${exec.transactionHash})` : ""}`);
   d.step(null);
 
   for (let i = 1; ; i++) {

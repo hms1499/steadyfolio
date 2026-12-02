@@ -1,6 +1,6 @@
 import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { erc20Abi, maxUint256, parseAbi, type Hex } from "viem";
-import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, GUARD_TOKENS, RULES, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, GUARD_TOKENS, GUARD_V1, RULES, TOKENS, V1_TOKENS } from "@/lib/config";
 import { REBALANCE_SELECTOR, type SpendCapJson } from "@/lib/altana/session";
 import { guardAbi } from "./guardAbi";
 import { publicClient } from "./client";
@@ -60,12 +60,16 @@ export const readSetupState = (s: SetupDescriptor) => atLatestBlock(blockNumber 
 
 async function readSetupStateAt(s: SetupDescriptor, blockNumber: bigint) {
   const tokens = GUARD_TOKENS.map(a => TOKENS[a].address);
-  const [allowances, limits, grant] = await Promise.all([
+  const v1 = s.guard.toLowerCase() === GUARD_V1.toLowerCase() ? [] : V1_TOKENS;
+  const [allowances, limits, grant, v1Allowances] = await Promise.all([
     publicClient.multicall({ blockNumber, allowFailure: false, contracts: tokens.map(address => ({
       address, abi: erc20Abi, functionName: "allowance", args: [s.wallet, s.guard],
     }) as const) }),
     publicClient.readContract({ address: s.guard, abi: guardAbi, functionName: "limitsOf", args: [s.wallet], blockNumber }),
     readGrant(s.wallet, s.sessionPublicKey, s.guard, s.expiry, s.caps, blockNumber),
+    v1.length ? publicClient.multicall({ blockNumber, allowFailure: false, contracts: v1.map(address => ({
+      address, abi: erc20Abi, functionName: "allowance", args: [s.wallet, GUARD_V1],
+    }) as const) }) : Promise.resolve([] as bigint[]),
   ]);
   // A matching queued increase is already signed and will take effect after the guard's delay.
   const [notional, swaps] = limits[6] ? [limits[4], limits[5]] : [limits[0], limits[1]];
@@ -74,5 +78,6 @@ async function readSetupStateAt(s: SetupDescriptor, blockNumber: bigint) {
     missingApprovals: tokens.filter((_, i) => allowances[i] !== maxUint256),
     limitsMatch: notional === BigInt(s.maxNotionalPerDayUsdt) && swaps === RULES.maxSwapsPerDay, grant,
     expired: s.expiry * 1000 <= Date.now(),
+    v1ApprovedTokens: v1.filter((_, i) => v1Allowances[i] > 0n),
   };
 }

@@ -81,8 +81,7 @@ export default function Approve() {
     : snapshot?.expired ? "Setup expired. Remove the remaining access before starting again."
     : snapshot?.grant === "mismatch" ? "A session exists with different permissions. Steadyfolio has not activated the agent. Remove this access."
     : snapshot?.grant === "valid" ? "Your session is already granted. Continue to finish setup."
-    : snapshot?.grant === "wildcard" ? "Your session is granted. One more passkey step limits it to the guard contract."
-    : snapshot?.limitsMatch && !snapshot.missingApprovals.length ? "Guard approvals are confirmed. The agent still needs a session grant."
+    : snapshot?.grant === "wildcard" ? "Your session is granted. One more passkey step allows the guard and limits the session to it."
     : snapshot ? "Setup is saved. Continue to approve the remaining permissions." : null;
   if (removed) return (
     <Onboarding step={4}>
@@ -108,10 +107,10 @@ export default function Approve() {
         <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Raise its own limits.</span></div>
       </div>
       <p className="muted" style={{ fontSize: 12 }}>Every swap must stay close to the 30-minute average price. If the price is off, the swap is cancelled and retried an hour later.</p>
-      <p className="micro">You&apos;ll confirm with your passkey up to 3 times: allow the guard, grant the agent&apos;s access, then lock that access to the guard only. Each new registration costs about 8.5 CELO. You can return here to finish setup.</p>
+      <p className="micro">You&apos;ll confirm with your passkey twice: first grant the agent&apos;s access, then one confirmation allows the guard, sets its daily limits and locks the access to the guard only. The grant costs about 8.5 CELO. You can return here to finish setup.</p>
       <details>
         <summary className="micro">Technical details</summary>
-        <p className="micro">Altana&apos;s SDK adds an any-function permission on its Orchestrator contract to every session. The third confirmation removes it (<code>setCanExecute(…, false)</code>). Steadyfolio checks the session&apos;s permissions on-chain before activation; if anything else differs, setup stops and you can revoke access.</p>
+        <p className="micro">Altana&apos;s SDK adds an any-function permission on its Orchestrator contract to every session. The second confirmation removes it (<code>setCanExecute(…, false)</code>) in the same batch as the guard approvals. Steadyfolio checks the session&apos;s permissions on-chain before activation; if anything else differs, setup stops and you can revoke access.</p>
       </details>
       {statusText && <p role="status">{statusText}</p>}
       {error && <p className="error" role="alert">{error}</p>}

@@ -94,6 +94,10 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - Production env: `CELO_RPC_URL`, `GUARD_ADDRESS`, both attribution codes and `AGENT_PAUSED=true` copied or set; new production-only `AUTH_SECRET`, `SESSION_ENC_KEY`, `TICK_SECRET` (backup in ignored `.vercel/production-secrets.local`). CLI 63 stores every variable as Secret, so values cannot be read back.
 - Production shares the Neon branch `steadyfolio-preview` with Preview (user decision). The first `DATABASE_URL` held a pasted command (tick 500); after the user replaced it with the pooled URL, production was redeployed (`steadyfolio-f3laf0ckf`, same revision). Tick returned 401 without a token and `[]` with it; the log recorded `paused=true`, `completed=true`, 740 ms of DB work.
 
+## Two-prompt setup (2026-12-02, committed, not deployed)
+
+User feedback: too many passkey prompts. Setup now grants first, then ONE tagged owner batch (`buildSetupCalls`: clear guard v1 approvals if any, approve missing tokens, setLimits, remove the Orchestrator wildcard). Prompts: new user 4 → 3 (create + 2), renewal 3 → 2, Move 5 → 3 (revoke on v1, then grant + batch; the batch clears v1 approvals, read as `v1ApprovedTokens` in `readSetupState`). `resumeSetup` deps are now `grant` / `configure` / `activate`; old localStorage markers `approve`/`narrow` are still recognized. The Stop flow is unchanged (revoke + clear). Not chosen: skipping the v1 revoke on Move (loses the demo's revoke tx) and hand-encoding the grant into the owner batch (bypasses SDK internals).
+
 ## Guard v2: BTC and ETH in every preset (2026-12-02, committed, not deployed)
 
 - Spec `docs/superpowers/specs/2026-12-02-btc-eth-assets-design.md`, plan `docs/superpowers/plans/2026-12-02-btc-eth-assets.md`, ledger with every executor ruling in `.superpowers/sdd/2026-12-02-btc-eth-assets/progress.md` (git-ignored).

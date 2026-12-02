@@ -4,11 +4,11 @@ import { decodeFunctionData, erc20Abi, maxUint256, parseAbi, toFunctionSelector,
 import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-  buildLimitUpdateCalls, buildNarrowSessionCalls, buildOnboardingCalls, buildSessionGrant, buildStopCalls, buildWithdrawCalls, capsFor, valueAtGrantUsd,
+  buildLimitUpdateCalls, buildOnboardingCalls, buildSessionGrant, buildSetupCalls, buildStopCalls, buildWithdrawCalls, capsFor, valueAtGrantUsd,
 } from "@/lib/altana/client";
 import { capsFromJson, capsToJson, sessionPermissions } from "@/lib/altana/session";
 import { guardAbi } from "@/lib/chain/guardAbi";
-import { ALTANA_ORCHESTRATOR, CELO_FEE_RESERVE, GUARD_TOKENS, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, CELO_FEE_RESERVE, GUARD_TOKENS, GUARD_V1, TOKENS } from "@/lib/config";
 
 const GUARD = "0x9999999999999999999999999999999999999999" as const;
 const ACCT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
@@ -87,6 +87,19 @@ describe("owner call builders", () => {
     expectTagged(calls);
   });
 
+  it("buildSetupCalls = clear v1 approvals, approve(guard, max) per token, setLimits, narrow, tagged once", () => {
+    const W = "0x1111111111111111111111111111111111111111";
+    const calls = buildSetupCalls({ wallet: W, guard: GUARD, tokens: [TOKENS.USDT.address, TOKENS.WBTC.address], maxNotionalPerDayUsdt: 5_000_000n,
+      sessionPublicKey: privateKeyToAccount(("0x" + "22".repeat(32)) as Hex).publicKey, clearV1: [TOKENS.XAUT0.address] });
+    expect(calls.map((c) => c.to)).toEqual([TOKENS.XAUT0.address, TOKENS.USDT.address, TOKENS.WBTC.address, GUARD, W]);
+    expect(dec(erc20Abi, calls[0].data).args).toEqual([GUARD_V1, 0n]);
+    expect(dec(erc20Abi, calls[1].data).args).toEqual([GUARD, maxUint256]);
+    expect(dec(guardAbi, calls[3].data)).toMatchObject({ functionName: "setLimits", args: [5_000_000n, 24] });
+    expectTagged(calls);
+    expect(calls.slice(0, -1).every((c) => !c.data!.toLowerCase().endsWith(TAG))).toBe(true);
+    // Nothing outstanding but the narrowing: one call.
+    expect(buildSetupCalls({ wallet: W, guard: GUARD, tokens: [], sessionPublicKey: privateKeyToAccount(("0x" + "22".repeat(32)) as Hex).publicKey }).map((c) => c.to)).toEqual([W]);
+  });
   it("buildStopCalls approves 0 per token", () => {
     const calls = buildStopCalls({ guard: GUARD, tokens: TOKENS3 });
     expect(calls.map((c) => c.to)).toEqual(TOKENS3);
@@ -113,9 +126,9 @@ describe("owner call builders", () => {
     expectTagged(calls);
   });
 
-  it("buildNarrowSessionCalls = wallet self-call setCanExecute(session key, Orchestrator, anySelector, false), tagged", () => {
+  it("buildSetupCalls narrowing = wallet self-call setCanExecute(session key, Orchestrator, anySelector, false), tagged", () => {
     const W = "0x1111111111111111111111111111111111111111";
-    const calls = buildNarrowSessionCalls({ wallet: W, sessionPublicKey: ACCT.publicKey });
+    const calls = buildSetupCalls({ wallet: W, guard: GUARD, tokens: [], sessionPublicKey: ACCT.publicKey });
     expect(calls.map((c) => c.to)).toEqual([W]);
     const abi = parseAbi(["function setCanExecute(bytes32 keyHash, address target, bytes4 fnSel, bool can)"]);
     expect(decodeFunctionData({ abi, data: strip(calls[0].data) }).args)

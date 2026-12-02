@@ -21,7 +21,7 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
 vi.mock("@/lib/chain/setup", () => ({
   readGrant: vi.fn(async () => "valid"),
   atLatestBlock: (read: (block: bigint) => Promise<unknown>) => read(100n),
-  readSetupState: vi.fn(async () => ({ grant: "valid", missingApprovals: [], approvedTokens: [], limitsMatch: true, expired: false })),
+  readSetupState: vi.fn(async () => ({ grant: "valid", missingApprovals: [], approvedTokens: [], limitsMatch: true, expired: false, v1ApprovedTokens: [] })),
 }));
 vi.mock("@/lib/chain/client", () => ({ publicClient: { getBlockNumber: async () => 100n } }));
 
@@ -209,7 +209,7 @@ describe("resumable onboarding", () => {
     expect((await activate(req("/api/session-key/activate", { wallet: W, sessionAddress, preset: "balanced" }))).status).toBe(409);
     expect((await POST(req(path, { action: "finish" }))).status).toBe(409);
     expect((await db.select().from(s.sessionKeys))[0].status).toBe("pending");
-    vi.mocked(readSetupState).mockResolvedValueOnce({ grant: "absent", approvedTokens: [], missingApprovals: [W], limitsMatch: true, expired: false });
+    vi.mocked(readSetupState).mockResolvedValueOnce({ grant: "absent", approvedTokens: [], missingApprovals: [W], limitsMatch: true, expired: false, v1ApprovedTokens: [] });
     expect((await POST(req(path, { action: "finish" }))).status).toBe(200);
     expect((await db.select().from(s.sessionKeys))[0]).toMatchObject({ status: "revoked", secretEnc: null });
   });
@@ -219,7 +219,7 @@ describe("resumable onboarding", () => {
     const { GET, POST } = await import("@/app/api/session-key/recovery/route");
     const { readSetupState } = await import("@/lib/chain/setup");
     const act = () => activate(req("/api/session-key/activate", { wallet: W, sessionAddress, preset: "balanced" }));
-    vi.mocked(readSetupState).mockResolvedValueOnce({ grant: "mismatch", approvedTokens: [W], missingApprovals: [], limitsMatch: true, expired: false });
+    vi.mocked(readSetupState).mockResolvedValueOnce({ grant: "mismatch", approvedTokens: [W], missingApprovals: [], limitsMatch: true, expired: false, v1ApprovedTokens: [] });
     expect((await act()).status).toBe(409);
     expect((await act()).status).toBe(200);
     expect(await (await GET(req(path))).json()).toEqual({ status: "active" });

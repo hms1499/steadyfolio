@@ -8,14 +8,16 @@ export type SetupSnapshot = {
   sessionAddress: Hex; sessionPublicKey: Hex; caps: SpendCapJson[]; expiry: number;
   missingApprovals: Hex[]; approvedTokens: Hex[]; limitsMatch: boolean;
   grant: GrantState; expired: boolean;
+  /** Tokens still approved to guard v1 (a wallet moving to v2): cleared in the same owner batch. */
+  v1ApprovedTokens: Hex[];
 };
 
+/** Grant first, then ONE owner batch (approvals, limits, narrowing, v1 clearing): two passkey prompts for a fresh setup. */
 export async function resumeSetup(d: {
   read(): Promise<SetupSnapshot>;
-  approve(s: SetupSnapshot): Promise<void>;
   grant(s: SetupSnapshot): Promise<void>;
-  /** Owner batch removing the SDK-added Orchestrator wildcard. */
-  narrow(s: SetupSnapshot): Promise<void>;
+  /** Owner batch: missing approvals, limits, removal of the SDK-added Orchestrator wildcard, guard v1 approvals. */
+  configure(s: SetupSnapshot): Promise<void>;
   activate(s: SetupSnapshot): Promise<void>;
 }) {
   let s = await d.read();
@@ -23,24 +25,20 @@ export async function resumeSetup(d: {
     if (s.expired) throw new Error("This setup expired. Remove its access before starting again.");
     if (s.grant === "mismatch") throw new Error("The on-chain permissions differ from the requested session. Remove access to close setup.");
   };
+  const outstanding = (s: SetupSnapshot) => s.missingApprovals.length > 0 || !s.limitsMatch || s.grant === "wildcard" || s.v1ApprovedTokens.length > 0;
   check(s);
-  if (s.missingApprovals.length || !s.limitsMatch) {
-    await d.approve(s);
-    s = await d.read();
-    check(s);
-    if (s.missingApprovals.length || !s.limitsMatch) throw new Error("Waiting for the guard approvals to confirm. Check status again.");
-  }
   if (s.grant === "absent") {
     await d.grant(s);
     s = await d.read();
     check(s);
     if (s.grant === "absent") throw new Error("Waiting for the session grant to confirm. Check status again.");
   }
-  if (s.grant === "wildcard") {
-    await d.narrow(s);
+  if (outstanding(s)) {
+    await d.configure(s);
     s = await d.read();
     check(s);
   }
+  if (s.missingApprovals.length || !s.limitsMatch) throw new Error("Waiting for the guard approvals to confirm. Check status again.");
   if (s.grant !== "valid") throw new Error("Waiting for the session permissions to confirm. Check status again.");
   await d.activate(s);
 }

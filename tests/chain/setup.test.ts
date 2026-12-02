@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { maxUint256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { ALTANA_ORCHESTRATOR, ASSETS, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, ASSETS, GUARD_V1, TOKENS } from "@/lib/config";
 import { REBALANCE_SELECTOR } from "@/lib/altana/session";
 import { readSetupState } from "@/lib/chain/setup";
 
@@ -38,6 +38,12 @@ describe("on-chain onboarding checks", () => {
     reads.limitsOf = [100n, 20, 0n, 0, 50000000n, 24, 1800000000n];
     expect(await readSetupState(setup)).toMatchObject({ grant: "valid", limitsMatch: true,
       missingApprovals: [TOKENS.CELO.address], approvedTokens: [TOKENS.USDT.address, TOKENS.XAUT0.address, TOKENS.WBTC.address, TOKENS.WETH.address] });
+  });
+  it("reports tokens still approved to guard v1 so the setup batch can clear them", async () => {
+    rpc.multicall.mockImplementation(async (q: { contracts: { args: unknown[] }[] }) =>
+      q.contracts[0].args[1] === GUARD_V1 ? [5n, 0n, maxUint256] : [maxUint256, maxUint256, maxUint256, maxUint256, maxUint256]);
+    expect((await readSetupState(setup)).v1ApprovedTokens).toEqual([TOKENS.USDT.address, TOKENS.CELO.address]);
+    expect((await readSetupState({ ...setup, guard: GUARD_V1 })).v1ApprovedTokens).toEqual([]);
   });
   it.each([
     ["canExecutePackedInfos", [guardCall, guard + "0".repeat(16) + "32323232"]],

@@ -1,6 +1,6 @@
 import { RELAY_URL, signerFromPasskey } from "@altananetwork/sdk";
 import type { Hex } from "viem";
-import { buildNarrowSessionCalls, buildOnboardingCalls, buildSessionGrant, buildStopCalls } from "./client";
+import { buildSessionGrant, buildSetupCalls, buildStopCalls } from "./client";
 import { capsFromJson, type SpendCap } from "./session";
 import { altana, type StoredWallet } from "./browser";
 import { removeSetup, resumeSetup, type SetupSnapshot } from "./recovery";
@@ -27,7 +27,8 @@ export async function setupDestination(wallet: Hex) {
   return state.status === "none" ? "/deposit" : "/approve";
 }
 
-type Operation = "approve" | "grant" | "narrow" | "revoke" | "clear";
+// "approve" and "narrow" are kept for markers signed before the two-prompt setup.
+type Operation = "approve" | "grant" | "narrow" | "configure" | "revoke" | "clear";
 const markerKey = (s: SetupSnapshot) => "steadyfolio.signed." + s.sessionAddress.toLowerCase();
 
 // Save only the operation name once the passkey actually signed, before returning the assertion to the relay.
@@ -44,7 +45,8 @@ export async function awaitingConfirmation(s: SetupSnapshot) {
   if (!op) return false;
   const visible = (op === "approve" && !s.missingApprovals.length && s.limitsMatch)
     || (op === "grant" && s.grant !== "absent") || (op === "narrow" && s.grant !== "wildcard") || (op === "revoke" && s.grant === "absent")
-    || (op === "clear" && !s.approvedTokens.length);
+    || (op === "clear" && !s.approvedTokens.length)
+    || (op === "configure" && !s.missingApprovals.length && s.limitsMatch && s.grant !== "wildcard" && !s.v1ApprovedTokens.length);
   let failed = false;
   if (!visible && callsId) {
     try {
@@ -85,13 +87,13 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
     };
     const client = altana();
     const w = { address: wallet.address };
-    const ownerBatch = async (s: SetupSnapshot, op: "approve" | "narrow" | "clear") => {
-      step(op === "clear" ? "Remove the remaining guard approvals." : op === "narrow" ? "Limit the session to the guard contract."
-        : "Confirm the remaining guard permissions.");
+    const ownerBatch = async (s: SetupSnapshot, op: "configure" | "clear") => {
+      step(op === "clear" ? "Remove the remaining guard approvals."
+        : "Step 2 of 2: allow the guard, set its daily limits and lock the session to it.");
       const calls = op === "clear" ? buildStopCalls({ guard: s.guard, tokens: s.approvedTokens })
-        : op === "narrow" ? buildNarrowSessionCalls({ wallet: s.wallet, sessionPublicKey: s.sessionPublicKey })
-        : buildOnboardingCalls({ guard: s.guard, tokens: s.missingApprovals,
-            maxNotionalPerDayUsdt: s.limitsMatch ? undefined : BigInt(s.maxNotionalPerDayUsdt) });
+        : buildSetupCalls({ wallet: s.wallet, guard: s.guard, tokens: s.missingApprovals,
+            maxNotionalPerDayUsdt: s.limitsMatch ? undefined : BigInt(s.maxNotionalPerDayUsdt),
+            sessionPublicKey: s.grant === "wildcard" ? s.sessionPublicKey : undefined, clearV1: s.v1ApprovedTokens });
       const result = await client.execute({ wallet: w, signer: trackedSigner(wallet, s, op), calls });
       if (result.status === "PENDING") localStorage.setItem(markerKey(s), op + "/" + result.callsId);
       if (result.status === "FAILED") localStorage.removeItem(markerKey(s));
@@ -109,9 +111,9 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
       });
       return "/start";
     }
-    await resumeSetup({ read, approve: s => ownerBatch(s, "approve"),
+    await resumeSetup({ read, configure: s => ownerBatch(s, "configure"),
       grant: async s => {
-        step("Grant the agent its limited session.");
+        step("Step 1 of 2: grant the agent its limited session.");
         const options = buildSessionGrant({ ...s, caps: capsFromJson(s.caps) as SpendCap[] });
         try {
           await client.grantSession({ wallet: w, signer: trackedSigner(wallet, s, "grant"), ...options });
@@ -122,7 +124,6 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
           throw err;
         }
       },
-      narrow: s => ownerBatch(s, "narrow"),
       activate: s => request("/api/session-key/activate", { wallet: w.address, sessionAddress: s.sessionAddress, preset: s.preset }),
     });
     return "/dashboard";

@@ -94,8 +94,9 @@ export function OwnerActions(p: {
     return `Sent ${usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT. Transaction ${tx}.`;
   });
 
-  // Pause, revoke the session, clear the guard's approvals (v1 tokens on a v1 wallet), mark the portfolio revoked.
-  const revokeAccess = async () => {
+  // Pause, revoke the session, clear the guard's approvals (v1 tokens on a v1 wallet) unless the setup batch that
+  // follows clears them (Move), mark the portfolio revoked.
+  const revokeAccess = async (clearApprovals = true) => {
     if (!p.guard) throw new Error("Guard address unknown");
     // Pause first: the agent stops at once even if a wallet step below is cancelled.
     await must(api("/api/portfolio", { status: "paused" }, "PATCH"));
@@ -104,9 +105,11 @@ export function OwnerActions(p: {
       setBusy("Revoke the agent's session key.");
       await client.revokeSession({ wallet: w, signer, session: p.sessionPublicKey });
     }
-    setBusy("Remove the guard's permission to move your tokens.");
-    const tokens = p.legacy ? V1_TOKENS : GUARD_TOKENS.map((a) => TOKENS[a].address);
-    confirmed(await client.execute({ wallet: w, signer, calls: buildStopCalls({ guard: p.guard, tokens }) }));
+    if (clearApprovals) {
+      setBusy("Remove the guard's permission to move your tokens.");
+      const tokens = p.legacy ? V1_TOKENS : GUARD_TOKENS.map((a) => TOKENS[a].address);
+      confirmed(await client.execute({ wallet: w, signer, calls: buildStopCalls({ guard: p.guard, tokens }) }));
+    }
     await must(api("/api/portfolio", { status: "revoked" }, "PATCH"));
   };
   const stop = () => run(async () => {
@@ -118,7 +121,7 @@ export function OwnerActions(p: {
   const move = () => run(async () => {
     const blocked = moveBlocker(p.celoRaw);
     if (blocked) throw new Error(blocked);
-    await revokeAccess();
+    await revokeAccess(false); // the new setup's single owner batch also clears the v1 approvals
     router.push("/plan");
   });
 
@@ -152,7 +155,7 @@ export function OwnerActions(p: {
       {p.part === "withdraw" && p.legacy && (
         <div className="pad stack tight">
           <span className="micro">Move to the new mix</span>
-          <p className="muted" style={{ fontSize: 12 }}>The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving stops the agent on the old guard (two passkey confirmations), then you pick a mix and grant access again. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first. Your funds stay in your wallet throughout.</p>
+          <p className="muted" style={{ fontSize: 12 }}>The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving revokes the agent on the old guard (one passkey confirmation), then you pick a mix and grant access again in two confirmations; the second one also clears the old guard&apos;s approvals. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first. Your funds stay in your wallet throughout.</p>
           <button className="btn compact" type="button" disabled={!!busy} onClick={move}><span>Move to the new mix</span><span aria-hidden="true">→</span></button>
         </div>
       )}

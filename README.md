@@ -23,10 +23,9 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 1. **Create a wallet**: an Altana passkey wallet (Face ID / Touch ID / Windows Hello, no seed phrase).
 2. **Deposit**: at least 30 USDT and 19 CELO, sent on the Celo network. Most of the CELO pays Altana's two KeyStore registrations (one for the wallet, one for the session key, about 8.45 CELO each, priced in USD). 10 CELO (enough for one session renewal) is always kept; CELO above that is sold into your mix.
 3. **Pick a preset** (USDT / gold / BTC / ETH): Defensive 60/20/10/10, Balanced 40/25/20/15, Growth 25/25/30/20.
-4. **Grant access** with your passkey:
-   - one owner batch approves the guard for each token and sets the guard's daily limits;
-   - a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry (each renewal pays another ~8.45 CELO registration);
-   - the Altana SDK adds an any-selector permission on its Orchestrator to every grant, so a final tagged owner call (`setCanExecute(..., false)`) removes it. Activation verifies on-chain that the guard entry is the only one left.
+4. **Grant access** with two passkey confirmations:
+   - first, a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry (each renewal pays another ~8.45 CELO registration);
+   - then one tagged owner batch approves the guard for each token, sets the guard's daily limits and removes the any-selector permission the Altana SDK adds on its Orchestrator to every grant (`setCanExecute(..., false)`). Activation verifies on-chain that the guard entry is the only one left.
 5. **Every 15 minutes** the agent checks each portfolio. When any asset drifts more than 5 points from its target, or a quarter of its target for a small holding (the 5/25 rule; at most once an hour), it sells the overweight assets and buys the underweight ones. All of this goes out as one tagged Altana `execute` from the user's wallet.
 6. **Owner actions** are always available from the dashboard, signed by the user's passkey: change preset, withdraw to USDT, update limits, and stop the agent (pause, revoke the session, remove the guard approvals).
 

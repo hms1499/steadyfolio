@@ -24,31 +24,26 @@ function deps(activate: { status: number; json: Record<string, unknown> }[], exe
 
 describe("onboard", () => {
   beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_ATTRIBUTION_CODE", "celo_400e6a5862d6"); });
-  it("key → approve+setLimits → grant (guard rebalanceSwap only) → activate", async () => {
+  it("key → grant (guard rebalanceSwap only) → one owner batch (approvals, setLimits, narrowing) → activate", async () => {
     const t = deps([{ status: 200, json: { portfolioId: "p1" } }]);
     expect(await onboard(t.d)).toEqual({ portfolioId: "p1" });
-    expect(t.order).toEqual(["/api/session-key", "execute", "grant", "execute", "/api/session-key/activate"]);
+    expect(t.order).toEqual(["/api/session-key", "grant", "execute", "/api/session-key/activate"]);
     const g = (t.grant.mock.calls[0] as unknown as [{ permissions: { calls: { to: string; signature: string }[] } }])[0];
     expect(g.permissions.calls).toEqual([{ to: G, signature: REBALANCE_SELECTOR }]);
-    expect((t.execute.mock.calls[0] as unknown as [unknown[]])[0]).toHaveLength(6); // 5 approves (GUARD_TOKENS) + setLimits
-    const narrow = (t.execute.mock.calls[1] as unknown as [{ to: string }[]])[0];
-    expect(narrow.map((c) => c.to)).toEqual([W]); // self-call removing the SDK-added Orchestrator wildcard
+    const batch = (t.execute.mock.calls[0] as unknown as [{ to: string }[]])[0];
+    expect(batch).toHaveLength(7); // 5 approves (GUARD_TOKENS) + setLimits + the wallet self-call removing the Orchestrator wildcard
+    expect(batch.at(-1)!.to).toBe(W);
   });
-  it("stops before activating when the narrowing batch fails", async () => {
-    const t = deps([{ status: 200, json: { portfolioId: "p1" } }]);
-    t.execute.mockResolvedValueOnce({ status: "CONFIRMED" }).mockResolvedValueOnce({ status: "FAILED" });
+  it("stops before activating when the owner batch fails", async () => {
+    const t = deps([{ status: 200, json: { portfolioId: "p1" } }], "FAILED");
     await expect(onboard(t.d)).rejects.toThrow(/failed/);
+    expect(t.grant).toHaveBeenCalledOnce();
     expect(t.api).not.toHaveBeenCalledWith("/api/session-key/activate", expect.anything());
   });
   it("retries activate while the grant is not visible on-chain yet", async () => {
     const lag = { status: 409, json: { error: "session not granted on-chain" } };
     const t = deps([lag, lag, { status: 200, json: { portfolioId: "p2" } }]);
     expect(await onboard(t.d)).toEqual({ portfolioId: "p2" });
-  });
-  it("stops before granting when the approval batch fails", async () => {
-    const t = deps([], "FAILED");
-    await expect(onboard(t.d)).rejects.toThrow(/failed/);
-    expect(t.grant).not.toHaveBeenCalled();
   });
   it("without a preset it renews the session (activate gets no preset)", async () => {
     const t = deps([{ status: 200, json: { portfolioId: "p1" } }]);
