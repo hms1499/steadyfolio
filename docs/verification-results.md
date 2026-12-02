@@ -272,3 +272,23 @@ At block 84,207,088 a 1.05 USDT gold buy passed guard simulation and session rel
 Live session swap without the wildcard (approved 2026-12-01): `guard-swap buy-xaut` sold 1.15 USDT for 316 raw XAUt0 through the guard. Transaction [0x5a0f44b4…4c7f](https://celoscan.io/tx/0x5a0f44b43d1e447ef12b077948561690dce0533a7d8b3230fa430333435a4c7f) carried `altana` and `celo_400e6a5862d6`; the relay fee was 0.008977 USDT and the wallet's USDT changed by −1.158977. The relay executes session swaps through the Orchestrator without the any-selector permission, so the strict one-target session policy is compatible with the relay. Onboarding can disable the SDK-added wildcard with an owner `setCanExecute(..., false)` after the grant.
 
 Renewal safety (2026-12-01, read-only): at block 84,207,862, with the wildcard already gone, the same tagged owner draft still received a relay quote (0.010264 USDT maximum, zero deficit), and an `eth_call` of `setCanExecute(key, Orchestrator, 0x32323232, false)` from the wallet itself returned without revert (the same call from another address reverted). Renewals can therefore always send the removal call.
+
+## Guard v2 assets: WBTC and WETH (read 2026-12-02, block 84,275,252)
+
+Spec: `docs/superpowers/specs/2026-12-02-btc-eth-assets-design.md`.
+
+| Token | Address | Decimals | Bridge (L2StandardBridge predeploy) | Remote token on Ethereum |
+|---|---|---|---|---|
+| WBTC "Wrapped BTC (Celo native bridge)" | `0x8ac2901dd8a1f17a1a4768a6ba4c3751e3995b2d` | 8 | `0x4200000000000000000000000000000000000010` | `0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599` (WBTC) |
+| WETH "Wrapped Ether (Celo native bridge)" | `0xD221812de1BD094f35587EE8E174B07B6167D9Af` | 18 | `0x4200000000000000000000000000000000000010` | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` (WETH9) |
+
+Both are `OptimismMintableERC20` v1.4.0-beta.2 (`bridge()`, `remoteToken()`): canonical Celo L2 bridge representations of Ethereum WBTC and WETH9.
+
+| Guard v2 hop | Pool | USDT side | Token side | Observation cardinality |
+|---|---|---|---|---|
+| XAUt0/USDT 0.3% | `0xbb469A28f64C72aECC7d05Ca6e45B2FB1a63B4F9` | 84,363 | 30.56 XAUt0 | 1800 |
+| WBTC/USDT 0.3% | `0x57332c214E647063bB4c5A73e5A8b7bbA79Be1E4` | 69,884 | 2.2227 WBTC | 3600 |
+| WETH/USDT 0.01% | `0xF55791AfBB35aD42984f18D6Fe3e1fF73D81900c` | 44,673 | 66.2997 WETH | 3600 |
+| CELO/USDT 0.01% | `0x6cde5f5a192fBf3fD84df983aa6DC30dbd9f8Fac` | 61,075 | 1,795,343 CELO | 2000 |
+
+Fork tests (`contracts/test/RebalanceGuardV2.t.sol`, latest block): USDT→WBTC→USDT and USDT→WETH→USDT round trips through the v2 configuration return >9 of 10 USDT with output to the caller; WETH/USDT 0.3% reverts `HopNotAllowed`. Deploy dry run (no broadcast) succeeded. Not yet deployed.
