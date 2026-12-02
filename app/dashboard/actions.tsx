@@ -9,7 +9,7 @@ import { onboard } from "@/lib/altana/onboard";
 import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type PresetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
-import { RENEW_CELO } from "./summary";
+import { moveBlocker } from "./summary";
 
 type Hex = `0x${string}`;
 type WithdrawPlan = { guard: Hex; usdt: Hex; transferUsdtRaw: string; sells: { path: Hex; amountIn: string; minOut: string; deadline: string }[] };
@@ -33,7 +33,7 @@ const mixText = (id: PresetId) => ASSETS.map((a) => `${(PRESETS[id][a] ?? 0) / 1
 // 10.6 Owner actions, split by dashboard section. Every on-chain step is the owner's own passkey-signed, pre-tagged batch.
 export function OwnerActions(p: {
   part: "manage" | "withdraw" | "access"; wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked"; sessionActive: boolean;
-  sessionPublicKey: Hex | null; reload: () => void; legacy: boolean; celo: number;
+  sessionPublicKey: Hex | null; reload: () => void; legacy: boolean; celoRaw: bigint;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -116,7 +116,8 @@ export function OwnerActions(p: {
   });
   // v1 → current guard: stop on v1, then the normal setup (pick a mix, approve, grant) on the current guard.
   const move = () => run(async () => {
-    if (p.celo < RENEW_CELO) throw new Error(`Moving pays Altana's registration fee of about 8.5 CELO. Deposit about ${(RENEW_CELO - p.celo).toFixed(1)} CELO first.`);
+    const blocked = moveBlocker(p.celoRaw);
+    if (blocked) throw new Error(blocked);
     await revokeAccess();
     router.push("/plan");
   });
@@ -151,7 +152,7 @@ export function OwnerActions(p: {
       {p.part === "withdraw" && p.legacy && (
         <div className="pad stack tight">
           <span className="micro">Move to the new mix</span>
-          <p className="muted" style={{ fontSize: 12 }}>The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving stops the agent on the old guard (two passkey confirmations), then you pick a mix and grant access again. Granting pays Altana&apos;s registration fee of about 8.5 CELO; keep about {RENEW_CELO} CELO in your wallet. Your funds stay in your wallet throughout.</p>
+          <p className="muted" style={{ fontSize: 12 }}>The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving stops the agent on the old guard (two passkey confirmations), then you pick a mix and grant access again. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first. Your funds stay in your wallet throughout.</p>
           <button className="btn compact" type="button" disabled={!!busy} onClick={move}><span>Move to the new mix</span><span aria-hidden="true">→</span></button>
         </div>
       )}
@@ -198,7 +199,7 @@ export function OwnerActions(p: {
             </>
           )}
           {p.sessionActive && p.status === "paused" && <button className="btn compact" type="button" disabled={!!busy} onClick={resume}><span>Resume agent</span><span aria-hidden="true">→</span></button>}
-          {!p.sessionActive && (
+          {!p.sessionActive && !p.legacy && (
             <>
               <p style={{ fontSize: 12 }}>The agent has no valid permission on your wallet (stopped, expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee of about 8.5 CELO; deposit about 9.5 CELO first.</p>
               <button className="btn compact" type="button" disabled={!!busy} onClick={() => renew("Access granted again. The agent resumes on its next check.")}><span>Grant access again</span><span aria-hidden="true">→</span></button>

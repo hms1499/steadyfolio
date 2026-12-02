@@ -9,7 +9,7 @@ import { sessionPermissions, tagged } from "@/lib/altana/session";
 import { publicClient } from "@/lib/chain/client";
 import { guardAbi } from "@/lib/chain/guardAbi";
 import { isSessionValid, sessionKeyId } from "@/lib/chain/reads";
-import { TOKENS } from "@/lib/config";
+import { GUARD_V1, TOKENS } from "@/lib/config";
 
 import type { Submission } from "@/lib/db/repo";
 
@@ -106,19 +106,20 @@ type ExpectedSwap = { tokenIn: string; tokenOut: string; amountIn: bigint };
 
 async function checkReceipt(wallet: Hex, expected: ExpectedSwap[], ref: Submission, io: Pick<AltanaIo, "getReceipt">): Promise<ExecResult> {
   if (!ref.txHash) return { status: "pending", code: "awaiting_hash", ...ref };
-  const guard = guardAddress().toLowerCase();
+  // Batches sent before GUARD_ADDRESS moved to v2 settle on guard v1: accept both, or they block the wallet forever.
+  const guards = [guardAddress(), GUARD_V1].map(g => g.toLowerCase());
   try {
     const receipt = await io.getReceipt(ref.txHash);
     const w = wallet.toLowerCase();
     const swaps = parseEventLogs({ abi: guardAbi, eventName: "RebalanceSwap", logs: receipt.logs })
-      .filter(l => l.address.toLowerCase() === guard && l.args.wallet.toLowerCase() === w);
+      .filter(l => guards.includes(l.address.toLowerCase()) && l.args.wallet.toLowerCase() === w);
     if (receipt.status !== "success" || swaps.length !== expected.length || !swaps.every(({ args }, i) =>
       args.tokenIn.toLowerCase() === expected[i].tokenIn.toLowerCase() &&
       args.tokenOut.toLowerCase() === expected[i].tokenOut.toLowerCase() && args.amountIn === expected[i].amountIn)) {
       return { status: "pending", code: "receipt_mismatch", ...ref };
     }
     const feeRaw = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs })
-      .filter(l => l.address.toLowerCase() === TOKENS.USDT.address.toLowerCase() && l.args.from.toLowerCase() === w && l.args.to.toLowerCase() !== guard)
+      .filter(l => l.address.toLowerCase() === TOKENS.USDT.address.toLowerCase() && l.args.from.toLowerCase() === w && !guards.includes(l.args.to.toLowerCase()))
       .reduce((sum, l) => sum + l.args.value, 0n);
     return { status: "ok", txHash: ref.txHash, amountsOut: swaps.map(l => l.args.amountOut), feeUsd: Number(formatUnits(feeRaw, TOKENS.USDT.decimals)) };
   } catch {

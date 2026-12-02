@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessNotice, daysLeft, driftText, groupTrades, statusLine, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { moveBlocker, accessNotice, daysLeft, driftText, groupTrades, statusLine, type Portfolio, type Trade } from "@/app/dashboard/summary";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
 const trade = (p: Partial<Trade>): Trade => ({
@@ -79,5 +79,14 @@ describe("access", () => {
     expect(daysLeft(s.expiresAt, late)).toBe(4);
     expect(accessNotice(base(), late)).toMatch(/^Agent access ends in 4 days\. .*about 9\.5 CELO .*you have 141\.5 CELO\)\.$/);
     expect(accessNotice(base({ holdings: { CELO: "3000000000000000000" } }), late)).toMatch(/Deposit about 6\.5 CELO first\.$/);
+  });
+});
+
+describe("moveBlocker", () => {
+  const celo = (n: number) => BigInt(n) * 10n ** 18n;
+  it("asks for the same CELO the setup gate needs, so a mover is never stopped at /deposit after revoking", () => {
+    expect(moveBlocker(celo(141))).toBeNull();
+    expect(moveBlocker(celo(19))).toBeNull();
+    expect(moveBlocker(celo(12))).toBe("Moving runs the setup again, which needs 19 CELO in your wallet (about 8.5 CELO pays Altana's registration fee; the rest stays). Deposit about 7.0 CELO first.");
   });
 });

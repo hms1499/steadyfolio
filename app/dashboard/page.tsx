@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatUnits } from "viem";
 import { useWallet } from "@/lib/altana/browser";
 import { ASSETS } from "@/lib/config";
 import { bandBps } from "@/lib/rebalance/weights";
@@ -48,7 +47,7 @@ export default function Dashboard() {
   const actions = (part: "manage" | "withdraw" | "access") => wallet && data && (
     <OwnerActions part={part} wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
       sessionActive={data.session?.status === "active"} sessionPublicKey={data.session?.publicKey ?? null} reload={() => setNonce((n) => n + 1)}
-      legacy={data.legacy} celo={Number(formatUnits(BigInt(data.holdings.CELO ?? "0"), 18))} />
+      legacy={data.legacy} celoRaw={BigInt(data.holdings.CELO ?? "0")} />
   );
 
   return (

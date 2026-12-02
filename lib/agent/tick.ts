@@ -1,7 +1,7 @@
 import type { executeOrders, reconcileOrders, simulateCalls } from "@/lib/altana/server";
 import { capsFromJson } from "@/lib/altana/session";
 import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
-import { ROUTES, RULES, TOKENS, type Targets } from "@/lib/config";
+import { CELO_FEE_RESERVE, ROUTES, RULES, TOKENS, type Targets } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
 import { sizeOrder } from "./size";
 import type { PendingAttempt, Repo, RunnablePortfolio } from "@/lib/db/repo";
@@ -77,6 +77,10 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     d.onStarted?.(Math.max(0, now.getTime() - dueAt));
 
     const holdings = investable(await d.reads.readHoldings(wallet));
+    // CELO is sell-only and its daily cap was sized at grant: never plan a CELO sell the session cannot pay.
+    const celoCap = capsFromJson(r.session.caps).find(c => c.token?.toLowerCase() === TOKENS.CELO.address.toLowerCase())?.limit ?? 0n;
+    const celoSellable = celoCap > CELO_FEE_RESERVE ? celoCap - CELO_FEE_RESERVE : 0n;
+    if ((holdings.CELO ?? 0n) > celoSellable) holdings.CELO = celoSellable;
     let prices: Prices;
     try {
       prices = await d.reads.readTwapPrices();

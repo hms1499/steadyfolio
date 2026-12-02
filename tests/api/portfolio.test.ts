@@ -90,6 +90,15 @@ describe("/api/portfolio", () => {
     expect(b.guard).toBe(GUARD_V1);
   });
 
+  it("GET marks a v1 portfolio (targets outside the v2 assets) as legacy even with no active session", async () => {
+    vi.stubEnv("GUARD_ADDRESS", "0x3333333333333333333333333333333333333333");
+    await db.update(s.portfolios).set({ targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 } }).where(eq(s.portfolios.id, pid));
+    await db.update(s.sessionKeys).set({ status: "invalid" });
+    const b = await (await get()).json();
+    expect(b.legacy).toBe(true);
+    expect(b.guard).toBe(GUARD_V1);
+  });
+
   it("GET reports a wallet set up on the current guard as not legacy", async () => {
     vi.stubEnv("GUARD_ADDRESS", "0x3333333333333333333333333333333333333333");
     const b = await (await get()).json();

@@ -4,7 +4,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { seal } from "@/lib/crypto/sealed";
 import { OracleUnavailableError } from "@/lib/chain/reads";
 import { encodePath } from "@/lib/chain/path";
-import { ROUTES, TOKENS, type AssetId } from "@/lib/config";
+import { PRESETS, ROUTES, TOKENS, type AssetId } from "@/lib/config";
 import { runTick, type TickDeps } from "@/lib/agent/tick";
 import type { PendingAttempt } from "@/lib/db/repo";
 import { freshDb } from "../api/pglite";
@@ -264,6 +264,21 @@ describe("runTick", () => {
     expect(t.exec).not.toHaveBeenCalled();
     expect(t.alert).not.toHaveBeenCalled();
     expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
+  });
+
+  it("never sells more CELO than the session's CELO cap allows (cap minus the fee allowance)", async () => {
+    const r = row(1);
+    const rows = [{ ...r, portfolio: { ...r.portfolio, targets: PRESETS.balanced },
+      session: { ...r.session, caps: [{ token: TOKENS.CELO.address, limit: (21n * 10n ** 18n).toString(), period: "day" }] } }];
+    const t = deps({ rows: rows as unknown as ReturnType<typeof row>[] });
+    // 50 USDT + 80 CELO: 70 CELO above the kept 10, but the grant only allowed 21 - 1 = 20 CELO a day.
+    t.reads.readHoldings.mockResolvedValueOnce({ USDT: 50_000_000n, XAUT0: 0n, CELO: 80n * 10n ** 18n });
+    t.reads.readTwapPrices.mockResolvedValueOnce({ ...PRICES, WBTC: 100000, WETH: 3000 } as typeof PRICES);
+    await runTick(t.d);
+    const orders = t.repo.insertPendingTrades.mock.calls[0][1] as { asset: string; side: string; amountIn: bigint }[];
+    const celoSold = orders.filter((o) => o.asset === "CELO" && o.side === "sell").reduce((s, o) => s + o.amountIn, 0n);
+    expect(celoSold).toBeGreaterThan(0n);
+    expect(celoSold).toBeLessThanOrEqual(20n * 10n ** 18n);
   });
 
   it("reconciles pending WBTC and WETH legs", async () => {

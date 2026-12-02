@@ -1,5 +1,5 @@
 import { formatUnits } from "viem";
-import { RULES, TOKENS, type AssetId } from "@/lib/config";
+import { ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
 import type { Plan } from "@/lib/rebalance/plan";
 
 export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
@@ -87,4 +87,12 @@ export function accessNotice(d: Portfolio, now: number): string | null {
   const celo = Number(formatUnits(BigInt(d.holdings.CELO ?? "0"), TOKENS.CELO.decimals));
   const short = celo < RENEW_CELO ? ` Deposit about ${(RENEW_CELO - celo).toFixed(1)} CELO first.` : "";
   return `Agent access ends in ${n} day${n === 1 ? "" : "s"}. Renew it under Access: renewal costs about 8.5 CELO in fees, so keep about ${RENEW_CELO} CELO in your wallet (you have ${celo.toFixed(1)} CELO).${short}`;
+}
+
+/** Why Move cannot start yet: it re-runs setup, whose deposit gate needs ONBOARDING_CELO, so check that before revoking v1. */
+export function moveBlocker(celoRaw: bigint): string | null {
+  if (celoRaw >= ONBOARDING_CELO) return null;
+  const need = Number(formatUnits(ONBOARDING_CELO, TOKENS.CELO.decimals));
+  const short = Number(formatUnits(ONBOARDING_CELO - celoRaw, TOKENS.CELO.decimals));
+  return `Moving runs the setup again, which needs ${need} CELO in your wallet (about 8.5 CELO pays Altana's registration fee; the rest stays). Deposit about ${short.toFixed(1)} CELO first.`;
 }

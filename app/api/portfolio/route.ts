@@ -2,7 +2,7 @@ import { valueAtGrantUsd } from "@/lib/altana/client";
 import { capsFromJson } from "@/lib/altana/session";
 import { readAuthWallet } from "@/lib/auth";
 import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
-import { GUARD_V1, minTradeUsd, PRESETS, type PresetId, type Targets } from "@/lib/config";
+import { ASSETS, GUARD_V1, minTradeUsd, PRESETS, type AssetId, type PresetId, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { planRebalance } from "@/lib/rebalance/plan";
 import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
@@ -35,7 +35,8 @@ export async function GET(req: Request) {
     now: new Date(), remainingNotionalUsd: limits.remainingNotionalUsd, minTradeUsd: minTrade });
   // A v1 wallet: its session was activated on guard v1, so the current guard has no limits for it (activation
   // always sets them on its own guard). Its owner batches (stop) must target v1.
-  const legacy = !!session && !limits.limitsSet;
+  // Or a v1 portfolio whose session lapsed: its targets hold an asset outside the current mix (CELO).
+  const legacy = (!!session && !limits.limitsSet) || Object.keys(portfolio.targets as Targets).some(a => !ASSETS.includes(a as AssetId));
   const atGrant = session ? valueAtGrantUsd(capsFromJson(session.caps)) : null;
 
   return Response.json({

@@ -8,7 +8,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { toDataSuffix } from "@celo/attribution-tags";
 import { guardAbi } from "@/lib/chain/guardAbi";
 import { sessionKeyId } from "@/lib/chain/reads";
-import { TOKENS } from "@/lib/config";
+import { GUARD_V1, TOKENS } from "@/lib/config";
 import { classifyError, executeOrders, reconcileOrders, simulateCalls, type GuardCall } from "@/lib/altana/server";
 
 type Log = TransactionReceipt["logs"][number];
@@ -244,6 +244,11 @@ describe("batch receipt reconciliation", () => {
     await expect(reconcileOrders(WALLET, expected, { callsId: "0x01" }, { lookupCalls, getReceipt }))
       .resolves.toEqual({ status: "ok", txHash, amountsOut: [5_400n], feeUsd: 0 });
     expect(getReceipt).toHaveBeenCalledWith(txHash);
+  });
+  it("reconciles a batch the v1 guard settled after GUARD_ADDRESS moved to v2", async () => {
+    const getReceipt = vi.fn(async () => ({ status: "success" as const, logs: [{ ...swapLog(20_000_000n, 5_400n), address: GUARD_V1 } as Log] }));
+    await expect(reconcileOrders(WALLET, expected, { txHash }, { lookupCalls, getReceipt }))
+      .resolves.toEqual({ status: "ok", txHash, amountsOut: [5_400n], feeUsd: 0 });
   });
   it("leaves a receipt with the wrong input amount pending", async () => {
     const getReceipt = async () => ({ status: "success" as const, logs: [swapLog(42n, 5_400n)] });
