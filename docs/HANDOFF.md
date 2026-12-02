@@ -15,6 +15,10 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
+### Landing rebuild (2026-12-02, committed, not deployed)
+
+Built from the approved [design canvas](https://claude.ai/artifact/SwyjCqen4f6WPTn6kMBNC7) at `9a4f7a7`. The hero keeps the uppercase kicker and serif italic accent ("Pick your mix. *Stay steady.*", Instrument Serif scoped to `app/page.tsx`). The demo beside it plays a +35% gold rally, sell then buy waves and the return to target when it scrolls into view; a gold price slider shows the 5/25 band (`app/_landing/demo.ts`, tested). How it works lights four steps along a rail; wallet controls, FAQ and a dark closing band follow. Copy: users pick one of three presets, confirm setup twice, guard v2 link. Checked on a local production build with Playwright at 1440 and 390 px (no horizontal scroll, slider by keyboard, in-band +20% vs out-of-band +30%). `portfolio-preview.tsx` is no longer imported. Body text uses `--font-sans` (Schibsted Grotesk) from `app/layout.tsx`, which another session changed and has not committed yet.
+
 ### Homepage design review (2026-12-02)
 
 Reviewed `/` in Chromium at 1440 and 390 px alongside [Altana](https://www.altana.network/?for=individuals). Production served the four-asset homepage with the guard v2 link. At 390 × 844 px the setup CTA and preset buttons were visible on entry, the second row of weights sat below the fold, and Wallet controls started at y=1473. Manually selecting Balanced updated its preview to 40/25/20/15.
