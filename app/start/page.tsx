@@ -47,6 +47,7 @@ export default function Home() {
         <div className="row start"><span className="eyebrow">[01]</span><span>Funds stay in your wallet. The agent can&apos;t withdraw them.</span></div>
         <div className="row start"><span className="eyebrow">[02]</span><span>The agent can only swap through a guard contract, with daily limits.</span></div>
         <div className="row start"><span className="eyebrow">[03]</span><span>Stop it and revoke access with one confirmation.</span></div>
+        <div className="row start"><span className="eyebrow">[04]</span><span>Your passkey is the only key to this wallet. Keep it in a synced password manager (iCloud Keychain or Google Password Manager) so you can sign in on a new device.</span></div>
       </div>
       <div className="banner">
         <p className="micro" style={{ color: "#fff" }}>Note</p>
