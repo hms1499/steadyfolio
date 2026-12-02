@@ -1,6 +1,6 @@
 import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { erc20Abi, maxUint256, parseAbi, type Hex } from "viem";
-import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, ASSETS, RULES, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, ANY_SELECTOR, GUARD_TOKENS, RULES, TOKENS } from "@/lib/config";
 import { REBALANCE_SELECTOR, type SpendCapJson } from "@/lib/altana/session";
 import { guardAbi } from "./guardAbi";
 import { publicClient } from "./client";
@@ -59,7 +59,7 @@ export async function atLatestBlock<T>(read: (blockNumber: bigint) => Promise<T>
 export const readSetupState = (s: SetupDescriptor) => atLatestBlock(blockNumber => readSetupStateAt(s, blockNumber));
 
 async function readSetupStateAt(s: SetupDescriptor, blockNumber: bigint) {
-  const tokens = ASSETS.map(a => TOKENS[a].address);
+  const tokens = GUARD_TOKENS.map(a => TOKENS[a].address);
   const [allowances, limits, grant] = await Promise.all([
     publicClient.multicall({ blockNumber, allowFailure: false, contracts: tokens.map(address => ({
       address, abi: erc20Abi, functionName: "allowance", args: [s.wallet, s.guard],

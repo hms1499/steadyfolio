@@ -25,7 +25,7 @@ beforeEach(() => {
   };
   rpc.getBlockNumber.mockResolvedValue(100n);
   rpc.getCode.mockResolvedValue("0xef0100");
-  rpc.multicall.mockResolvedValue([maxUint256, maxUint256, 0n]);
+  rpc.multicall.mockResolvedValue([maxUint256, maxUint256, maxUint256, maxUint256, 0n]); // GUARD_TOKENS order, CELO last
   rpc.readContract.mockImplementation(async q => {
     expect(q.blockNumber).toBe(100n);
     if (!(q.functionName in reads)) throw Error("unexpected read");
@@ -37,7 +37,7 @@ describe("on-chain onboarding checks", () => {
   it("checks actual allowances and a queued limit increase at one block", async () => {
     reads.limitsOf = [100n, 20, 0n, 0, 50000000n, 24, 1800000000n];
     expect(await readSetupState(setup)).toMatchObject({ grant: "valid", limitsMatch: true,
-      missingApprovals: [TOKENS.CELO.address], approvedTokens: [TOKENS.USDT.address, TOKENS.XAUT0.address] });
+      missingApprovals: [TOKENS.CELO.address], approvedTokens: [TOKENS.USDT.address, TOKENS.XAUT0.address, TOKENS.WBTC.address, TOKENS.WETH.address] });
   });
   it.each([
     ["canExecutePackedInfos", [guardCall, guard + "0".repeat(16) + "32323232"]],

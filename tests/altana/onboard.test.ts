@@ -30,7 +30,7 @@ describe("onboard", () => {
     expect(t.order).toEqual(["/api/session-key", "execute", "grant", "execute", "/api/session-key/activate"]);
     const g = (t.grant.mock.calls[0] as unknown as [{ permissions: { calls: { to: string; signature: string }[] } }])[0];
     expect(g.permissions.calls).toEqual([{ to: G, signature: REBALANCE_SELECTOR }]);
-    expect((t.execute.mock.calls[0] as unknown as [unknown[]])[0]).toHaveLength(4); // 3 approves + setLimits
+    expect((t.execute.mock.calls[0] as unknown as [unknown[]])[0]).toHaveLength(6); // 5 approves (GUARD_TOKENS) + setLimits
     const narrow = (t.execute.mock.calls[1] as unknown as [{ to: string }[]])[0];
     expect(narrow.map((c) => c.to)).toEqual([W]); // self-call removing the SDK-added Orchestrator wildcard
   });

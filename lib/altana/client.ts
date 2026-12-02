@@ -16,8 +16,8 @@ export type SessionGrant = Pick<GrantSessionOptions, "permissions" | "expiry" | 
 const CAP_FACTOR = (RULES.capShareBps * (10000 + RULES.capBufferBps)) / 1e8; // 50% + 10% buffer = 0.55
 
 /**
- * Spec 6.1.1: per portfolio token, a daily cap of 50% of the portfolio value at grant (in that token) + 10%;
- * CELO always gets `celoFeeCapRaw` on top for relay fees (executeOrders pays fees in CELO).
+ * Spec 6.1.1: per invested token, a daily cap of 50% of the portfolio value at grant (in that token) + 10%;
+ * CELO (sell-only, v2 spec) gets its excess above CELO_KEEP at grant plus `celoFeeCapRaw`.
  */
 export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigint): SpendCap[] {
   const capUsd = totalUsd(investable(holdings), prices) * CAP_FACTOR;
@@ -28,7 +28,8 @@ export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigin
     const raw = parseUnits((capUsd / p).toFixed(Math.min(decimals, 9)), decimals); // 9 dp absorbs float noise
     return { token: TOKENS[a].address, limit: a === "CELO" ? raw + celoFeeCapRaw : raw, period: "day" };
   });
-  if (!ASSETS.includes("CELO")) caps.push({ token: TOKENS.CELO.address, limit: celoFeeCapRaw, period: "day" });
+  // CELO is sell-only: the excess above CELO_KEEP at grant, plus the fee allowance.
+  caps.push({ token: TOKENS.CELO.address, limit: (investable(holdings).CELO ?? 0n) + celoFeeCapRaw, period: "day" });
   return caps;
 }
 

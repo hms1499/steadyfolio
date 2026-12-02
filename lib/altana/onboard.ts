@@ -1,5 +1,5 @@
 import type { Call } from "@altananetwork/sdk";
-import { ASSETS, TOKENS, type PresetId } from "@/lib/config";
+import { GUARD_TOKENS, TOKENS, type PresetId } from "@/lib/config";
 import { buildNarrowSessionCalls, buildOnboardingCalls, buildSessionGrant, type SessionGrant } from "./client";
 import { capsFromJson, type SpendCap } from "./session";
 
@@ -33,7 +33,7 @@ export async function onboard(d: {
 
   d.step("Allow the guard to swap your tokens and set its daily limits.");
   const exec = await d.execute(buildOnboardingCalls({
-    guard: s.guard, tokens: ASSETS.map((a) => TOKENS[a].address), maxNotionalPerDayUsdt: BigInt(s.maxNotionalPerDayUsdt),
+    guard: s.guard, tokens: GUARD_TOKENS.map((a) => TOKENS[a].address), maxNotionalPerDayUsdt: BigInt(s.maxNotionalPerDayUsdt),
   }));
   if (exec.status !== "CONFIRMED") throw new Error(`Approval transaction ${exec.status.toLowerCase()}${exec.transactionHash ? ` (${exec.transactionHash})` : ""}`);
 
