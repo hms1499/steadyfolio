@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-02: cron-job.org calls the production tick every 15 min (test run 200, `agent_tick` completed); production at `047d4fa` (agent unpaused), agent #10196 registered, 214 Vitest tests, lint and build passing.
+Last updated: 2026-12-02: MVP review fixes (5/25 drift band, dashboard status from the planner, renewal calendar reminder, onboarding copy) committed but **not deployed**; production still at `047d4fa`. 231 Vitest tests (5 mainnet-read tests skipped without env), lint and build passing.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -93,6 +93,16 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - `https://steadyfolio.vercel.app` (free Vercel domain, public) serves revision `30c068e` from a clean export; its `/agent-registration.json` lists agent #10196 and the PNG brand mark (an alias can serve the previous deployment for a few seconds after `Aliased`). Revision `fcac122` (deployed 2026-12-01) brought: landing at `/`, onboarding at `/start`, `/landing` 308 → `/`, deposit QR, grant-step UX, shared `--gutter` = the landing edge). All pages returned 200, tick 401 without a token and `[]` with it; Playwright measured the logo, step rail and landing edge at x72 (1440 px) and x20 (390 px) with no horizontal scroll. Pages, `agent-registration.json`, holdings and recovery returned 200; the approve page serves the new copy; tick returned 401 without a token.
 - Production env: `CELO_RPC_URL`, `GUARD_ADDRESS`, both attribution codes and `AGENT_PAUSED=true` copied or set; new production-only `AUTH_SECRET`, `SESSION_ENC_KEY`, `TICK_SECRET` (backup in ignored `.vercel/production-secrets.local`). CLI 63 stores every variable as Secret, so values cannot be read back.
 - Production shares the Neon branch `steadyfolio-preview` with Preview (user decision). The first `DATABASE_URL` held a pasted command (tick 500); after the user replaced it with the pooled URL, production was redeployed (`steadyfolio-f3laf0ckf`, same revision). Tick returned 401 without a token and `[]` with it; the log recorded `paused=true`, `completed=true`, 740 ms of DB work.
+
+## MVP review fixes (2026-12-02, committed, not deployed)
+
+From a senior review of onboarding and rebalancing (user asked to polish the MVP before pilot users):
+- **Drift band = 5/25 rule** (`bandBps`, `outOfBand` in `lib/rebalance/weights.ts`, `RULES.driftRelBps`): an asset is out of band past min(5 points, 25% of its target). Defensive CELO (10%) now triggers at 2.5 points instead of 5.
+- **Dashboard status comes from the agent's own planner**: `GET /api/portfolio` returns `next` (`planRebalance` reason) and `minTradeUsd` (shared `minTradeUsd()` in `lib/config.ts`, also used by the tick). Fixes the old "Off target, rebalances on its next check" shown while the planner skips `orders_too_small` forever (a ~$30 wallet with gaps under $2).
+- **Renewal reminder**: `GET /api/renewal-reminder?until=<ISO>` returns an all-day .ics 3 days before expiry (`lib/notify/calendar.ts`); linked from the dashboard Access card. The agent stops silently after 30 days otherwise.
+- Copy: deposit heading asks for USDT and CELO, "at least 19 CELO" matches the gate; `/start` says the passkey is the only key and should live in a synced password manager.
+- Not done (from the same review): USDT-only deposit with an owner USDT→CELO swap (needs a spike: when is the wallet's KeyStore fee charged?), preset before wallet creation, 3→2 passkey prompts, immediate allocation of new deposits, independent price sanity check.
+- BTC/ETH (user question): WBTC `0x8ac2901dd8a1f17a1a4768a6ba4c3751e3995b2d` / USDT 0.3% pool `0x57332c21…1E4` (~$70k USDT + 2.22 WBTC, observation cardinality 3600) and WETH `0xD221812de1BD094f35587EE8E174B07B6167D9Af` / USDT 0.01% pool `0xF55791Af…900c` (~$45k USDT + 66 WETH, cardinality 3600) exist on Celo (read 2026-12-02). The guard's hop allowlist is fixed in its constructor, so adding them needs a new guard deploy and every user re-approving: post-hackathon.
 
 ## Next step
 
