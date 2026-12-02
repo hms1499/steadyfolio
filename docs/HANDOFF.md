@@ -121,6 +121,21 @@ From a senior review of onboarding and rebalancing (user asked to polish the MVP
 - Not done (from the same review): USDT-only deposit with an owner USDT→CELO swap (needs a spike: when is the wallet's KeyStore fee charged?), preset before wallet creation, 3→2 passkey prompts, immediate allocation of new deposits, independent price sanity check.
 - BTC/ETH (user question): WBTC `0x8ac2901dd8a1f17a1a4768a6ba4c3751e3995b2d` / USDT 0.3% pool `0x57332c21…1E4` (~$70k USDT + 2.22 WBTC, observation cardinality 3600) and WETH `0xD221812de1BD094f35587EE8E174B07B6167D9Af` / USDT 0.01% pool `0xF55791Af…900c` (~$45k USDT + 66 WETH, cardinality 3600) exist on Celo (read 2026-12-02). The guard's hop allowlist is fixed in its constructor, so adding them needs a new guard deploy and every user re-approving: post-hackathon.
 
+## Planner fixes and first-rebalance preview (2026-12-02, committed, not deployed)
+
+A multi-day simulation of the real planner showed small wallets stranded off target: under the daily cap
+(50% of the portfolio) every order was scaled down, leaving several sub-$2 remainders (`orders_too_small`
+forever: $50 Balanced stuck at 45.8% USDT), and the $30 minimum, checked on every tick, stopped a $30
+deposit at 50% USDT once pool fees pulled it under $30. Fixes:
+- `1dcdc9f` planner: the cap goes to sells, then buys; orders that fit are filled in full, largest first, and only
+  the largest one that did not fit is partial. `RULES.runningMinUsd = 20`: a portfolio that has traded keeps
+  running down to $20 (`portfolioFloorUsd`); $30 stays the entry minimum.
+- `bd934be` dashboard status and session renewal (no preset, portfolio already traded) use the same floor.
+- `d07be6b` `/plan` shows "Your first rebalance" for the chosen preset: `lib/rebalance/preview.ts` runs
+  `planRebalance` day by day on the wallet after setup (`GRANT_FEE_CELO` 8.5 paid, 10 CELO kept), prices held
+  still, no fee deduction. `/api/holdings` returns `minTradeUsd` so the preview matches the tick.
+Tests: `tests/rebalance/plan.test.ts` "small wallets reach their target" ($30/$50/$100 x 3 presets, 0.3% fees).
+
 ## Next step
 
 Session ended 2026-12-01 with everything committed. Production `https://steadyfolio.vercel.app` runs `047d4fa` with **`AGENT_PAUSED=false`** (Preview stays `true`). Nothing calls the tick automatically yet: the GitHub scheduler has no secrets. Agent #10196 is registered; Telegram team alerts are configured. Deadline: Mon 7 Dec 2026 09:00 GMT.
