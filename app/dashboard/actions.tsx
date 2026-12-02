@@ -283,15 +283,17 @@ export function OwnerActions(p: {
       {!p.legacy && p.sessionActive && (
         <div className="card pad stack tight">
           <h2 className="micro">Renew access</h2>
-          {p.renewDue ? (
-            <p className="muted" style={{ fontSize: 12 }}>Renewal is open: use Renew access in the status card (Home on phones). It starts a new 30-day session with a daily limit sized to your current portfolio, pays Altana&apos;s registration fee again (about 8.5 CELO) and needs about 9.5 CELO in your wallet first.</p>
-          ) : <p className="muted" style={{ fontSize: 12 }}>Renewal opens {p.renewOpens ?? "7 days before access ends"}. It costs about 8.5 CELO, so keep about 9.5 CELO in your wallet.</p>}
+          {p.renewDue ? <>
+            <p className="muted" style={{ fontSize: 12 }}>Starts a new 30-day session with a daily limit sized to your current portfolio. It pays Altana&apos;s registration fee again (about 8.5 CELO) and needs about 9.5 CELO in your wallet first.</p>
+            {go("Renew access", () => renew("Access renewed for 30 days. Limit increases take effect after 24 hours."), "ghost")}
+          </> : <p className="muted" style={{ fontSize: 12 }}>Renewal opens {p.renewOpens ?? "7 days before access ends"}. It costs about 8.5 CELO, so keep about 9.5 CELO in your wallet.</p>}
         </div>
       )}
       {(p.sessionActive || p.status === "paused") && (
         <div className="card pad stack tight" style={{ borderColor: "var(--danger)" }}>
           <h2 className="micro" style={{ color: "var(--danger)" }}>Stop for good</h2>
-          <p style={{ fontSize: 12 }}>Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. To pause for a while instead, use Pause agent in the status card (Home on phones). Starting again later costs about 8.5 CELO.</p>
+          <p style={{ fontSize: 12 }}>Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later costs about 8.5 CELO.</p>
+          {p.status === "active" && p.sessionActive && !confirmStop && go("Pause instead", () => setStatus("paused", "Agent paused. It makes no trades until you resume it."), "ghost")}
           {!confirmStop ? (
             <button className="btn danger compact" type="button" disabled={!!busy} onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>
           ) : (

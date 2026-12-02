@@ -91,8 +91,9 @@ export default function Dashboard() {
                       <span className="stack tight">The agent only swaps inside your wallet, through the guard contract, up to {data.limits.limitsSet ? `${usd(data.limits.remainingNotionalUsd)} more today` : "its daily limit"}. It can&apos;t send funds out. Access ends in {daysLeft(expires, now)} days.
                         {data.guard && <a className="lnk" href={`https://celoscan.io/address/${data.guard}#code`} target="_blank" rel="noreferrer">Verify the guard contract ↗</a>}</span></div>
                   </> : (
-                    <div className="row"><span className="stack tight">Your funds are in your own wallet <span style={{ whiteSpace: "nowrap" }}>{wallet ? short(wallet.address) : ""}</span>. You can send any of them anywhere.
-                      <button className="lnk" type="button" onClick={() => show("money")}>Send funds</button></span></div>
+                    <div className="row"><div className="stack tight">
+                      <p>Your funds are in your own wallet <span style={{ whiteSpace: "nowrap" }}>{wallet ? short(wallet.address) : ""}</span>. You can send any of them anywhere.</p>
+                      <button className="lnk" type="button" onClick={() => show("money")}>Send funds</button></div></div>
                   )}
                   {notice && <div className="row start note"><span>{notice}</span></div>}
                   {data.needsLimitUpdate && running && <div className="row start note"><span>Your portfolio grew more than 50% since you granted access, so the daily limit now slows rebalancing. Renew access to resize it; increases start after 24 h.</span></div>}
@@ -114,8 +115,8 @@ export default function Dashboard() {
                           {!stopped && <><s style={{ left: `${(t - bandBps(t)) / 100}%`, width: `${(2 * bandBps(t)) / 100}%` }} /><b style={{ left: `calc(${t / 100}% - 1px)` }} /></>}
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }} className="muted">
-                          <span>{(w / 100).toFixed(1)}%{stopped ? " of value" : ` now · target ${t / 100}%`}</span>
-                          {!stopped && <span className={`chip ${Math.abs(w - t) > bandBps(t) ? "warn" : ""}`}>{driftText(w - t, t)}</span>}
+                          <span>{(w / 100).toFixed(1)}%{stopped ? " of value" : ` · target ${t / 100}%`}</span>
+                          {!stopped && <span className={`chip ${running && Math.abs(w - t) > bandBps(t) ? "ok" : ""}`}>{running && Math.abs(w - t) > bandBps(t) ? `${(Math.abs(w - t) / 100).toFixed(1)}% ${w > t ? "over · sells" : "under · buys"} next` : driftText(w - t, t)}</span>}
                         </div>
                       </div>
                     );
