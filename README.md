@@ -13,7 +13,7 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 | | |
 |---|---|
 | App | [steadyfolio.vercel.app](https://steadyfolio.vercel.app) |
-| Guard contract | v2 (USDT / XAUt0 / WBTC / WETH, CELO sell-only): TBD at deploy, arguments in `contracts/script/GuardV2Config.sol` · v1 (USDT / XAUt0 / CELO): [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) (verified source: `contracts/src/RebalanceGuard.sol`) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
+| Guard contract | v2 (USDT / XAUt0 / WBTC / WETH, CELO sell-only): [`0xa01083B339638006178696C7318ef9E540E2b5D1`](https://celoscan.io/address/0xa01083B339638006178696C7318ef9E540E2b5D1#code) (verified; arguments in `contracts/script/GuardV2Config.sol`) · v1 (USDT / XAUt0 / CELO): [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) (verified source: `contracts/src/RebalanceGuard.sol`) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
 | ERC-8004 agent | **#10196** in the Celo registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xd4825eee0fb679a420a81062befdb2c3469d16fafa753c110dcb6b8b6810d365), tagged; [registration file](https://steadyfolio.vercel.app/agent-registration.json)) |
 | Agent wallet / payout | `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78` |
 | ERC-8021 attribution tag | `celo_400e6a5862d6` |

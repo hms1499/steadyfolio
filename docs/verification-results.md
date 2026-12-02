@@ -291,4 +291,17 @@ Both are `OptimismMintableERC20` v1.4.0-beta.2 (`bridge()`, `remoteToken()`): ca
 | WETH/USDT 0.01% | `0xF55791AfBB35aD42984f18D6Fe3e1fF73D81900c` | 44,673 | 66.2997 WETH | 3600 |
 | CELO/USDT 0.01% | `0x6cde5f5a192fBf3fD84df983aa6DC30dbd9f8Fac` | 61,075 | 1,795,343 CELO | 2000 |
 
-Fork tests (`contracts/test/RebalanceGuardV2.t.sol`, latest block): USDT→WBTC→USDT and USDT→WETH→USDT round trips through the v2 configuration return >9 of 10 USDT with output to the caller; WETH/USDT 0.3% reverts `HopNotAllowed`. Deploy dry run (no broadcast) succeeded. Not yet deployed.
+Fork tests (`contracts/test/RebalanceGuardV2.t.sol`, latest block): USDT→WBTC→USDT and USDT→WETH→USDT round trips through the v2 configuration return >9 of 10 USDT with output to the caller; WETH/USDT 0.3% reverts `HopNotAllowed`. Deploy dry run (no broadcast) succeeded.
+
+### Guard v2 deploy (2026-12-02, user-approved)
+
+| Item | Value |
+|---|---|
+| RebalanceGuard v2 | `0xa01083B339638006178696C7318ef9E540E2b5D1`, **verified** on Celoscan (Etherscan v2) |
+| Deploy tx | `0xc110939c3390c70c8577a98e318f92dd9f587f10769a2a315c0b4592d63ad4ba`, block 84,275,898, from `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78`, untagged by decision (AGENTS.md exception) |
+| Cost | 3,549,825 gas × 200 gwei = 0.70997 CELO |
+| Immutables read back | router `0x5615…abc4`, usdt `0x4806…3D5e`, intermediate USDC `0xcebA…118C`, guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150`, twapWindow 1800, extraBandBps 75, minNotional 1e6, paused false |
+| Portfolio tokens | USDT, XAUt0, WBTC, WETH, CELO: true; USDC: false |
+| Allowlist check (eth_call from an unset wallet) | USDT→XAUt0 3000, →WBTC 3000, →WETH 100, →CELO 100 pass the hop check (revert `LimitsNotSet`); USDT→WETH 3000 reverts `HopNotAllowed` |
+
+Not yet switched: `GUARD_ADDRESS` on Vercel still points to v1, and no live swap has gone through v2.
