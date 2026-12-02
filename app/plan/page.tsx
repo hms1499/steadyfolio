@@ -10,7 +10,7 @@ import { Onboarding } from "../_components/shell";
 const INFO: Record<PresetId, { name: string; code: string; desc: string }> = {
   defensive: { name: "Defensive", code: "DEF", desc: "Mostly USDT, the smallest swings." },
   balanced: { name: "Balanced", code: "BAL", desc: "A more even split." },
-  growth: { name: "Growth", code: "GRO", desc: "More gold, larger swings accepted." },
+  growth: { name: "Growth", code: "GRO", desc: "More BTC and ETH, larger swings accepted." },
 };
 
 // 10.3 Preset picker
@@ -42,6 +42,7 @@ export default function Plan() {
       ))}
       <div className="card pad stack tight" style={{ fontSize: 12 }}>
         <p><b>Gold here is XAUt0</b>: it tracks the world gold price (1 token ≈ 1 troy ounce). It is <b>not</b> physical or local gold such as SJC bars.</p>
+        <p>BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. BTC and ETH swing much more than gold.</p>
         <p>Rebalances when any asset drifts more than {RULES.driftBps / 100} points from its target (or a quarter of a small target, e.g. 2.5 points for a 10% holding), at most once an hour.</p>
         <p>No returns are promised. Prices can go down as well as up.</p>
       </div>

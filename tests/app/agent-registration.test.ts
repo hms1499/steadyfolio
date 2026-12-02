@@ -10,6 +10,8 @@ describe("GET /agent-registration.json", () => {
     expect(j.services).toEqual([{ name: "web", endpoint: "https://app.example" }]);
     expect(j.registrations).toEqual([]);
     expect(j.description).toMatch(/world gold price/);
+    expect(j.description).toContain("WBTC and WETH");
+    expect(j.description).toContain("No returns are promised");
   });
   it("lists the Celo registry entry once AGENT_ID is set", async () => {
     vi.stubEnv("AGENT_ID", "123");

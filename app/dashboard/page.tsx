@@ -140,7 +140,7 @@ export default function Dashboard() {
               <section className={sec("access")} aria-label="Access">
                 <div className="card">
                   <div className="bar"><span><b>&gt;_</b> agent access</span><span className="micro">{running ? "active" : "none"}</span></div>
-                  <div className="row start"><span style={{ color: "var(--spot)" }}>+</span><span>Swaps between USDT, gold and CELO inside your wallet, only through the guard contract.</span></div>
+                  <div className="row start"><span style={{ color: "var(--spot)" }}>+</span><span>Swaps between USDT, gold, BTC and ETH inside your wallet, only through the guard contract.</span></div>
                   <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Can&apos;t send funds out of your wallet, call other contracts or raise its own limits.</span></div>
                   <div className="row"><span className="micro">Left today</span><span>{data.limits.limitsSet ? `${data.limits.swapsLeft ? usd(data.limits.remainingNotionalUsd) : "no swaps"} · resets ${nextReset(now)}` : "limits not set"}</span></div>
                   <div className="row"><span className="micro">Access ends</span><span>{data.session?.expiresAt ? `${when(data.session.expiresAt)} · in ${daysLeft(data.session.expiresAt, now)} days` : "no access"}</span></div>

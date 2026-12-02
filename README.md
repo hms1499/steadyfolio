@@ -2,18 +2,18 @@
 
 > Set your mix. Stay steady.
 
-Steadyfolio is an agent that keeps a USDT / gold (XAUt0) / CELO portfolio at the split you chose. It rebalances **inside your own Altana passkey wallet** on Celo mainnet. The agent holds only a scoped session key, and that key can call just one function: a non-custodial guard contract that swaps between your own assets.
+Steadyfolio is an agent that keeps a USDT / gold (XAUt0) / BTC / ETH portfolio at the split you chose. It rebalances **inside your own Altana passkey wallet** on Celo mainnet. The agent holds only a scoped session key, and that key can call just one function: a non-custodial guard contract that swaps between your own assets.
 
-**For whom:** people who hold savings in dollar stablecoins and want some gold and CELO exposure. They don't want to watch prices or hand their funds to anyone. **Why it beats today:** the usual way is to rebalance by hand on an exchange, which is custodial, skipped in practice, and costly in time. With Steadyfolio, funds never leave the user's wallet and the chain enforces what the agent may do. Every trade is tagged and visible on Celoscan.
+**For whom:** people who hold savings in dollar stablecoins and want some gold, BTC and ETH exposure. They don't want to watch prices or hand their funds to anyone. **Why it beats today:** the usual way is to rebalance by hand on an exchange, which is custodial, skipped in practice, and costly in time. With Steadyfolio, funds never leave the user's wallet and the chain enforces what the agent may do. Every trade is tagged and visible on Celoscan.
 
-XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical or local gold such as SJC bars. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
+XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical or local gold such as SJC bars. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
 
 Built for [Agents Open for Business](https://www.loops.house/agents-open-for-business), track **Altana Smart Agentic Wallets**.
 
 | | |
 |---|---|
 | App | [steadyfolio.vercel.app](https://steadyfolio.vercel.app) |
-| Guard contract | [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) (verified source: `contracts/src/RebalanceGuard.sol`) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
+| Guard contract | v2 (USDT / XAUt0 / WBTC / WETH, CELO sell-only): TBD at deploy, arguments in `contracts/script/GuardV2Config.sol` · v1 (USDT / XAUt0 / CELO): [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) (verified source: `contracts/src/RebalanceGuard.sol`) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
 | ERC-8004 agent | **#10196** in the Celo registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xd4825eee0fb679a420a81062befdb2c3469d16fafa753c110dcb6b8b6810d365), tagged; [registration file](https://steadyfolio.vercel.app/agent-registration.json)) |
 | Agent wallet / payout | `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78` |
 | ERC-8021 attribution tag | `celo_400e6a5862d6` |
@@ -21,8 +21,8 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 ## How it works
 
 1. **Create a wallet**: an Altana passkey wallet (Face ID / Touch ID / Windows Hello, no seed phrase).
-2. **Deposit**: at least 30 USDT and 19 CELO, sent on the Celo network. Most of the CELO pays Altana's two KeyStore registrations (one for the wallet, one for the session key, about 8.45 CELO each, priced in USD). 1 CELO is always kept as a reserve and never sold.
-3. **Pick a preset** (USDT / gold / CELO): Defensive 60/30/10, Balanced 40/30/30, Growth 30/40/30.
+2. **Deposit**: at least 30 USDT and 19 CELO, sent on the Celo network. Most of the CELO pays Altana's two KeyStore registrations (one for the wallet, one for the session key, about 8.45 CELO each, priced in USD). 10 CELO (enough for one session renewal) is always kept; CELO above that is sold into your mix.
+3. **Pick a preset** (USDT / gold / BTC / ETH): Defensive 60/20/10/10, Balanced 40/25/20/15, Growth 25/25/30/20.
 4. **Grant access** with your passkey:
    - one owner batch approves the guard for each token and sets the guard's daily limits;
    - a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry (each renewal pays another ~8.45 CELO registration);
@@ -52,7 +52,7 @@ Celo mainnet: Altana relay ─► user's Altana wallet ─► RebalanceGuard ─
   - A transient revert (price band, daily limit) leaves the session active and retries after an hour. Only an invalid, expired or revoked key stops the portfolio.
 - **Guard** (`contracts/src/RebalanceGuard.sol`) is immutable:
   - the output of a swap always goes back to the caller (no recipient parameter);
-  - only allowlisted direct pools are used (XAUt0/USDT 0.3%, CELO/USDT 0.01%), and every path starts or ends in USDT;
+  - only allowlisted direct pools are used (v2: XAUt0/USDT 0.3%, WBTC/USDT 0.3%, WETH/USDT 0.01%, CELO/USDT 0.01%), and every path starts or ends in USDT;
   - each swap must land within (pool fee + 0.75%) of the 30-minute TWAP;
   - per-wallet daily notional and swap-count limits apply, and limit increases are delayed 24 h;
   - a guardian may only pause and unpause.

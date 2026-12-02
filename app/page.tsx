@@ -26,7 +26,7 @@ export default function Landing() {
           <div className="sf-intro">
             <p className="sf-kicker">Portfolio rebalancing on Celo</p>
             <h1 id="headline">Set your mix.<br /><em>Stay steady.</em></h1>
-            <p className="sf-lead">Choose how much USDT, gold and CELO to hold. Steadyfolio rebalances toward that mix inside your own passkey wallet.</p>
+            <p className="sf-lead">Choose how much USDT, gold, BTC and ETH to hold. Steadyfolio rebalances toward that mix inside your own passkey wallet.</p>
             <div className="sf-actions">
               <Link href="/start" className="sf-primary">Set up your wallet</Link>
               <a href="#presets" className="sf-textLink">Explore presets</a>
@@ -61,7 +61,7 @@ export default function Landing() {
           <a className="sf-textLink" href="https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code">View the guard contract on Celoscan</a>
         </section>
       </main>
-      <footer className="sf-footer"><strong>Steadyfolio</strong><p>XAUt0 tracks the world gold price. It is not physical or local gold such as SJC. Portfolio values can fall. Returns are not guaranteed.</p></footer>
+      <footer className="sf-footer"><strong>Steadyfolio</strong><p>XAUt0 tracks the world gold price. It is not physical or local gold such as SJC. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. Portfolio values can fall. Returns are not guaranteed.</p></footer>
     </div>
   );
 }

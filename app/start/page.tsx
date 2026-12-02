@@ -42,7 +42,7 @@ export default function Home() {
     <Onboarding step={1}>
       <span className="eyebrow">01 / Create wallet</span>
       <h1 className="h">Set your mix.<br />Stay steady.</h1>
-      <p>An agent that rebalances your USDT · gold · CELO portfolio inside your own passkey wallet on Celo.</p>
+      <p>An agent that rebalances your USDT · gold · BTC · ETH portfolio inside your own passkey wallet on Celo.</p>
       <div className="card">
         <div className="row start"><span className="eyebrow">[01]</span><span>Funds stay in your wallet. The agent can&apos;t withdraw them.</span></div>
         <div className="row start"><span className="eyebrow">[02]</span><span>The agent can only swap through a guard contract, with daily limits.</span></div>

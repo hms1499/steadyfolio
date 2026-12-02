@@ -8,8 +8,9 @@ export function GET(req: Request) {
     type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
     name: "Steadyfolio",
     description:
-      "Keeps a preset USDT / gold (XAUt0) / CELO portfolio on target inside each user's own Altana passkey wallet on Celo, " +
-      "trading only through a non-custodial guard contract. XAUt0 tracks the world gold price, not physical or local gold. No returns are promised.",
+      "Keeps a preset USDT / gold (XAUt0) / BTC / ETH portfolio on target inside each user's own Altana passkey wallet on Celo, " +
+      "trading only through a non-custodial guard contract. XAUt0 tracks the world gold price, not physical or local gold. " +
+      "BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. No returns are promised.",
     image: `${appUrl}/steadyfolio-mark.png`, // 1024 px transparent brand mark
     services: [{ name: "web", endpoint: appUrl }],
     x402Support: false,
