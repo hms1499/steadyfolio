@@ -1,40 +1,36 @@
-export type AssetId = "USDT" | "XAUT0" | "CELO";
+export type AssetId = "USDT" | "XAUT0" | "WBTC" | "WETH" | "CELO";
 export type Targets = Partial<Record<AssetId, number>>; // bps, sum 10000
 export type PresetId = "defensive" | "balanced" | "growth";
 type Addr = `0x${string}`;
 
-// 3 = USDT/XAUT0/CELO; 2 = USDT/XAUT0 fallback.
-export const ASSET_MODE: 3 | 2 = 3;
+/** The invested mix: every preset targets exactly these. */
+export const ASSETS: AssetId[] = ["USDT", "XAUT0", "WBTC", "WETH"];
+/** Every token the guard may move: the invested mix plus CELO, which is only ever sold (above CELO_KEEP). */
+export const GUARD_TOKENS: AssetId[] = [...ASSETS, "CELO"];
 
-export function assetsFor(mode: 3 | 2): AssetId[] {
-  return mode === 3 ? ["USDT", "XAUT0", "CELO"] : ["USDT", "XAUT0"];
-}
-
-const PRESETS_3: Record<PresetId, Targets> = {
-  defensive: { USDT: 6000, XAUT0: 3000, CELO: 1000 },
-  balanced: { USDT: 4000, XAUT0: 3000, CELO: 3000 },
-  growth: { USDT: 3000, XAUT0: 4000, CELO: 3000 },
+export const PRESETS: Record<PresetId, Targets> = {
+  defensive: { USDT: 6000, XAUT0: 2000, WBTC: 1000, WETH: 1000 },
+  balanced: { USDT: 4000, XAUT0: 2500, WBTC: 2000, WETH: 1500 },
+  growth: { USDT: 2500, XAUT0: 2500, WBTC: 3000, WETH: 2000 },
 };
-const PRESETS_2: Record<PresetId, Targets> = {
-  defensive: { USDT: 7000, XAUT0: 3000 },
-  balanced: { USDT: 5000, XAUT0: 5000 },
-  growth: { USDT: 4000, XAUT0: 6000 },
-};
-export function presetsFor(mode: 3 | 2): Record<PresetId, Targets> {
-  return mode === 3 ? PRESETS_3 : PRESETS_2;
-}
-
-export const ASSETS: AssetId[] = assetsFor(ASSET_MODE);
-export const PRESETS: Record<PresetId, Targets> = presetsFor(ASSET_MODE);
 
 export const TOKENS: Record<AssetId | "USDC", { address: Addr; decimals: number }> = {
   USDT: { address: "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e", decimals: 6 },
   USDC: { address: "0xcebA9300f2b948710d2653dD7B07f33A8B32118C", decimals: 6 },
   XAUT0: { address: "0xaf37E8B6C9ED7f6318979f56Fc287d76c30847ff", decimals: 6 },
   CELO: { address: "0x471EcE3750Da237f93B8E339c536989b8978a438", decimals: 18 },
+  WBTC: { address: "0x8ac2901dd8a1f17a1a4768a6ba4c3751e3995b2d", decimals: 8 }, // Celo native bridge
+  WETH: { address: "0xD221812de1BD094f35587EE8E174B07B6167D9Af", decimals: 18 }, // Celo native bridge
 };
 
+/** CELO the agent never sells: enough for one session renewal (~8.5 CELO fee, ~9.5 needed at send time). */
+export const CELO_KEEP = 10n * 10n ** 18n;
+/** Extra daily CELO spend allowance on every session grant (relay fees). */
 export const CELO_FEE_RESERVE = 10n ** 18n;
+
+/** Guard v1 (USDT/XAUt0/CELO): wallets set up on it are moved to the current guard; only used to clear its approvals. */
+export const GUARD_V1: Addr = "0x78316fE341703DFCE5028Bb58fE02903AeB80116";
+export const V1_TOKENS: Addr[] = ["0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e", "0xaf37E8B6C9ED7f6318979f56Fc287d76c30847ff", "0x471EcE3750Da237f93B8E339c536989b8978a438"];
 // The SDK (Porto 0.2.37) adds an any-selector permission on this target to every session grant; onboarding removes it.
 export const ALTANA_ORCHESTRATOR: Addr = "0xAF140d0416A994Aebb3fA6212B16CE6700f09751";
 export const ANY_SELECTOR = "0x32323232"; // Porto Call.anySelector
@@ -71,6 +67,14 @@ export const ROUTES: Record<Exclude<AssetId, "USDT">, { buy: Route; sell: Route 
   XAUT0: {
     buy: { tokens: [TOKENS.USDT.address, TOKENS.XAUT0.address], fees: [3000] },
     sell: { tokens: [TOKENS.XAUT0.address, TOKENS.USDT.address], fees: [3000] },
+  },
+  WBTC: {
+    buy: { tokens: [TOKENS.USDT.address, TOKENS.WBTC.address], fees: [3000] },
+    sell: { tokens: [TOKENS.WBTC.address, TOKENS.USDT.address], fees: [3000] },
+  },
+  WETH: {
+    buy: { tokens: [TOKENS.USDT.address, TOKENS.WETH.address], fees: [100] },
+    sell: { tokens: [TOKENS.WETH.address, TOKENS.USDT.address], fees: [100] },
   },
   CELO: {
     buy: { tokens: [TOKENS.USDT.address, TOKENS.CELO.address], fees: [100] },

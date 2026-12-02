@@ -1,5 +1,5 @@
 import { erc20Abi, parseAbi, keccak256 } from "viem";
-import { ASSETS, RULES, TOKENS, type AssetId } from "@/lib/config";
+import { GUARD_TOKENS, RULES, TOKENS, type AssetId } from "@/lib/config";
 import type { Holdings, Prices } from "@/lib/rebalance/weights";
 import { publicClient } from "./client";
 import { guardAbi } from "./guardAbi";
@@ -10,6 +10,8 @@ const KEYSTORE = "0x83b30935f36d6ccf9B1ec3b5E47F2866b97cd27c" as const;
 const POOLS = {
   XAUT0: "0xbb469A28f64C72aECC7d05Ca6e45B2FB1a63B4F9",
   CELO: "0x6cde5f5a192fBf3fD84df983aa6DC30dbd9f8Fac",
+  WBTC: "0x57332c214E647063bB4c5A73e5A8b7bbA79Be1E4",
+  WETH: "0xF55791AfBB35aD42984f18D6Fe3e1fF73D81900c",
 } as const;
 
 const poolAbi = parseAbi(["function observe(uint32[] secondsAgos) view returns (int56[] tickCumulatives, uint160[] spl)"]);
@@ -37,13 +39,13 @@ export function tickToUsdtPrice(tick: number, usdtIsToken0: boolean, decimals0: 
 export async function readHoldings(wallet: `0x${string}`): Promise<Holdings> {
   const res = await publicClient.multicall({
     allowFailure: false,
-    contracts: ASSETS.map((a) => ({ address: TOKENS[a].address, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }) as const),
+    contracts: GUARD_TOKENS.map((a) => ({ address: TOKENS[a].address, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }) as const),
   });
-  return Object.fromEntries(ASSETS.map((a, i) => [a, res[i]])) as Holdings;
+  return Object.fromEntries(GUARD_TOKENS.map((a, i) => [a, res[i]])) as Holdings;
 }
 
 export async function readTwapPrices(): Promise<Prices> {
-  const others = ASSETS.filter((a): a is Exclude<AssetId, "USDT"> => a !== "USDT");
+  const others = GUARD_TOKENS.filter((a): a is Exclude<AssetId, "USDT"> => a !== "USDT");
   let res;
   try {
     res = await publicClient.multicall({

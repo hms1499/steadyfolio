@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseUnits } from "viem";
-import { investable } from "@/lib/rebalance/weights";
-import { presetsFor } from "@/lib/config";
+import { investable, type Holdings } from "@/lib/rebalance/weights";
 import { planRebalance, fundBuys, planWithdrawToUsdt, type Order } from "@/lib/rebalance/plan";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
@@ -32,7 +31,7 @@ describe("planRebalance", () => {
   it("a small target trades on relative drift (5/25 rule)", () => {
     // Defensive, $100: CELO $7 vs 10% target is 3 points off, inside 5 but outside a quarter of 10.
     const h = { USDT: 63_000000n, XAUT0: 7500n, CELO: celo("14") };
-    const p = planRebalance({ ...base, targets: presetsFor(3).defensive, holdings: h, lastRebalanceAt: ago(7200) });
+    const p = planRebalance({ ...base, targets: { USDT: 6000, XAUT0: 3000, CELO: 1000 }, holdings: h, lastRebalanceAt: ago(7200) });
     expect(p).toMatchObject({ action: "trade", reason: "drift" });
   });
   it("cooldown", () => {
@@ -112,7 +111,7 @@ describe("planWithdrawToUsdt", () => {
   });
   it("never exceeds holdings", () => {
     const r = planWithdrawToUsdt({ holdings: drifted, prices, targets: balanced, usd: 60 });
-    for (const s of r.sells) expect(s.amountIn).toBeLessThanOrEqual(drifted[s.asset]!);
+    for (const s of r.sells) expect(s.amountIn).toBeLessThanOrEqual((drifted as Holdings)[s.asset]!);
     expect(r.transferUsdtRaw).toBeLessThanOrEqual(100_000000n);
   });
 });
@@ -152,28 +151,19 @@ describe("fundBuys edge cases", () => {
   });
 });
 
-describe("CELO fee reserve and 2-asset mode", () => {
-  const raw = { USDT: 20_000000n, XAUT0: 7500n, CELO: celo("121") }; // 1 CELO reserve + 120 investable ($60)
+describe("kept CELO", () => {
+  const raw = { USDT: 20_000000n, XAUT0: 7500n, CELO: celo("130") }; // 10 CELO kept + 120 investable ($60)
   it("planner never sells into the reserve", () => {
     const p = planRebalance({ ...base, holdings: investable(raw), lastRebalanceAt: ago(7200) });
     expect(p.action).toBe("trade");
     if (p.action !== "trade") return;
     const sold = p.orders.filter((o) => o.asset === "CELO" && o.side === "sell").reduce((s, o) => s + o.amountIn, 0n);
     expect(sold).toBeGreaterThan(0n);
-    expect(sold).toBeLessThanOrEqual(raw.CELO - 10n ** 18n);
+    expect(sold).toBeLessThanOrEqual(raw.CELO - 10n * 10n ** 18n);
   });
   it("withdraw never sells into the reserve", () => {
     const r = planWithdrawToUsdt({ holdings: investable(raw), prices, targets: balanced, usd: 1000 });
     const sold = r.sells.filter((o) => o.asset === "CELO").reduce((s, o) => s + o.amountIn, 0n);
-    expect(sold).toBe(raw.CELO - 10n ** 18n);
-  });
-  it("2-asset mode: only XAUT0 orders, CELO untouched", () => {
-    const h = investable({ USDT: 100_000000n, CELO: celo("50") }, 2);
-    expect(h.CELO).toBeUndefined();
-    const p = planRebalance({ ...base, holdings: h, targets: presetsFor(2).balanced, lastRebalanceAt: null });
-    expect(p.action).toBe("trade");
-    if (p.action === "trade") expect(p.orders.map((o) => o.asset)).toEqual(["XAUT0"]);
-    const w = planWithdrawToUsdt({ holdings: h, prices, targets: presetsFor(2).balanced, usd: 1000 });
-    expect(w.sells.some((o) => o.asset === "CELO")).toBe(false);
+    expect(sold).toBe(raw.CELO - 10n * 10n ** 18n);
   });
 });

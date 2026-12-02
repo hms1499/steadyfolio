@@ -10,6 +10,9 @@ describe("tick -> USDT price", () => {
   const tc = Math.round(Math.log(0.25 * 1e-12) / Math.log(1.0001));
   it("CELO token0 (18), USDT token1 (6)", () => expect(tickToUsdtPrice(tc, false, 18, 6)).toBeCloseTo(0.25, 2));
   it("USDT token0 (6), CELO token1 (18)", () => expect(tickToUsdtPrice(-tc, true, 6, 18)).toBeCloseTo(0.25, 2));
+  // 100000 USDT per WBTC(8): WBTC token0, USDT token1, raw ratio 100000 * 1e6 / 1e8
+  const tb = Math.round(Math.log(100000 * 1e-2) / Math.log(1.0001));
+  it("WBTC token0 (8), USDT token1 (6)", () => expect(tickToUsdtPrice(tb, false, 8, 6)).toBeCloseTo(100000, -2));
   it("mean tick rounds toward -inf", () => {
     expect(meanTick(-1801n, 1800)).toBe(-2);
     expect(meanTick(-1800n, 1800)).toBe(-1);

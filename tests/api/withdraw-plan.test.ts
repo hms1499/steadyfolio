@@ -9,7 +9,7 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   ...(await orig<typeof import("@/lib/chain/reads")>()),
   // $100 investable: 40 USDT, $30 gold, $30 CELO + the 1 CELO fee reserve.
   readHoldings: vi.fn(async () => ({ USDT: 40_000_000n, XAUT0: 10_000n, CELO: 61n * 10n ** 18n })),
-  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, CELO: 0.5 })),
+  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
   readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true })),
   sizeByImpact: vi.fn(async (_p: string, amountIn: bigint, twapOut: (a: bigint) => bigint) => ({ amountIn, quote: twapOut(amountIn), withinLimit: true })),
 }));

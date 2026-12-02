@@ -2,7 +2,7 @@
 :root {
   --bg: #e9e1cd; --fg: #322e25; --card: #eee7d6; --surface: #e1d7c0; --pop: #f4eddd; --muted-bg: #dcd2ba;
   --line: #bdb199; --muted: #655d4f; --spot: #005fb0; --on-spot: #fff7e9; --danger: #b53124; --banner: #0667dc;
-  --gold: #d9a441;
+  --gold: #d9a441; --btc: #b8642b; --eth: #5b6b8c;
   --mono: var(--font-plex), ui-monospace, monospace;
   --pixel: var(--font-pixel), var(--mono);
   --gutter: clamp(20px, 5vw, 88px); /* the landing page edge, shared by the top bar, step rail and pages */

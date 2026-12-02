@@ -14,9 +14,9 @@ const GUARD = "0x9999999999999999999999999999999999999999" as const;
 const ACCT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
 const TOKENS3 = [TOKENS.USDT.address, TOKENS.XAUT0.address, TOKENS.CELO.address];
 const TAG = toDataSuffix(["altana", "celo_400e6a5862d6"]).slice(2).toLowerCase();
-const PRICES = { USDT: 1, XAUT0: 3000, CELO: 0.5 };
-// $100 balanced (40/30/30) plus the 1 CELO fee reserve.
-const H100 = { USDT: 40_000_000n, XAUT0: 10_000n, CELO: 61n * 10n ** 18n };
+const PRICES = { USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 };
+// $100 (40 USDT / $30 gold / $30 CELO) plus the kept 10 CELO.
+const H100 = { USDT: 40_000_000n, XAUT0: 10_000n, CELO: 70n * 10n ** 18n };
 
 const strip = (d: Hex | undefined): Hex => (d!.toLowerCase().endsWith(TAG) ? (d!.slice(0, -TAG.length) as Hex) : d!);
 const dec = (abi: typeof guardAbi | typeof erc20Abi, d: Hex | undefined) => decodeFunctionData({ abi, data: strip(d) });

@@ -12,7 +12,7 @@ vi.mock("@/lib/db/client", () => ({ getRepo: () => state.repo }));
 vi.mock("@/lib/chain/reads", async (orig) => ({
   ...(await orig<typeof import("@/lib/chain/reads")>()),
   readHoldings: vi.fn(),
-  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, CELO: 0.5 })),
+  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
   readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true })),
 }));
 
@@ -23,9 +23,9 @@ const holdingsRoute = await import("@/app/api/holdings/route");
 const AUTH = "a".repeat(32);
 const W = "0x1111111111111111111111111111111111111111" as const;
 const K = "0x2222222222222222222222222222222222222222" as const;
-const PRICES = { USDT: 1, XAUT0: 3000, CELO: 0.5 };
-// $100 investable: 40 USDT, 30 USD of gold, 30 USD of CELO + the 1 CELO fee reserve.
-const AT_GRANT = { USDT: 40_000_000n, XAUT0: 10_000n, CELO: 61n * 10n ** 18n };
+const PRICES = { USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 };
+// $100 investable: 40 USDT, 30 USD of gold, 30 USD of CELO above the kept 10 CELO.
+const AT_GRANT = { USDT: 40_000_000n, XAUT0: 10_000n, CELO: 70n * 10n ** 18n };
 
 let db: Awaited<ReturnType<typeof freshDb>>["db"];
 let repo: Awaited<ReturnType<typeof freshDb>>["repo"];
@@ -61,14 +61,14 @@ describe("/api/portfolio", () => {
     expect(JSON.stringify(b)).not.toContain("v1:sealed");
     expect(b.portfolio.id).toBe(pid);
     expect(b.targets).toEqual(PRESETS.balanced);
-    expect(b.holdings).toEqual({ USDT: "40000000", XAUT0: "10000", CELO: "61000000000000000000" });
+    expect(b.holdings).toEqual({ USDT: "40000000", XAUT0: "10000", CELO: "70000000000000000000" });
     expect(b.totalUsd).toBeCloseTo(100);
     expect(b.weights.USDT).toBeCloseTo(4000);
     expect(b.session).toMatchObject({ address: K, status: "active" });
     expect(b.limits).toEqual({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true });
     expect(b.trades).toEqual([]);
     expect(b.needsLimitUpdate).toBe(false);
-    expect(b.next).toBe("orders_too_small"); // the planner's verdict: already at the 40/30/30 target, nothing to buy
+    expect(b.next).toBe("initial"); // the planner's verdict: no trade yet, and the v2 mix still lacks BTC and ETH
     expect(b.minTradeUsd).toBe(2);
   });
 
@@ -76,7 +76,7 @@ describe("/api/portfolio", () => {
     vi.stubEnv("MIN_TRADE_USD", "50");
     await db.update(s.portfolios).set({ lastRebalanceAt: new Date("2026-01-01Z") }).where(eq(s.portfolios.id, pid));
     // $100: 34 USDT, $36 gold, $30 CELO: gold is 6 points over target, but each order is under $50.
-    vi.mocked(readHoldings).mockResolvedValue({ USDT: 34_000_000n, XAUT0: 12_000n, CELO: 61n * 10n ** 18n });
+    vi.mocked(readHoldings).mockResolvedValue({ USDT: 34_000_000n, XAUT0: 12_000n, CELO: 70n * 10n ** 18n });
     const b = await (await get()).json();
     expect(b.next).toBe("orders_too_small");
     expect(b.minTradeUsd).toBe(50);
@@ -136,7 +136,7 @@ describe("GET /api/holdings", () => {
     const res = await hold(`?wallet=${W}`);
     expect(res.status).toBe(200);
     const b = await res.json();
-    expect(b.holdings.CELO).toBe("61000000000000000000");
+    expect(b.holdings.CELO).toBe("70000000000000000000");
     expect(b.prices).toEqual(PRICES);
     expect(b.totalUsd).toBeCloseTo(100);
   });

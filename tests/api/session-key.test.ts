@@ -14,7 +14,7 @@ vi.mock("@/lib/db/client", () => ({ getRepo: () => state.repo }));
 vi.mock("@/lib/chain/reads", async (orig) => ({
   ...(await orig<typeof import("@/lib/chain/reads")>()),
   readHoldings: vi.fn(async () => ({ USDT: 100_000_000n, XAUT0: 0n, CELO: 2n * 10n ** 18n })),
-  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, CELO: 0.5 })),
+  readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
   isSessionValid: vi.fn(async () => true),
 }));
 
@@ -60,7 +60,7 @@ describe("POST /api/session-key", () => {
     expect(JSON.stringify(body)).not.toMatch(/(^|[^0-9a-fA-F])(0x)?[0-9a-fA-F]{64}($|[^0-9a-fA-F])/);
     expect(Object.keys(body).sort()).toEqual(["caps", "expiry", "guard", "maxNotionalPerDayUsdt", "sessionAddress", "sessionPublicKey"]);
     expect(body.guard).toBe("0x00000000000000000000000000000000000000aa");
-    expect(body.maxNotionalPerDayUsdt).toBe("50250000"); // 50% of $100.50 (1 CELO is fee reserve)
+    expect(body.maxNotionalPerDayUsdt).toBe("50000000"); // 50% of $100 (CELO under the kept 10 is not invested)
     const [row] = await db.select().from(s.sessionKeys);
     expect(row.status).toBe("pending");
     expect(row.walletAddress).toBe(W);

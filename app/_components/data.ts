@@ -39,5 +39,5 @@ export const depositOk = (h: HoldingsResponse | null) => ({ usdt: raw(h, "USDT")
 export const amount = (h: HoldingsResponse | null, a: AssetId) => Number(formatUnits(raw(h, a), TOKENS[a].decimals));
 export const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-export const ASSET_LABEL: Record<AssetId, string> = { USDT: "USDT", XAUT0: "Gold", CELO: "CELO" };
-export const ASSET_COLOR: Record<AssetId, string> = { USDT: "var(--fg)", XAUT0: "var(--gold)", CELO: "var(--spot)" };
+export const ASSET_LABEL: Record<AssetId, string> = { USDT: "USDT", XAUT0: "Gold", WBTC: "Bitcoin", WETH: "Ether", CELO: "CELO" };
+export const ASSET_COLOR: Record<AssetId, string> = { USDT: "var(--fg)", XAUT0: "var(--gold)", WBTC: "var(--btc)", WETH: "var(--eth)", CELO: "var(--spot)" };

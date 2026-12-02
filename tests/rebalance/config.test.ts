@@ -1,29 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { ASSETS, PRESETS, assetsFor, presetsFor, TOKENS, CELO_FEE_RESERVE } from "@/lib/config";
+import { ASSETS, CELO_KEEP, GUARD_TOKENS, PRESETS, RULES, TOKENS, CELO_FEE_RESERVE } from "@/lib/config";
 
 const sum = (t: Record<string, number | undefined>) => Object.values(t).reduce((a, b) => a! + (b ?? 0), 0);
 
 describe("config", () => {
-  it("3-asset presets sum to 10000, CELO <= 3000, every asset >= 1000", () => {
+  it("presets sum to 10000, hold no CELO, every invested asset >= 10%", () => {
     for (const t of Object.values(PRESETS)) {
       expect(sum(t)).toBe(10000);
-      expect(t.CELO!).toBeLessThanOrEqual(3000);
+      expect(t.CELO).toBeUndefined();
       for (const a of ASSETS) expect(t[a]!).toBeGreaterThanOrEqual(1000);
     }
   });
-  it("2-asset mode excludes CELO and matches fallback", () => {
-    expect(assetsFor(2)).toEqual(["USDT", "XAUT0"]);
-    const p = presetsFor(2);
-    expect(p).toEqual({
-      defensive: { USDT: 7000, XAUT0: 3000 },
-      balanced: { USDT: 5000, XAUT0: 5000 },
-      growth: { USDT: 4000, XAUT0: 6000 },
+  it("v2 preset weights (USDT / gold / BTC / ETH)", () => {
+    expect(PRESETS).toEqual({
+      defensive: { USDT: 6000, XAUT0: 2000, WBTC: 1000, WETH: 1000 },
+      balanced: { USDT: 4000, XAUT0: 2500, WBTC: 2000, WETH: 1500 },
+      growth: { USDT: 2500, XAUT0: 2500, WBTC: 3000, WETH: 2000 },
     });
-    for (const t of Object.values(p)) expect(sum(t)).toBe(10000);
   });
-  it("token facts", () => {
+  it("asset lists: invested four, guard adds sell-only CELO", () => {
+    expect(ASSETS).toEqual(["USDT", "XAUT0", "WBTC", "WETH"]);
+    expect(GUARD_TOKENS).toEqual([...ASSETS, "CELO"]);
+  });
+  it("token facts and amounts", () => {
     expect(TOKENS.CELO.decimals).toBe(18);
     expect(TOKENS.XAUT0.decimals).toBe(6);
+    expect(TOKENS.WBTC).toEqual({ address: "0x8ac2901dd8a1f17a1a4768a6ba4c3751e3995b2d", decimals: 8 });
+    expect(TOKENS.WETH).toEqual({ address: "0xD221812de1BD094f35587EE8E174B07B6167D9Af", decimals: 18 });
+    expect(CELO_KEEP).toBe(10n * 10n ** 18n);
     expect(CELO_FEE_RESERVE).toBe(10n ** 18n);
+    expect(RULES.minPortfolioUsd).toBe(30);
   });
 });

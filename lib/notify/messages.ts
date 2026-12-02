@@ -1,6 +1,6 @@
 import type { AssetId } from "@/lib/config";
 
-const NAMES: Record<AssetId, string> = { USDT: "USDT", XAUT0: "gold (XAUt0)", CELO: "CELO" };
+const NAMES: Record<AssetId, string> = { USDT: "USDT", XAUT0: "gold (XAUt0)", WBTC: "BTC (WBTC)", WETH: "ETH (WETH)", CELO: "CELO" };
 
 /** User-facing trade notice. Plain facts only: no return promises. */
 export function tradeMessage(t: {

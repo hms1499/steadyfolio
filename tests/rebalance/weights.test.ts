@@ -5,16 +5,16 @@ import { investable, valuesUsd, totalUsd, weightsBps, maxDriftBps, bandBps, outO
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.061 };
 
 describe("weights", () => {
-  it("investable subtracts exactly 1 CELO and floors at 0", () => {
-    expect(investable({ USDT: 5n, CELO: 3n * 10n ** 18n }).CELO).toBe(2n * 10n ** 18n);
-    expect(investable({ CELO: 5n * 10n ** 17n }).CELO).toBe(0n);
-    expect(investable({ USDT: 5n, CELO: 10n ** 19n }, 2).CELO).toBeUndefined();
+  it("investable keeps only the CELO above the kept 10 CELO", () => {
+    expect(investable({ CELO: 141n * 10n ** 18n }).CELO).toBe(131n * 10n ** 18n);
+    expect(investable({ CELO: 9n * 10n ** 18n }).CELO).toBe(0n);
+    expect(investable({ USDT: 5n, WBTC: 7n, WETH: 8n })).toEqual({ USDT: 5n, WBTC: 7n, WETH: 8n });
   });
   it("weightsBps ~ 4000/3000/3000", () => {
     const h = investable({
       USDT: 40_000000n,
       XAUT0: 7500n, // 0.0075 * 4000 = $30
-      CELO: parseUnits("491.803278688524590163", 18) + 10n ** 18n,
+      CELO: parseUnits("491.803278688524590163", 18) + 10n * 10n ** 18n,
     });
     const w = weightsBps(h, prices);
     expect(Math.abs(w.USDT! - 4000)).toBeLessThanOrEqual(1);
