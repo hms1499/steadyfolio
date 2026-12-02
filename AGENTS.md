@@ -18,7 +18,7 @@ Steadyfolio: an agent that rebalances a preset USDT / XAUt0 (gold) / CELO portfo
 ## Language
 - Talk to the user in Vietnamese (including questions and option lists).
 - Code, comments, docs (specs, plans, README, HANDOFF) and commit messages in English.
-- UI copy in English (global audience). Always state that XAUt0 tracks the world gold price, not physical or local gold (e.g. SJC). Never promise returns.
+- UI copy in English (global audience). Always state that XAUt0 tracks the world gold price, not physical gold (no country-specific examples such as SJC: global audience, user decision 2026-12-02). Never promise returns.
 - Plans are split by task (big tasks → small subtasks), never by day.
 
 ## Non-negotiable invariants (real user funds)

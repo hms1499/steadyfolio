@@ -6,7 +6,7 @@ Steadyfolio is an agent that keeps a USDT / gold (XAUt0) / BTC / ETH portfolio a
 
 **For whom:** people who hold savings in dollar stablecoins and want some gold, BTC and ETH exposure. They don't want to watch prices or hand their funds to anyone. **Why it beats today:** the usual way is to rebalance by hand on an exchange, which is custodial, skipped in practice, and costly in time. With Steadyfolio, funds never leave the user's wallet and the chain enforces what the agent may do. Every trade is tagged and visible on Celoscan.
 
-XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical or local gold such as SJC bars. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
+XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical gold. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
 
 Built for [Agents Open for Business](https://www.loops.house/agents-open-for-business), track **Altana Smart Agentic Wallets**.
 

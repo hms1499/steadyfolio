@@ -7,7 +7,7 @@ const STEPS = [
   { href: "/start", title: "Create wallet", sub: "Passkey, no seed phrase" },
   { href: "/deposit", title: "Deposit", sub: "USDT + a little CELO" },
   { href: "/plan", title: "Choose a portfolio", sub: "Three presets" },
-  { href: "/approve", title: "Grant agent access", sub: "Limited, revocable" },
+  { href: "/approve", title: "Grant agent access", sub: "Two passkey confirmations" },
 ];
 
 export function TopBar({ right }: { right?: ReactNode }) {
@@ -23,7 +23,7 @@ export function TopBar({ right }: { right?: ReactNode }) {
 }
 
 /** Onboarding frame: mobile progress segments, desktop step rail, Back to the previous step. */
-export function Onboarding({ step, children }: { step: 1 | 2 | 3 | 4; children: ReactNode }) {
+export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide?: boolean; children: ReactNode }) {
   // Step 01 goes back to the home page, so every step starts at the same height.
   const prev = step > 1 ? STEPS[step - 2] : { href: "/" };
   return (
@@ -53,7 +53,7 @@ export function Onboarding({ step, children }: { step: 1 | 2 | 3 | 4; children: 
           </div>
           <p className="muted" style={{ fontSize: 12 }}>Non-custodial: your funds never leave your own wallet. No returns are promised.</p>
         </aside>
-        <main className="page stack">
+        <main className={wide ? "page stack onb-wide" : "page stack"}>
           <div><Link href={prev.href} className="back"><span aria-hidden="true">←</span>Back</Link></div>
           {children}
         </main>
