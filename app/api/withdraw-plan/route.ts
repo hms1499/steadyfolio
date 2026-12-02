@@ -12,7 +12,7 @@ const DEADLINE_SEC = 600;
 
 /**
  * 10.6 Withdraw to USDT: sized guard sells + the USDT amount the owner batch may transfer. The browser signs
- * buildWithdrawCalls with it. The 1 CELO fee reserve is never sold.
+ * buildWithdrawCalls with it. The CELO_KEEP reserve (10 CELO) is never sold.
  */
 export async function POST(req: Request) {
   const wallet = readAuthWallet(req);

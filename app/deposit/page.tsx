@@ -43,7 +43,7 @@ export default function Deposit() {
       </div>
       <div className="card">
         <div className="row start"><span className="eyebrow">1</span><span>Send at least 30 USDT from your exchange to this address. When withdrawing, pick the <b>Celo network</b>. You can add more anytime.</span></div>
-        <div className="row start"><span className="eyebrow">2</span><span>Add at least 19 CELO (about $1.20). Setup uses about 17 CELO for two one-time Altana registration fees (your wallet and the agent&apos;s access); 1 CELO is then kept for fees and never sold.</span></div>
+        <div className="row start"><span className="eyebrow">2</span><span>Add at least 19 CELO (about $1.20). Setup uses about 17 CELO for two one-time Altana registration fees (your wallet and the agent&apos;s access); the agent never sells your first 10 CELO, so access can be renewed later.</span></div>
         <div className="row start"><span className="eyebrow">3</span><span>Send only USDT and CELO. Other tokens are not counted.</span></div>
       </div>
       <div className="card" aria-live="polite">

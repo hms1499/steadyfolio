@@ -97,6 +97,7 @@ export default function Approve() {
       <div className="card">
         <div className="bar"><span className="micro">Can</span><span className="micro">{RULES.sessionDays}-day session</span></div>
         <div className="row start"><span className="eyebrow">+</span><span>Swap between USDT, gold, BTC and ETH inside your own wallet, only through the guard contract.</span></div>
+        <div className="row start"><span className="eyebrow">+</span><span>Sell CELO above the 10 CELO it keeps for renewal fees. It never buys CELO.</span></div>
         <div className="row start"><span className="eyebrow">+</span><span>Trade up to {dailyCap} per day, at most {RULES.maxSwapsPerDay} swaps per day.</span></div>
         <div className="row start"><span className="eyebrow">+</span><span>Swapped funds always come back to your wallet. Access expires automatically after {RULES.sessionDays} days.</span></div>
       </div>

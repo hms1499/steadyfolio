@@ -41,9 +41,10 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
   const mix = presetName(d.portfolio.preset);
   if (!isRunning(d) && d.portfolio.status !== "paused")
     return { tone: "stop", text: "Stopped. The agent has no access to your wallet and is not trading. Your funds stay in your wallet." };
+  const pending = d.trades.some(t => t.status === "pending");
+  if (d.legacy && !pending) return { tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." };
   if (d.portfolio.status === "paused") return { tone: "wait", text: "Paused. The agent is not trading until you resume it." };
-  if (d.trades.some(t => t.status === "pending")) return { tone: "ok", text: "Confirming a trade on Celo. This usually takes under a minute." };
-  if (d.legacy) return { tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." };
+  if (pending) return { tone: "ok", text: "Confirming a trade on Celo. This usually takes under a minute." };
   const floor = portfolioFloorUsd(d.portfolio.lastRebalanceAt !== null);
   if (d.totalUsd < floor)
     return { tone: "wait", text: `Waiting for funds. The agent trades once your portfolio is worth at least $${floor}.` };

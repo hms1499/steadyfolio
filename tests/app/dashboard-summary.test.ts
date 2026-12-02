@@ -38,6 +38,8 @@ describe("statusLine", () => {
   it("asks a v1 wallet to move to the BTC/ETH mix before anything else but a pending trade", () => {
     expect(statusLine(base({ legacy: true }), NOW)).toEqual({ tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." });
     expect(statusLine(base({ legacy: true, trades: [trade({ status: "pending" })] }), NOW).text).toMatch(/^Confirming a trade/);
+    // Resume cannot help a v1 wallet: only Move does.
+    expect(statusLine(base({ legacy: true, portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null } }), NOW).text).toMatch(/^A new mix/);
   });
   it("says when the gaps are too small to be worth a trade", () => {
     const s = statusLine(base({ weights: drifted, next: "orders_too_small", minTradeUsd: 2 }), NOW + 2 * 3600_000);

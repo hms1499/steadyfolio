@@ -74,7 +74,7 @@ export default function Dashboard() {
                   <p role="status" style={{ fontSize: 14, color: line.tone === "stop" ? "var(--danger)" : "var(--fg)" }}>{line.text}</p>
                   <span className="micro" style={{ marginTop: 8 }}>Total value</span>
                   <span className="px" style={{ fontSize: 40, lineHeight: 1.1 }}>{usd(data.totalUsd)}</span>
-                  <span className="muted" style={{ fontSize: 12 }}>{presetName(data.portfolio.preset)} mix · excludes the 1 CELO kept for fees</span>
+                  <span className="muted" style={{ fontSize: 12 }}>{presetName(data.portfolio.preset)} mix · excludes the 10 CELO kept for fees</span>
                 </div>
               </div>
               {notice && <div className="banner"><p className="micro" style={{ color: "#fff" }}>Renew access</p><p style={{ marginTop: 6 }}>{notice}</p></div>}
@@ -105,7 +105,7 @@ export default function Dashboard() {
                 <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent rebalances when a holding drifts {BAND_TEXT}.</span></div>
                 <div className="row"><span className="micro">Last rebalance</span><span>{when(data.portfolio.lastRebalanceAt)}</span></div>
               </div>
-              <p className="micro">No promised returns · XAUt0 tracks the world gold price, not physical or local gold</p>
+              <p className="micro">No promised returns · XAUt0 tracks the world gold price, not physical or local gold · WBTC and WETH are bridged tokens that track BTC and ETH</p>
               {actions("manage")}
             </section>
 

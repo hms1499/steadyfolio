@@ -26,7 +26,7 @@ export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigin
     if (!p || !Number.isFinite(p) || p <= 0) throw new Error(`capsFor: no price for ${a}`);
     const { decimals } = TOKENS[a];
     const raw = parseUnits((capUsd / p).toFixed(Math.min(decimals, 9)), decimals); // 9 dp absorbs float noise
-    return { token: TOKENS[a].address, limit: a === "CELO" ? raw + celoFeeCapRaw : raw, period: "day" };
+    return { token: TOKENS[a].address, limit: raw, period: "day" };
   });
   // CELO is sell-only: the excess above CELO_KEEP at grant, plus the fee allowance.
   caps.push({ token: TOKENS.CELO.address, limit: (investable(holdings).CELO ?? 0n) + celoFeeCapRaw, period: "day" });
