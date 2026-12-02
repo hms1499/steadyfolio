@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-02: MVP review fixes (5/25 drift band, dashboard status from the planner, renewal calendar reminder, onboarding copy) committed but **not deployed**; production still at `047d4fa`. 231 Vitest tests (5 mainnet-read tests skipped without env), lint and build passing.
+Last updated: 2026-12-02: **BTC/ETH (guard v2) built and committed, NOT deployed** (plan `docs/superpowers/plans/2026-12-02-btc-eth-assets.md`, Tasks 1–6 done, Task 7 step 1 done; steps 2–5 wait for the user's OK). Production still at `047d4fa` on guard v1. 249 Vitest tests (5 skipped), 57 Forge tests (2 skipped), lint and build passing.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -93,6 +93,16 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 - `https://steadyfolio.vercel.app` (free Vercel domain, public) serves revision `30c068e` from a clean export; its `/agent-registration.json` lists agent #10196 and the PNG brand mark (an alias can serve the previous deployment for a few seconds after `Aliased`). Revision `fcac122` (deployed 2026-12-01) brought: landing at `/`, onboarding at `/start`, `/landing` 308 → `/`, deposit QR, grant-step UX, shared `--gutter` = the landing edge). All pages returned 200, tick 401 without a token and `[]` with it; Playwright measured the logo, step rail and landing edge at x72 (1440 px) and x20 (390 px) with no horizontal scroll. Pages, `agent-registration.json`, holdings and recovery returned 200; the approve page serves the new copy; tick returned 401 without a token.
 - Production env: `CELO_RPC_URL`, `GUARD_ADDRESS`, both attribution codes and `AGENT_PAUSED=true` copied or set; new production-only `AUTH_SECRET`, `SESSION_ENC_KEY`, `TICK_SECRET` (backup in ignored `.vercel/production-secrets.local`). CLI 63 stores every variable as Secret, so values cannot be read back.
 - Production shares the Neon branch `steadyfolio-preview` with Preview (user decision). The first `DATABASE_URL` held a pasted command (tick 500); after the user replaced it with the pooled URL, production was redeployed (`steadyfolio-f3laf0ckf`, same revision). Tick returned 401 without a token and `[]` with it; the log recorded `paused=true`, `completed=true`, 740 ms of DB work.
+
+## Guard v2: BTC and ETH in every preset (2026-12-02, committed, not deployed)
+
+- Spec `docs/superpowers/specs/2026-12-02-btc-eth-assets-design.md`, plan `docs/superpowers/plans/2026-12-02-btc-eth-assets.md`, ledger with every executor ruling in `.superpowers/sdd/2026-12-02-btc-eth-assets/progress.md` (git-ignored).
+- Presets USDT/XAUt0/WBTC/WETH: Defensive 60/20/10/10, Balanced 40/25/20/15, Growth 25/25/30/20. CELO is sell-only above a kept 10 CELO. Minimum stays $30 (deposit gate counts total value), CELO gate 19.
+- `contracts/script/GuardV2Config.sol` holds the v2 constructor arguments (shared by `Deploy.s.sol` and `RebalanceGuardV2.t.sol`); dry run OK, not deployed. WBTC/WETH are canonical OP-stack bridge tokens (facts in `docs/verification-results.md`).
+- Legacy (v1) wallet = active session with no limits on the current guard, or targets holding a non-v2 asset. The dashboard offers only Move (stop on v1, then `/plan` → `/approve`) and Stop; Move first requires 19 CELO.
+- Receipts from guard v1 still reconcile after the switch; the tick never sells more CELO than the session's CELO cap minus 1 CELO.
+- **Remaining (each needs the user's explicit OK):** deploy guard v2 (user-funded deployer), live tagged checks from a user-funded team Altana wallet (WBTC/WETH buy+sell, 4-leg batch, CELO excess sell), set `GUARD_ADDRESS` to v2 on Production and Preview (check no pending attempts first) and deploy from a clean export, move the builder wallet via the dashboard, then update README guard address, landing Celoscan link and Loops description (draft first).
+- Deferred minors from the final review are in the ledger (stale "1 CELO kept" copy, dashboard WBTC/WETH disclosure line, CELO sell ordering, dead branch in `capsFor`, paused-legacy status order, token-unit caps vs price drops).
 
 ## MVP review fixes (2026-12-02, committed, not deployed)
 
