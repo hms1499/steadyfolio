@@ -13,7 +13,7 @@ Retail demand is real: in PwC Strategy&'s 2026 survey of 2,500 retail investors,
 - Four invested assets in every preset: **USDT / gold (XAUt0) / BTC (WBTC) / ETH (WETH)**.
 - Same trust model: funds never leave the user's wallet. The session key can only call `rebalanceSwap` on an immutable guard. Every transaction the app causes is tagged `celo_400e6a5862d6`.
 - Wallets already running on guard v1 can move to the new mix from the dashboard.
-- A wallet with the minimum deposit still rebalances every slice, including the 5% ones.
+- A wallet with the minimum deposit ($30) still rebalances every slice: the smallest is 10%, $3.
 
 ## Non-goals
 
@@ -59,11 +59,11 @@ Other facts:
 
 | Preset | USDT | XAUt0 | WBTC | WETH | One-liner |
 |---|---|---|---|---|---|
-| Defensive | 6000 | 2500 | 1000 | 500 | Mostly USDT, the smallest swings. |
+| Defensive | 6000 | 2000 | 1000 | 1000 | Mostly USDT, the smallest swings. |
 | Balanced | 4000 | 2500 | 2000 | 1500 | A more even split. |
 | Growth | 2500 | 2500 | 3000 | 2000 | More BTC and ETH, larger swings accepted. |
 
-The 5/25 drift band (`bandBps`) applies unchanged. For example, WETH 5% has a band of 1.25 points.
+The 5/25 drift band (`bandBps`) applies unchanged. For example, WBTC/WETH 10% have a band of 2.5 points.
 
 ### Guard v2 constructor
 
@@ -90,9 +90,9 @@ The 5/25 drift band (`bandBps`) applies unchanged. For example, WETH 5% has a ba
 
 ### Minimum portfolio
 
-- `RULES.minPortfolioUsd` goes from 30 to **50**: the deposit gate asks for ≥ 50 USDT.
+- `RULES.minPortfolioUsd` stays **30** (user decision 2026-12-02). The deposit gate checks the portfolio value, not USDT alone, so a v1 wallet holding gold can move.
 - The CELO deposit stays ≥ 19, which pays for the two KeyStore registrations.
-- At $50, a 5% WETH slice is $2.50, just above the $2 minimum trade.
+- Defensive moved from 60/25/10/5 to **60/20/10/10** so its smallest slice is $3 at $30, above the $2 minimum trade. Every slice in every preset is ≥ 10%.
 
 ### Moving existing v1 wallets
 
@@ -146,7 +146,7 @@ The 5/25 drift band (`bandBps`) applies unchanged. For example, WETH 5% has a ba
 ## Verification before users touch it
 
 1. `forge test` with the v2 constructor on a Celo fork. CELO paths are checked live, as before (forge cannot move CELO on a fork).
-2. Vitest for presets, planner (excess CELO, 4-asset drift, $50 floor), caps, `recoverAttempt` and the legacy detection.
+2. Vitest for presets, planner (excess CELO, 4-asset drift, $30 floor), caps, `recoverAttempt` and the legacy detection.
 3. **Deploy guard v2 on mainnet.** Needs the user's explicit OK and a funded deployer.
 4. **Live, tagged checks from a team-owned Altana wallet** (user's OK, user funds it): buy and sell WBTC, buy and sell WETH, one 4-leg batch, CELO excess sell, then a `verifyTx` on each.
 5. **Move the builder's wallet (the first legacy wallet) through the dashboard flow** (user's OK; costs ~8.5 CELO). Confirm the first v2 rebalance is tagged.
