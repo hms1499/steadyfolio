@@ -15,6 +15,12 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
+### Homepage design review (2026-12-02)
+
+Reviewed `/` in Chromium at 1440 and 390 px alongside [Altana](https://www.altana.network/?for=individuals). Production served the four-asset homepage with the guard v2 link. At 390 × 844 px the setup CTA and preset buttons were visible on entry, the second row of weights sat below the fold, and Wallet controls started at y=1473. Manually selecting Balanced updated its preview to 40/25/20/15.
+
+If homepage changes are requested, keep the cream palette and allocation stack. First make the three presets explicit in the hero and surface wallet ownership, swap-only access and revocation beside the setup CTA. Then show the gold drift example as target → price move → rebalance action, and pair the verified guard link with a labeled builder transaction from `docs/verification-results.md`. Surface the funding requirements before wallet creation. Review only, with no application changes.
+
 ## Status by plan task
 
 Plan checkboxes are not ticked; this table and `git log` are the source of truth.
