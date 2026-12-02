@@ -4,7 +4,7 @@ import { decodeFunctionData, erc20Abi, maxUint256, parseAbi, toFunctionSelector,
 import { keyHashForSessionOrKey } from "@altananetwork/sdk";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-  buildLimitUpdateCalls, buildOnboardingCalls, buildSessionGrant, buildSetupCalls, buildStopCalls, buildWithdrawCalls, capsFor, valueAtGrantUsd,
+  buildLimitUpdateCalls, buildOnboardingCalls, buildSessionGrant, buildSendCalls, buildSetupCalls, buildStopCalls, buildWithdrawCalls, capsFor, valueAtGrantUsd,
 } from "@/lib/altana/client";
 import { capsFromJson, capsToJson, sessionPermissions } from "@/lib/altana/session";
 import { guardAbi } from "@/lib/chain/guardAbi";
@@ -117,6 +117,15 @@ describe("owner call builders", () => {
     expectTagged(calls);
     expect(() => buildWithdrawCalls({ guard: GUARD, sells: [], usdt: TOKENS.USDT.address, to: "0x1234", amountRaw: 1n })).toThrow();
     expect(() => buildWithdrawCalls({ guard: GUARD, sells: [], usdt: TOKENS.USDT.address, to, amountRaw: 0n })).toThrow();
+  });
+
+  it("buildSendCalls = one token.transfer(checksummed to, amount), tagged; no guard involved", () => {
+    const to = "0x52908400098527886e0f7030069857d2e4169ee7";
+    const calls = buildSendCalls({ token: TOKENS.XAUT0.address, to, amountRaw: 2_000n });
+    expect(calls.map((c) => c.to)).toEqual([TOKENS.XAUT0.address]);
+    expect(dec(erc20Abi, calls[0].data)).toMatchObject({ functionName: "transfer", args: ["0x52908400098527886E0F7030069857D2E4169EE7", 2_000n] });
+    expectTagged(calls);
+    expect(() => buildSendCalls({ token: TOKENS.XAUT0.address, to, amountRaw: 0n })).toThrow();
   });
 
   it("buildLimitUpdateCalls = setLimits(x, 24), tagged", () => {

@@ -100,6 +100,12 @@ export function buildWithdrawCalls(a: { guard: Hex; sells: GuardCall[]; usdt: He
   ]);
 }
 
+/** Send one token straight out of the wallet (owner only): works after Stop, when the guard has no approvals left. */
+export function buildSendCalls(a: { token: Hex; to: string; amountRaw: bigint }): readonly Call[] {
+  if (a.amountRaw <= 0n) throw new Error("send amount must be positive");
+  return ownerTagged([{ to: a.token, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [getAddress(a.to), a.amountRaw] }) }]);
+}
+
 /** New guard limits; increases take effect only after 24 h (guard rule). */
 export function buildLimitUpdateCalls(a: { guard: Hex; maxNotionalPerDayUsdt: bigint }): readonly Call[] {
   return ownerTagged([setLimits(a.guard, a.maxNotionalPerDayUsdt)]);
