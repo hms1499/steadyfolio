@@ -23,6 +23,8 @@ If homepage changes are requested, keep the cream palette and allocation stack. 
 
 The revised mockup was benchmarked against [Trading 212 Pies](https://www.trading212.com/auto-invest), [Composer](https://www.composer.trade/), [DeFi Saver](https://defisaver.com/), and Altana. The next proposed iteration leads with automatic rebalancing, lets visitors simulate one allocation drift before opening a wallet, and surfaces the confirmed builder trade just below the hero. Present the 30 USDT portfolio minimum and the 19 CELO setup funding requirement as separate amounts with distinct purposes.
 
+The latest mockup keeps the cream palette and 3D preset preview, removes the builder transaction and funding callouts, and plays one gold rebalancing example under How it works. The frontend-design review checked 320, 390, 736, and 1024 px in Chromium, keyboard focus, and reduced motion. When porting, keep the existing `/start` destination, update the stale asset mix in `app/layout.tsx`, and correct the deposit copy (the planner excludes the first 10 CELO from rebalancing, while the deposit text says 1 CELO). Keep the deposit threshold and reserve policy separate. Use `PRESETS` for preview weights and clarify the example and gold disclosure for mobile readers.
+
 ## Status by plan task
 
 Plan checkboxes are not ticked; this table and `git log` are the source of truth.
