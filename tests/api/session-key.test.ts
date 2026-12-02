@@ -1,6 +1,5 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
 import { privateKeyToAccount } from "viem/accounts";
 import { readAuthWallet } from "@/lib/auth";
 import { sessionKeyId } from "@/lib/chain/reads";
@@ -161,6 +160,17 @@ describe("POST /api/session-key/activate", () => {
       [a.sessionAddress.toLowerCase()]: ["revoked", true],
       [b.sessionAddress.toLowerCase()]: ["active", false],
     });
+  });
+
+  it("renewal of a running portfolio is allowed under $30 down to the running floor; a new setup is not", async () => {
+    const a = (await newKey()).body;
+    await activate(post("/api/session-key/activate", { wallet: W, sessionAddress: a.sessionAddress, preset: "balanced" }));
+    const [p] = await db.select().from(s.portfolios);
+    await db.update(s.portfolios).set({ lastRebalanceAt: new Date() }).where(eq(s.portfolios.id, p.id));
+    vi.mocked(readHoldings).mockResolvedValueOnce({ USDT: 25_000_000n, XAUT0: 0n, CELO: 10n ** 18n });
+    expect((await newKey()).res.status).toBe(200);
+    vi.mocked(readHoldings).mockResolvedValueOnce({ USDT: 19_000_000n, XAUT0: 0n, CELO: 10n ** 18n });
+    expect((await newKey()).res.status).toBe(400);
   });
 
   it("renewal with the Orchestrator wildcard still visible → retryable 409, then activates once narrowed", async () => {

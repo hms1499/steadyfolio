@@ -43,9 +43,15 @@ describe("statusLine", () => {
     const s = statusLine(base({ weights: drifted, next: "orders_too_small", minTradeUsd: 2 }), NOW + 2 * 3600_000);
     expect(s).toEqual({ tone: "ok", text: expect.stringMatching(/^Close to target\. Each trade would be under \$2\.00/) });
   });
+  it("a running portfolio under $30 keeps going down to the running floor; a new one waits for $30", () => {
+    expect(statusLine(base({ totalUsd: 25 }), NOW).text).toMatch(/^On target\./);
+    expect(statusLine(base({ totalUsd: 19, weights: drifted }), NOW).text).toMatch(/^Waiting for funds\. .*at least \$20/);
+    const fresh = base({ totalUsd: 25, trades: [], portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: null } });
+    expect(statusLine(fresh, NOW).text).toMatch(/^Waiting for funds\. .*at least \$30/);
+  });
   it("puts a pending trade, a pause, a stop and a small portfolio first", () => {
     expect(statusLine(base({ weights: drifted, trades: [trade({ status: "pending" })] }), NOW).text).toMatch(/^Confirming a trade on Celo/);
-    expect(statusLine(base({ totalUsd: 12, weights: drifted }), NOW).text).toMatch(/^Waiting for funds\. .*at least \$30/);
+    expect(statusLine(base({ totalUsd: 12, weights: drifted }), NOW).text).toMatch(/^Waiting for funds\. .*at least \$20/);
     expect(statusLine(base({ portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null } }), NOW))
       .toEqual({ tone: "wait", text: expect.stringMatching(/^Paused\./) });
     expect(statusLine(base({ session: null }), NOW)).toEqual({ tone: "stop", text: expect.stringMatching(/^Stopped\. .*funds stay in your wallet\.$/) });

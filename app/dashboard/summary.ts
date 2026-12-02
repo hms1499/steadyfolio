@@ -1,6 +1,6 @@
 import { formatUnits } from "viem";
 import { ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
-import type { Plan } from "@/lib/rebalance/plan";
+import { portfolioFloorUsd, type Plan } from "@/lib/rebalance/plan";
 
 export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
 export type Notice = { id: string; body: string; createdAt: string };
@@ -44,8 +44,9 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
   if (d.portfolio.status === "paused") return { tone: "wait", text: "Paused. The agent is not trading until you resume it." };
   if (d.trades.some(t => t.status === "pending")) return { tone: "ok", text: "Confirming a trade on Celo. This usually takes under a minute." };
   if (d.legacy) return { tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." };
-  if (d.totalUsd < RULES.minPortfolioUsd)
-    return { tone: "wait", text: `Waiting for funds. The agent trades once your portfolio is worth at least $${RULES.minPortfolioUsd}.` };
+  const floor = portfolioFloorUsd(d.portfolio.lastRebalanceAt !== null);
+  if (d.totalUsd < floor)
+    return { tone: "wait", text: `Waiting for funds. The agent trades once your portfolio is worth at least $${floor}.` };
   if (d.next === "in_band")
     return { tone: "ok", text: `On target. The agent checks every ${CHECK_MINUTES} minutes and trades only when a holding drifts ${BAND_TEXT}.` };
   if (d.next === "no_notional_left" || (d.limits.limitsSet && (d.limits.remainingNotionalUsd < d.minTradeUsd || d.limits.swapsLeft === 0)))

@@ -7,6 +7,7 @@ import { OracleUnavailableError, readHoldings, readTwapPrices } from "@/lib/chai
 import { CELO_FEE_RESERVE, PRESETS, RULES, TOKENS } from "@/lib/config";
 import { seal } from "@/lib/crypto/sealed";
 import { getRepo } from "@/lib/db/client";
+import { portfolioFloorUsd } from "@/lib/rebalance/plan";
 import { investable, totalUsd } from "@/lib/rebalance/weights";
 
 const MAX_PER_HOUR = 5;
@@ -57,7 +58,9 @@ export async function POST(req: Request) {
     throw e;
   }
   const total = totalUsd(investable(holdings), prices);
-  if (total < RULES.minPortfolioUsd) return err("below_minimum", 400);
+  // A renewal (no preset) of a portfolio that has traded only needs the running floor; new setups need $30.
+  const running = !preset && (await repo.getLivePortfolio(wallet))?.lastRebalanceAt != null;
+  if (total < portfolioFloorUsd(running)) return err("below_minimum", 400);
 
   const caps = capsToJson(capsFor(holdings, prices, CELO_FEE_RESERVE));
   const expiry = Math.floor(now / 1000) + RULES.sessionDays * 86400;
