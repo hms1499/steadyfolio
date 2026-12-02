@@ -1,7 +1,7 @@
 /* Steadyfolio design system (mockup tokens): cream paper, mono type, square corners, 1px rules, one blue accent. */
 :root {
   --bg: #e9e1cd; --fg: #322e25; --card: #eee7d6; --surface: #e1d7c0; --pop: #f4eddd; --muted-bg: #dcd2ba;
-  --line: #bdb199; --muted: #655d4f; --spot: #005fb0; --on-spot: #fff7e9; --danger: #b53124; --banner: #0667dc;
+  --line: #bdb199; --muted: #655d4f; --spot: #005aa8; --on-spot: #fff7e9; --danger: #b53124; --banner: #0667dc;
   --gold: #d9a441; --btc: #b8642b; --eth: #5b6b8c;
   --mono: var(--font-plex), ui-monospace, monospace;
   --pixel: var(--font-pixel), var(--mono);
@@ -118,7 +118,12 @@ a:hover { color: var(--fg); }
 /* Dashboard: one section per bottom tab on phones, every section in two columns on desktop */
 .dash-page { padding-bottom: 96px; }
 .dash .sec:not(.on) { display: none; }
-.tech > summary { padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.tech > summary { display: flex; align-items: center; min-height: 44px; padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.tech[open] > summary { color: var(--fg); }
+.dash .micro, .dash .chip { font-size: 11px; }
+.lead { font-size: 16px; line-height: 1.5; }
+.note { background: var(--pop); }
+.field::placeholder { color: var(--muted); }
 .tabs { position: fixed; inset: auto 0 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
 .tabs button { min-height: 56px; border: 0; border-top: 2px solid transparent; background: none; color: var(--muted); font: 500 11px var(--mono); letter-spacing: .6px; text-transform: uppercase; cursor: pointer; }
 .tabs button[aria-current="page"] { border-top-color: var(--spot); color: var(--spot); }

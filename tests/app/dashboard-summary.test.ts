@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { moveBlocker, accessNotice, daysLeft, driftText, groupTrades, statusLine, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
 const trade = (p: Partial<Trade>): Trade => ({
@@ -7,7 +8,7 @@ const trade = (p: Partial<Trade>): Trade => ({
   createdAt: "2026-12-01T13:37:00Z", ...p,
 });
 const base = (p: Partial<Portfolio> = {}): Portfolio => ({
-  portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: "2026-12-01T13:37:00Z" },
+  portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: "2026-12-01T13:37:00Z", lastCheckedAt: null },
   holdings: { USDT: "14705309", XAUT0: "2263", CELO: "141547831723340368251" },
   totalUsd: 31.28, weights: { USDT: 4000, XAUT0: 3000, CELO: 3000 }, targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 },
   trades: [trade({})], notifications: [],
@@ -19,7 +20,7 @@ const drifted = { USDT: 4701, XAUT0: 2639, CELO: 2660 };
 
 describe("statusLine", () => {
   it("is calm when the mix is within the drift band", () => {
-    expect(statusLine(base(), NOW)).toEqual({ tone: "ok", text: expect.stringMatching(/^On target\. .*more than 5 points from target, or a quarter of a small target\.$/) });
+    expect(statusLine(base(), NOW)).toEqual({ tone: "ok", text: "On target. The agent checks every 15 minutes and trades only when a holding leaves its band." });
   });
   it("explains a used daily limit instead of showing an error", () => {
     const s = statusLine(base({ weights: drifted, next: "no_notional_left", limits: { remainingNotionalUsd: 0, swapsLeft: 22, limitsSet: true } }), NOW);
@@ -32,14 +33,14 @@ describe("statusLine", () => {
   });
   it("says the next check will trade once the pause is over", () => {
     expect(statusLine(base({ weights: drifted, next: "drift" }), NOW + 2 * 3600_000).text).toMatch(/^Off target\. The agent rebalances on its next check/);
-    const fresh = base({ weights: { USDT: 10000 }, trades: [], portfolio: { id: "p", preset: "growth", status: "active", lastRebalanceAt: null }, next: "initial" });
+    const fresh = base({ weights: { USDT: 10000 }, trades: [], portfolio: { id: "p", preset: "growth", status: "active", lastRebalanceAt: null, lastCheckedAt: null }, next: "initial" });
     expect(statusLine(fresh, NOW).text).toMatch(/^Starting\. The agent buys your Growth mix on its next check/);
   });
   it("asks a v1 wallet to move to the BTC/ETH mix before anything else but a pending trade", () => {
     expect(statusLine(base({ legacy: true }), NOW)).toEqual({ tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." });
     expect(statusLine(base({ legacy: true, trades: [trade({ status: "pending" })] }), NOW).text).toMatch(/^Confirming a trade/);
     // Resume cannot help a v1 wallet: only Move does.
-    expect(statusLine(base({ legacy: true, portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null } }), NOW).text).toMatch(/^A new mix/);
+    expect(statusLine(base({ legacy: true, portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null, lastCheckedAt: null } }), NOW).text).toMatch(/^A new mix/);
   });
   it("says when the gaps are too small to be worth a trade", () => {
     const s = statusLine(base({ weights: drifted, next: "orders_too_small", minTradeUsd: 2 }), NOW + 2 * 3600_000);
@@ -48,13 +49,13 @@ describe("statusLine", () => {
   it("a running portfolio under $30 keeps going down to the running floor; a new one waits for $30", () => {
     expect(statusLine(base({ totalUsd: 25 }), NOW).text).toMatch(/^On target\./);
     expect(statusLine(base({ totalUsd: 19, weights: drifted }), NOW).text).toMatch(/^Waiting for funds\. .*at least \$20/);
-    const fresh = base({ totalUsd: 25, trades: [], portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: null } });
+    const fresh = base({ totalUsd: 25, trades: [], portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: null, lastCheckedAt: null } });
     expect(statusLine(fresh, NOW).text).toMatch(/^Waiting for funds\. .*at least \$30/);
   });
   it("puts a pending trade, a pause, a stop and a small portfolio first", () => {
     expect(statusLine(base({ weights: drifted, trades: [trade({ status: "pending" })] }), NOW).text).toMatch(/^Confirming a trade on Celo/);
     expect(statusLine(base({ totalUsd: 12, weights: drifted }), NOW).text).toMatch(/^Waiting for funds\. .*at least \$20/);
-    expect(statusLine(base({ portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null } }), NOW))
+    expect(statusLine(base({ portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null, lastCheckedAt: null } }), NOW))
       .toEqual({ tone: "wait", text: expect.stringMatching(/^Paused\./) });
     expect(statusLine(base({ session: null }), NOW)).toEqual({ tone: "stop", text: expect.stringMatching(/^Stopped\. .*funds stay in your wallet\.$/) });
   });
@@ -87,6 +88,27 @@ describe("access", () => {
     expect(daysLeft(s.expiresAt, late)).toBe(4);
     expect(accessNotice(base(), late)).toMatch(/^Agent access ends in 4 days\. .*about 9\.5 CELO .*you have 141\.5 CELO\)\.$/);
     expect(accessNotice(base({ holdings: { CELO: "3000000000000000000" } }), late)).toMatch(/Deposit about 6\.5 CELO first\.$/);
+  });
+});
+
+describe("whyText", () => {
+  const g = (legs: Partial<Trade>[]) => groupTrades(legs.map((l, i) => trade({ id: String(i), reason: "drift", ...l })))[0];
+  it("names the holdings that left their band, with their targets", () => {
+    expect(whyText(g([{ asset: "XAUT0", side: "sell" }, { asset: "USDT", side: "buy" }]), PRESETS.balanced))
+      .toBe("Gold was over its 25% target, USDT under its 40% target.");
+  });
+  it("explains CELO sales and the first allocation", () => {
+    expect(whyText(g([{ asset: "CELO", side: "sell" }, { asset: "WBTC", side: "buy" }]), PRESETS.balanced))
+      .toBe("Bitcoin was under its 20% target. Sold the CELO above the 10 kept for fees.");
+    expect(whyText(g([{ reason: "initial" }]), PRESETS.balanced)).toBe("Bought your target mix.");
+  });
+});
+
+describe("checkedText", () => {
+  it("says how long ago the agent last looked", () => {
+    expect(checkedText(null, NOW)).toBe("Not checked yet");
+    expect(checkedText("2026-12-01T13:58:30Z", NOW)).toBe("Checked 1 min ago");
+    expect(checkedText("2026-12-01T13:59:40Z", NOW)).toBe("Checked just now");
   });
 });
 

@@ -1,11 +1,12 @@
 import { formatUnits } from "viem";
-import { ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
+import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
+import { ASSET_LABEL } from "../_components/data";
 import { portfolioFloorUsd, type Plan } from "@/lib/rebalance/plan";
 
 export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
 export type Notice = { id: string; body: string; createdAt: string };
 export type Portfolio = {
-  portfolio: { id: string; preset: string; status: "active" | "paused" | "revoked"; lastRebalanceAt: string | null };
+  portfolio: { id: string; preset: string; status: "active" | "paused" | "revoked"; lastRebalanceAt: string | null; lastCheckedAt: string | null };
   holdings: Partial<Record<AssetId, string>>;
   totalUsd: number;
   weights: Partial<Record<AssetId, number>>;
@@ -49,7 +50,7 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
   if (d.totalUsd < floor)
     return { tone: "wait", text: `Waiting for funds. The agent trades once your portfolio is worth at least $${floor}.` };
   if (d.next === "in_band")
-    return { tone: "ok", text: `On target. The agent checks every ${CHECK_MINUTES} minutes and trades only when a holding drifts ${BAND_TEXT}.` };
+    return { tone: "ok", text: `On target. The agent checks every ${CHECK_MINUTES} minutes and trades only when a holding leaves its band.` };
   if (d.next === "no_notional_left" || (d.limits.limitsSet && (d.limits.remainingNotionalUsd < d.minTradeUsd || d.limits.swapsLeft === 0)))
     return { tone: "ok", text: `Today's trading limit is used. The agent continues toward your ${mix} mix after it resets at ${nextReset(now)}.` };
   const last = d.portfolio.lastRebalanceAt ? Date.parse(d.portfolio.lastRebalanceAt) : null;
@@ -79,6 +80,26 @@ export function groupTrades(trades: Trade[]): TradeGroup[] {
   return groups;
 }
 
+/** Why a rebalance traded: the holdings it sold were over target, the ones it bought under. */
+export function whyText(g: TradeGroup, targets: Targets): string {
+  if (g.initial) return "Bought your target mix.";
+  const pct = (a: AssetId) => `${(targets[a] ?? 0) / 100}%`;
+  const sold = g.legs.filter(t => t.side === "sell" && t.asset !== "CELO"), bought = g.legs.filter(t => t.side === "buy");
+  const gaps = [ // "was" only on the first clause
+    ...sold.map(t => `${ASSET_LABEL[t.asset]} was over its ${pct(t.asset)} target`),
+    ...bought.map((t, i) => `${ASSET_LABEL[t.asset]} ${sold.length || i ? "" : "was "}under its ${pct(t.asset)} target`),
+  ];
+  const celo = g.legs.some(t => t.side === "sell" && t.asset === "CELO") ? `Sold the CELO above the ${Number(formatUnits(CELO_KEEP, 18))} kept for fees.` : "";
+  return [gaps.length ? `${gaps.join(", ")}.` : "", celo].filter(Boolean).join(" ");
+}
+
+/** When the agent last looked at the portfolio (any tick, traded or not). */
+export function checkedText(iso: string | null, now: number): string {
+  if (!iso) return "Not checked yet";
+  const min = Math.floor((now - Date.parse(iso)) / 60_000);
+  return min < 1 ? "Checked just now" : min < 120 ? `Checked ${min} min ago` : `Checked ${Math.floor(min / 60)} h ago`;
+}
+
 export const daysLeft = (expiresAt: string | null, now: number) => expiresAt ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / DAY_MS)) : 0;
 
 /** Warns in the last week of a session, with the CELO a renewal needs. */
@@ -88,7 +109,7 @@ export function accessNotice(d: Portfolio, now: number): string | null {
   if (n > 7) return null;
   const celo = Number(formatUnits(BigInt(d.holdings.CELO ?? "0"), TOKENS.CELO.decimals));
   const short = celo < RENEW_CELO ? ` Deposit about ${(RENEW_CELO - celo).toFixed(1)} CELO first.` : "";
-  return `Agent access ends in ${n} day${n === 1 ? "" : "s"}. Renew it under Access: renewal costs about 8.5 CELO in fees, so keep about ${RENEW_CELO} CELO in your wallet (you have ${celo.toFixed(1)} CELO).${short}`;
+  return `Agent access ends in ${n} day${n === 1 ? "" : "s"}. Renewing costs about 8.5 CELO in fees, so keep about ${RENEW_CELO} CELO in your wallet (you have ${celo.toFixed(1)} CELO).${short}`;
 }
 
 /** Why Move cannot start yet: it re-runs setup, whose deposit gate needs ONBOARDING_CELO, so check that before revoking v1. */
