@@ -21,6 +21,8 @@ Reviewed `/` in Chromium at 1440 and 390 px alongside [Altana](https://www.altan
 
 If homepage changes are requested, keep the cream palette and allocation stack. First make the three presets explicit in the hero and surface wallet ownership, swap-only access and revocation beside the setup CTA. Then show the gold drift example as target → price move → rebalance action, and pair the verified guard link with a labeled builder transaction from `docs/verification-results.md`. Surface the funding requirements before wallet creation. Review only, with no application changes.
 
+The revised mockup was benchmarked against [Trading 212 Pies](https://www.trading212.com/auto-invest), [Composer](https://www.composer.trade/), [DeFi Saver](https://defisaver.com/), and Altana. The next proposed iteration leads with automatic rebalancing, lets visitors simulate one allocation drift before opening a wallet, and surfaces the confirmed builder trade just below the hero. Present the 30 USDT portfolio minimum and the 19 CELO setup funding requirement as separate amounts with distinct purposes.
+
 ## Status by plan task
 
 Plan checkboxes are not ticked; this table and `git log` are the source of truth.
