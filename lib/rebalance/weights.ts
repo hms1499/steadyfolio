@@ -1,5 +1,5 @@
 import { formatUnits } from "viem";
-import { ASSET_MODE, CELO_FEE_RESERVE, TOKENS, type AssetId, type Targets } from "@/lib/config";
+import { ASSET_MODE, CELO_FEE_RESERVE, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
 
 export type Holdings = Partial<Record<AssetId, bigint>>; // raw units
 export type Prices = Partial<Record<AssetId, number>>; // USD per whole token, USDT = 1
@@ -37,4 +37,13 @@ export function maxDriftBps(w: Partial<Record<AssetId, number>>, t: Targets): nu
   let max = 0;
   for (const a of keys) max = Math.max(max, Math.abs((w[a] ?? 0) - (t[a] ?? 0)));
   return max;
+}
+
+/** Allowed drift for one asset, in bps of the portfolio (5/25 rule); untargeted assets keep the absolute band. */
+export const bandBps = (targetBps: number) =>
+  targetBps > 0 ? Math.min(RULES.driftBps, (targetBps * RULES.driftRelBps) / 10000) : RULES.driftBps;
+
+export function outOfBand(w: Partial<Record<AssetId, number>>, t: Targets): boolean {
+  const keys = new Set([...Object.keys(w), ...Object.keys(t)] as AssetId[]);
+  return [...keys].some((a) => Math.abs((w[a] ?? 0) - (t[a] ?? 0)) > bandBps(t[a] ?? 0));
 }

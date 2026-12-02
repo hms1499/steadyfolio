@@ -1,5 +1,6 @@
 import { formatUnits } from "viem";
-import { ASSETS, RULES, TOKENS, type AssetId } from "@/lib/config";
+import { RULES, TOKENS, type AssetId } from "@/lib/config";
+import type { Plan } from "@/lib/rebalance/plan";
 
 export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
 export type Notice = { id: string; body: string; createdAt: string };
@@ -14,6 +15,9 @@ export type Portfolio = {
   session: { address: string; publicKey: `0x${string}` | null; status: string; expiresAt: string | null } | null;
   limits: { remainingNotionalUsd: number; swapsLeft: number; limitsSet: boolean };
   needsLimitUpdate: boolean;
+  /** What the agent's planner decides on its next check (from /api/portfolio). */
+  next: Plan["reason"];
+  minTradeUsd: number;
   guard: `0x${string}` | null;
 };
 
@@ -27,7 +31,8 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "
 export const isRunning = (d: Portfolio) => d.portfolio.status === "active" && d.session?.status === "active";
 /** The guard counts its daily limit per UTC day. */
 export const nextReset = (now: number) => clock(Math.floor(now / DAY_MS + 1) * DAY_MS);
-export const maxDrift = (d: Portfolio) => Math.max(0, ...ASSETS.map(a => Math.abs((d.weights[a] ?? 0) - (d.targets[a] ?? 0))));
+/** The 5/25 drift band in words. */
+export const BAND_TEXT = `more than ${RULES.driftBps / 100} points from target, or a quarter of a small target`;
 
 /** One plain sentence: what the agent is doing now and what happens next. */
 export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "stop"; text: string } {
@@ -38,13 +43,15 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
   if (d.trades.some(t => t.status === "pending")) return { tone: "ok", text: "Confirming a trade on Celo. This usually takes under a minute." };
   if (d.totalUsd < RULES.minPortfolioUsd)
     return { tone: "wait", text: `Waiting for funds. The agent trades once your portfolio is worth at least $${RULES.minPortfolioUsd}.` };
-  if (maxDrift(d) <= RULES.driftBps)
-    return { tone: "ok", text: `On target. The agent checks every ${CHECK_MINUTES} minutes and trades only when a holding is more than ${RULES.driftBps / 100}% off target.` };
-  if (d.limits.limitsSet && (d.limits.remainingNotionalUsd < RULES.minTradeUsdFloor || d.limits.swapsLeft === 0))
+  if (d.next === "in_band")
+    return { tone: "ok", text: `On target. The agent checks every ${CHECK_MINUTES} minutes and trades only when a holding drifts ${BAND_TEXT}.` };
+  if (d.next === "no_notional_left" || (d.limits.limitsSet && (d.limits.remainingNotionalUsd < d.minTradeUsd || d.limits.swapsLeft === 0)))
     return { tone: "ok", text: `Today's trading limit is used. The agent continues toward your ${mix} mix after it resets at ${nextReset(now)}.` };
   const last = d.portfolio.lastRebalanceAt ? Date.parse(d.portfolio.lastRebalanceAt) : null;
-  if (last !== null && now - last < RULES.cooldownSec * 1000)
+  if (d.next === "cooldown" && last !== null)
     return { tone: "ok", text: `Rebalanced at ${clock(last)}. The agent waits 1 hour between rebalances, then continues toward your ${mix} mix.` };
+  if (d.next === "orders_too_small")
+    return { tone: "ok", text: `Close to target. Each trade would be under $${d.minTradeUsd.toFixed(2)}, so fees would eat too much of it. The agent trades once a gap grows or you add funds.` };
   if (!d.trades.length) return { tone: "ok", text: `Starting. The agent buys your ${mix} mix on its next check, within ${CHECK_MINUTES} minutes.` };
   return { tone: "ok", text: `Off target. The agent rebalances on its next check, within ${CHECK_MINUTES} minutes.` };
 }

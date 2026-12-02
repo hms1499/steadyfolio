@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseUnits } from "viem";
-import { investable, valuesUsd, totalUsd, weightsBps, maxDriftBps } from "@/lib/rebalance/weights";
+import { investable, valuesUsd, totalUsd, weightsBps, maxDriftBps, bandBps, outOfBand } from "@/lib/rebalance/weights";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.061 };
 
@@ -26,6 +26,19 @@ describe("weights", () => {
   it("maxDriftBps is the largest absolute difference", () => {
     expect(maxDriftBps({ USDT: 5000, XAUT0: 2000, CELO: 3000 }, { USDT: 4000, XAUT0: 3000, CELO: 3000 })).toBe(1000);
     expect(maxDriftBps({ USDT: 3000, XAUT0: 3000, CELO: 4000 }, { USDT: 4000, XAUT0: 3000, CELO: 3000 })).toBe(1000);
+  });
+  it("band is 5 points or a quarter of the target, whichever is smaller (5/25 rule)", () => {
+    expect(bandBps(6000)).toBe(500);
+    expect(bandBps(3000)).toBe(500);
+    expect(bandBps(1000)).toBe(250);
+    expect(bandBps(0)).toBe(500); // an asset outside the targets keeps the absolute band
+  });
+  it("outOfBand uses each asset's own band", () => {
+    const def = { USDT: 6000, XAUT0: 3000, CELO: 1000 };
+    expect(outOfBand({ USDT: 6300, XAUT0: 3000, CELO: 700 }, def)).toBe(true); // CELO 3 points under a 10% target
+    expect(outOfBand({ USDT: 6200, XAUT0: 3000, CELO: 800 }, def)).toBe(false); // 2 points: inside 2.5
+    expect(outOfBand({ USDT: 4000, XAUT0: 3400, CELO: 2600 }, { USDT: 4000, XAUT0: 3000, CELO: 3000 })).toBe(false);
+    expect(outOfBand({ USDT: 4000, XAUT0: 3600, CELO: 2400 }, { USDT: 4000, XAUT0: 3000, CELO: 3000 })).toBe(true);
   });
   it("empty holdings total 0", () => {
     expect(totalUsd({}, prices)).toBe(0);

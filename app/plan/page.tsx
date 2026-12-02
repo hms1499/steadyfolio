@@ -42,7 +42,7 @@ export default function Plan() {
       ))}
       <div className="card pad stack tight" style={{ fontSize: 12 }}>
         <p><b>Gold here is XAUt0</b>: it tracks the world gold price (1 token ≈ 1 troy ounce). It is <b>not</b> physical or local gold such as SJC bars.</p>
-        <p>Rebalances when any asset drifts more than {RULES.driftBps / 100} points from its target, at most once an hour.</p>
+        <p>Rebalances when any asset drifts more than {RULES.driftBps / 100} points from its target (or a quarter of a small target, e.g. 2.5 points for a 10% holding), at most once an hour.</p>
         <p>No returns are promised. Prices can go down as well as up.</p>
       </div>
       <button className="btn" type="button" disabled={!choice} onClick={() => { savePreset(choice!); router.push("/approve"); }}>

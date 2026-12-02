@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useWallet } from "@/lib/altana/browser";
-import { ASSETS, RULES } from "@/lib/config";
+import { ASSETS } from "@/lib/config";
+import { bandBps } from "@/lib/rebalance/weights";
 import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar } from "../_components/shell";
 import { OwnerActions } from "./actions";
-import { accessNotice, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, type Portfolio } from "./summary";
+import { accessNotice, BAND_TEXT, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, type Portfolio } from "./summary";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
 const TABS = [["overview", "Overview"], ["activity", "Activity"], ["withdraw", "Withdraw"], ["access", "Access"]] as const;
@@ -95,12 +96,12 @@ export default function Dashboard() {
                       <div className="meter" aria-hidden="true"><i style={{ width: `${w / 100}%`, background: ASSET_COLOR[a] }} /><b style={{ left: `calc(${t / 100}% - 1px)` }} /></div>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }} className="muted">
                         <span>{(w / 100).toFixed(1)}% now · target {t / 100}%</span>
-                        <span className={`chip ${!running && Math.abs(w - t) > RULES.driftBps ? "warn" : ""}`}>{driftText(w - t)}</span>
+                        <span className={`chip ${!running && Math.abs(w - t) > bandBps(t) ? "warn" : ""}`}>{driftText(w - t)}</span>
                       </div>
                     </div>
                   );
                 })}
-                <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent rebalances when a holding is more than {RULES.driftBps / 100}% off target.</span></div>
+                <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent rebalances when a holding drifts {BAND_TEXT}.</span></div>
                 <div className="row"><span className="micro">Last rebalance</span><span>{when(data.portfolio.lastRebalanceAt)}</span></div>
               </div>
               <p className="micro">No promised returns · XAUt0 tracks the world gold price, not physical or local gold</p>
@@ -125,7 +126,7 @@ export default function Dashboard() {
                       <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
                       {g.legs.map((t) => <span key={t.id}>{t.side === "sell" ? "Sold" : "Bought"} {usd(t.usd)} of {ASSET_LABEL[t.asset] ?? t.asset}</span>)}
                       <span className="muted" style={{ fontSize: 12 }}>
-                        {g.initial ? "Bought your target mix." : `A holding was more than ${RULES.driftBps / 100}% off target.`}
+                        {g.initial ? "Bought your target mix." : `A holding drifted ${BAND_TEXT}.`}
                         {g.feeUsd != null ? ` Network fee ${usd(g.feeUsd)}.` : ""}{g.status === "failed" && g.error ? ` ${g.error}` : ""}
                       </span>
                       {g.txHash && <a href={`https://celoscan.io/tx/${g.txHash}`} target="_blank" rel="noreferrer" style={{ fontSize: 11 }}>View on Celoscan ↗</a>}
@@ -141,6 +142,10 @@ export default function Dashboard() {
                   <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Can&apos;t send funds out of your wallet, call other contracts or raise its own limits.</span></div>
                   <div className="row"><span className="micro">Left today</span><span>{data.limits.limitsSet ? `${data.limits.swapsLeft ? usd(data.limits.remainingNotionalUsd) : "no swaps"} · resets ${nextReset(now)}` : "limits not set"}</span></div>
                   <div className="row"><span className="micro">Access ends</span><span>{data.session?.expiresAt ? `${when(data.session.expiresAt)} · in ${daysLeft(data.session.expiresAt, now)} days` : "no access"}</span></div>
+                  {running && data.session?.expiresAt && (
+                    <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent stops when access ends.</span>
+                      <a href={`/api/renewal-reminder?until=${encodeURIComponent(data.session.expiresAt)}`} style={{ fontSize: 12 }}>Add renewal reminder to calendar</a></div>
+                  )}
                   <details className="tech">
                     <summary className="micro">Technical details</summary>
                     <div className="row"><span className="micro">Session key</span><span>{data.session ? short(data.session.address) : "none"}</span></div>

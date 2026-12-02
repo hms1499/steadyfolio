@@ -12,27 +12,32 @@ const base = (p: Partial<Portfolio> = {}): Portfolio => ({
   totalUsd: 31.28, weights: { USDT: 4000, XAUT0: 3000, CELO: 3000 }, targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 },
   trades: [trade({})], notifications: [],
   session: { address: "0xs", publicKey: null, status: "active", expiresAt: "2026-12-31T13:53:31Z" },
-  limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true }, needsLimitUpdate: false, guard: null, ...p,
+  limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true }, needsLimitUpdate: false, guard: null,
+  next: "in_band", minTradeUsd: 2, ...p,
 });
 const drifted = { USDT: 4701, XAUT0: 2639, CELO: 2660 };
 
 describe("statusLine", () => {
   it("is calm when the mix is within the drift band", () => {
-    expect(statusLine(base(), NOW)).toEqual({ tone: "ok", text: expect.stringMatching(/^On target\. .*more than 5% off target\.$/) });
+    expect(statusLine(base(), NOW)).toEqual({ tone: "ok", text: expect.stringMatching(/^On target\. .*more than 5 points from target, or a quarter of a small target\.$/) });
   });
   it("explains a used daily limit instead of showing an error", () => {
-    const s = statusLine(base({ weights: drifted, limits: { remainingNotionalUsd: 0, swapsLeft: 22, limitsSet: true } }), NOW);
+    const s = statusLine(base({ weights: drifted, next: "no_notional_left", limits: { remainingNotionalUsd: 0, swapsLeft: 22, limitsSet: true } }), NOW);
     expect(s.tone).toBe("ok");
     expect(s.text).toMatch(/^Today's trading limit is used\. The agent continues toward your Balanced mix after it resets at .+\.$/);
   });
   it("explains the pause between rebalances", () => {
-    const s = statusLine(base({ weights: drifted }), NOW);
+    const s = statusLine(base({ weights: drifted, next: "cooldown" }), NOW);
     expect(s.text).toMatch(/^Rebalanced at .+\. The agent waits 1 hour between rebalances/);
   });
   it("says the next check will trade once the pause is over", () => {
-    expect(statusLine(base({ weights: drifted }), NOW + 2 * 3600_000).text).toMatch(/^Off target\. The agent rebalances on its next check/);
-    const fresh = base({ weights: { USDT: 10000 }, trades: [], portfolio: { id: "p", preset: "growth", status: "active", lastRebalanceAt: null } });
+    expect(statusLine(base({ weights: drifted, next: "drift" }), NOW + 2 * 3600_000).text).toMatch(/^Off target\. The agent rebalances on its next check/);
+    const fresh = base({ weights: { USDT: 10000 }, trades: [], portfolio: { id: "p", preset: "growth", status: "active", lastRebalanceAt: null }, next: "initial" });
     expect(statusLine(fresh, NOW).text).toMatch(/^Starting\. The agent buys your Growth mix on its next check/);
+  });
+  it("says when the gaps are too small to be worth a trade", () => {
+    const s = statusLine(base({ weights: drifted, next: "orders_too_small", minTradeUsd: 2 }), NOW + 2 * 3600_000);
+    expect(s).toEqual({ tone: "ok", text: expect.stringMatching(/^Close to target\. Each trade would be under \$2\.00/) });
   });
   it("puts a pending trade, a pause, a stop and a small portfolio first", () => {
     expect(statusLine(base({ weights: drifted, trades: [trade({ status: "pending" })] }), NOW).text).toMatch(/^Confirming a trade on Celo/);

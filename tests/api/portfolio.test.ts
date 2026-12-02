@@ -68,6 +68,18 @@ describe("/api/portfolio", () => {
     expect(b.limits).toEqual({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true });
     expect(b.trades).toEqual([]);
     expect(b.needsLimitUpdate).toBe(false);
+    expect(b.next).toBe("orders_too_small"); // the planner's verdict: already at the 40/30/30 target, nothing to buy
+    expect(b.minTradeUsd).toBe(2);
+  });
+
+  it("GET reports a too-small rebalance the same way the agent's planner does", async () => {
+    vi.stubEnv("MIN_TRADE_USD", "50");
+    await db.update(s.portfolios).set({ lastRebalanceAt: new Date("2026-01-01Z") }).where(eq(s.portfolios.id, pid));
+    // $100: 34 USDT, $36 gold, $30 CELO: gold is 6 points over target, but each order is under $50.
+    vi.mocked(readHoldings).mockResolvedValue({ USDT: 34_000_000n, XAUT0: 12_000n, CELO: 61n * 10n ** 18n });
+    const b = await (await get()).json();
+    expect(b.next).toBe("orders_too_small");
+    expect(b.minTradeUsd).toBe(50);
   });
 
   it("GET returns the user's notifications, newest first", async () => {

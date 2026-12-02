@@ -38,7 +38,7 @@ export default function Landing() {
           <div>
             <p className="sf-kicker">How it works</p>
             <h2 id="how-title">When the mix shifts.</h2>
-            <p>After the initial allocation, the agent looks for a gap of more than {threshold} percentage points in any asset. It can rebalance at most once per hour, within your swap limits.</p>
+            <p>After the initial allocation, the agent looks for a gap of more than {threshold} percentage points in any asset, or a quarter of its target for a small holding. It can rebalance at most once per hour, within your swap limits.</p>
           </div>
           <div className="sf-example">
             <div className="sf-exampleHead"><strong>Gold in the Balanced preset</strong><small>Example</small></div>

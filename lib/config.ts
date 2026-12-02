@@ -44,6 +44,7 @@ export const ONBOARDING_CELO = 19n * 10n ** 18n;
 
 export const RULES = {
   driftBps: 500,
+  driftRelBps: 2500, // 5/25 rule: a holding is out of band past 5 points or a quarter of its target, whichever is smaller
   cooldownSec: 3600,
   retrySec: 3600,
   minPortfolioUsd: 30,
@@ -57,6 +58,12 @@ export const RULES = {
   capBufferBps: 1000,
   maxSwapsPerDay: 24,
 } as const;
+
+/** Smallest order the agent sends (server env MIN_TRADE_USD, else the floor); the tick and the dashboard share it. */
+export function minTradeUsd(): number {
+  const n = Number(process.env.MIN_TRADE_USD);
+  return Number.isFinite(n) && n > 0 ? n : RULES.minTradeUsdFloor;
+}
 
 type Route = { tokens: Addr[]; fees: number[] };
 // Single direct hops, matching the on-chain guard allowlist.

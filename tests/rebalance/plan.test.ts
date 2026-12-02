@@ -29,6 +29,12 @@ describe("planRebalance", () => {
     const h = { USDT: 40_000000n, XAUT0: 7500n, CELO: celo("60") };
     expect(planRebalance({ ...base, holdings: h, lastRebalanceAt: ago(99999) })).toEqual({ action: "skip", reason: "in_band" });
   });
+  it("a small target trades on relative drift (5/25 rule)", () => {
+    // Defensive, $100: CELO $7 vs 10% target is 3 points off, inside 5 but outside a quarter of 10.
+    const h = { USDT: 63_000000n, XAUT0: 7500n, CELO: celo("14") };
+    const p = planRebalance({ ...base, targets: presetsFor(3).defensive, holdings: h, lastRebalanceAt: ago(7200) });
+    expect(p).toMatchObject({ action: "trade", reason: "drift" });
+  });
   it("cooldown", () => {
     expect(planRebalance({ ...base, holdings: drifted, lastRebalanceAt: ago(1800) })).toEqual({ action: "skip", reason: "cooldown" });
   });

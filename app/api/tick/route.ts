@@ -3,7 +3,7 @@ import { tickMetrics } from "@/lib/agent/metrics";
 import { runTick, type TickReport } from "@/lib/agent/tick";
 import { altanaIo, executeOrders, lookupCalls, reconcileOrders, simulateCalls } from "@/lib/altana/server";
 import { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
-import { RULES } from "@/lib/config";
+import { minTradeUsd } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { teamAlert } from "@/lib/notify/alert";
 
@@ -21,7 +21,6 @@ export async function POST(req: Request) {
   const encKey = process.env.SESSION_ENC_KEY;
   if (!encKey) return Response.json({ error: "server misconfigured" }, { status: 500 });
 
-  const minTradeUsd = Number(process.env.MIN_TRADE_USD);
   const metrics = tickMetrics();
   const repo = metrics.timedMethods("db", getRepo());
   const paused = process.env.AGENT_PAUSED === "true";
@@ -45,7 +44,7 @@ export async function POST(req: Request) {
       onStarted: metrics.started,
       env: {
         paused,
-        minTradeUsd: Number.isFinite(minTradeUsd) && minTradeUsd > 0 ? minTradeUsd : RULES.minTradeUsdFloor,
+        minTradeUsd: minTradeUsd(),
         sessionEncKey: encKey,
       },
     });

@@ -1,6 +1,6 @@
 import { parseUnits } from "viem";
 import { RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
-import { maxDriftBps, totalUsd, valuesUsd, weightsBps, type Holdings, type Prices } from "./weights";
+import { outOfBand, totalUsd, valuesUsd, weightsBps, type Holdings, type Prices } from "./weights";
 
 export type Order = { asset: Exclude<AssetId, "USDT">; side: "buy" | "sell"; amountIn: bigint; usd: number };
 export type SkipReason = "below_minimum" | "cooldown" | "in_band" | "orders_too_small" | "no_notional_left";
@@ -39,7 +39,7 @@ export function planRebalance(i: {
 
   const initial = i.lastRebalanceAt === null;
   if (!initial) {
-    if (maxDriftBps(weightsBps(holdings, prices), targets) <= RULES.driftBps) return { action: "skip", reason: "in_band" };
+    if (!outOfBand(weightsBps(holdings, prices), targets)) return { action: "skip", reason: "in_band" };
     if ((i.now.getTime() - i.lastRebalanceAt!.getTime()) / 1000 < RULES.cooldownSec) return { action: "skip", reason: "cooldown" };
   }
 

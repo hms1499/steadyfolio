@@ -2,8 +2,9 @@ import { valueAtGrantUsd } from "@/lib/altana/client";
 import { capsFromJson } from "@/lib/altana/session";
 import { readAuthWallet } from "@/lib/auth";
 import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
-import { PRESETS, type PresetId } from "@/lib/config";
+import { minTradeUsd, PRESETS, type PresetId, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
+import { planRebalance } from "@/lib/rebalance/plan";
 import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
@@ -28,6 +29,10 @@ export async function GET(req: Request) {
   }
   const inv = investable(holdings);
   const total = totalUsd(inv, prices);
+  const minTrade = minTradeUsd();
+  // The agent's own planner, so the dashboard says exactly what the next check will do.
+  const plan = planRebalance({ holdings: inv, prices, targets: portfolio.targets as Targets, lastRebalanceAt: portfolio.lastRebalanceAt,
+    now: new Date(), remainingNotionalUsd: limits.remainingNotionalUsd, minTradeUsd: minTrade });
   const atGrant = session ? valueAtGrantUsd(capsFromJson(session.caps)) : null;
 
   return Response.json({
@@ -43,6 +48,8 @@ export async function GET(req: Request) {
     session: session ? { address: session.address, publicKey: session.publicKey, status: session.status, expiresAt: session.expiresAt, caps: session.caps } : null,
     limits,
     needsLimitUpdate: atGrant !== null && total > LIMIT_UPDATE_RATIO * atGrant,
+    next: plan.reason,
+    minTradeUsd: minTrade,
     guard: process.env.GUARD_ADDRESS ?? null, // owner batches (stop, withdraw, limits) target it
   });
 }
