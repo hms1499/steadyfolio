@@ -95,6 +95,8 @@ Production has run since 2026-12-01; since 2026-12-02 cron-job.org calls the age
 |---|---|
 | [`0x45a0b495e0b8904C54caB9Ea4bfad551513eA686`](https://celoscan.io/address/0x45a0b495e0b8904C54caB9Ea4bfad551513eA686) (builder's own wallet, onboarded through the public app) | 2026-12-01: held 30.89 USDT and 8.10 CELO after onboarding fees, granted a guard-only session (daily cap $16.18, 24 swaps, expiry 2026-12-31). First rebalance [`0xf5302a2e…500e`](https://celoscan.io/tx/0xf5302a2e5cfc4bba5b3b052021a8a2653edfedc6b2a1f3383867c7b98344500e), one tagged batch (`altana` + `celo_400e6a5862d6`). |
 
+| [`0x45a0b495e0b8904C54caB9Ea4bfad551513eA686`](https://celoscan.io/address/0x45a0b495e0b8904C54caB9Ea4bfad551513eA686) (same wallet, moved to guard v2) | 2026-12-02: the dashboard's Move flow revoked the v1 session ([`0xd9cc…7d8e`](https://celoscan.io/tx/0xd9cc857d8db81d5cf2888164ef02f2db9b1fe89ae9b112644379902458d17d8e)), cleared v1 approvals and granted a v2 session; the agent on v1 stopped (tick `skipped/guard_limits`). First v2 rebalance [`0x12b7…a05f`](https://celoscan.io/tx/0x12b7527670c49f6680d65be89468b55b3bfa5b6ac455ee20498435126996a05f): sold excess CELO, bought WBTC and WETH, one tagged batch. |
+
 Independent pilot users will be added here as they onboard. The team never funds their wallets.
 
 ## Run it locally

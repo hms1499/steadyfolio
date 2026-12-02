@@ -304,4 +304,19 @@ Fork tests (`contracts/test/RebalanceGuardV2.t.sol`, latest block): USDT→WBTC�
 | Portfolio tokens | USDT, XAUt0, WBTC, WETH, CELO: true; USDC: false |
 | Allowlist check (eth_call from an unset wallet) | USDT→XAUt0 3000, →WBTC 3000, →WETH 100, →CELO 100 pass the hop check (revert `LimitsNotSet`); USDT→WETH 3000 reverts `HopNotAllowed` |
 
-Not yet switched: `GUARD_ADDRESS` on Vercel still points to v1, and no live swap has gone through v2.
+Switched 2026-12-02: `GUARD_ADDRESS` = v2 on Production and Preview.
+
+### Builder wallet moved to v2 and first v2 rebalance (2026-12-02, user-approved)
+
+Wallet `0x45a0b495e0b8904C54caB9Ea4bfad551513eA686` (the builder's own), via the dashboard Move flow and then `/plan` → `/approve` (Balanced):
+
+| Block | Tx | Step | Tags (`verifyTx`) |
+|---|---|---|---|
+| 84,276,666 | `0xd9cc857d8db81d5cf2888164ef02f2db9b1fe89ae9b112644379902458d17d8e` | SDK `revokeSession` of the v1 session | none (SDK limitation) |
+| 84,276,684 | `0x54d25c66db288ba5a78ea6088599aab4518371c59e81cccb48f72b63664e4906` | zero v1 approvals (USDT, XAUt0, CELO) | `altana`, `celo_400e6a5862d6` |
+| 84,276,710 | `0x1d19a19faafa4c4de059ad7226986c861755a16eba2434e6e4e6e43477b3a0a3` | max v2 approvals (5 tokens) + `setLimits` | `altana`, `celo_400e6a5862d6` |
+| 84,276,733 | `0x826373f3c229efa6341cf3049604bd919d19f7d829de0884900d0fa33c990f37` | SDK `grantSession` (~8.5 CELO KeyStore fee) | none (SDK limitation) |
+| 84,276,759 | `0x4345fa7ae6281f54cb96940a9c95ad9cfa645098fd5a93db9714dd10c8094230` | narrow: remove the Orchestrator wildcard | `altana`, `celo_400e6a5862d6` |
+| 84,276,874 | `0x12b7527670c49f6680d65be89468b55b3bfa5b6ac455ee20498435126996a05f` | **first v2 rebalance**: 118.3596 CELO → 6.847173 USDT, 7.778851 USDT → 0.00012968 WBTC, 5.834138 USDT → 0.003514556732750712 WETH | `altana`, `celo_400e6a5862d6` |
+
+Reads after: v1 allowances 0 for all tokens, v2 allowances max for all five, v2 limits $20.467268/day and 24 swaps. The batch used $20.46 of the $20.47 daily notional. Mix after: USDT $18.31 (45.4%), gold $8.16 (20.2%), WBTC $7.76 (19.2%), WETH $5.84 (14.5%), total $40.33; 14.54 CELO left (10 kept + 4.54 dust under the minimum trade). The next authenticated tick returned `[]` (attempt reconciled, portfolio in cooldown). Live-covered: CELO excess sell, WBTC and WETH buys. WBTC/WETH sells remain fork-tested only.
