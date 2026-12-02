@@ -127,3 +127,14 @@ a:hover { color: var(--fg); }
   .dash .sec:not(.on) { display: flex; }
   .tabs { display: none; }
 }
+.preview { font-size: 12px; border-color: var(--spot); }
+.preview p { margin: 0; }
+.pv-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; font-size: 11px; }
+.pv-row .mix { margin: 4px 0; }
+.pv-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 11px; }
+.pv-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pv-legend i { width: 8px; height: 8px; }
+.pv-days { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.pv-days li { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 10px; }
+.pv-when, .pv-line { display: flex; justify-content: space-between; gap: 12px; }
+.pv-after { border-top: 1px solid var(--line); padding-top: 10px; }

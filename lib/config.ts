@@ -25,6 +25,8 @@ export const TOKENS: Record<AssetId | "USDC", { address: Addr; decimals: number 
 
 /** CELO the agent never sells: enough for one session renewal (~8.5 CELO fee, ~9.5 needed at send time). */
 export const CELO_KEEP = 10n * 10n ** 18n;
+/** Estimated CELO fee of one session grant (measured ~8.5 CELO); only used to preview the wallet after setup. */
+export const GRANT_FEE_CELO = 85n * 10n ** 17n;
 /** Extra daily CELO spend allowance on every session grant (relay fees). */
 export const CELO_FEE_RESERVE = 10n ** 18n;
 

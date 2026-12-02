@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { savePreset, usePreset, useWallet } from "@/lib/altana/browser";
 import { ASSETS, PRESETS, RULES, type PresetId } from "@/lib/config";
-import { ASSET_COLOR, ASSET_LABEL } from "../_components/data";
+import { ASSET_COLOR, ASSET_LABEL, useHoldings } from "../_components/data";
 import { Onboarding } from "../_components/shell";
+import { FirstRebalance } from "./preview";
 
 const INFO: Record<PresetId, { name: string; desc: string }> = {
   defensive: { name: "Defensive", desc: "Mostly USDT, the smallest swings." },
@@ -20,6 +21,7 @@ export default function Plan() {
   const router = useRouter();
   const wallet = useWallet();
   const saved = usePreset();
+  const { data } = useHoldings(wallet?.address, 60_000);
   const [picked, setPicked] = useState<PresetId | null>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => { if (wallet === null) router.replace("/start"); }, [wallet, router]);
@@ -60,6 +62,7 @@ export default function Plan() {
           );
         })}
       </div>
+      {choice && data && <FirstRebalance preset={choice} name={INFO[choice].name} data={data} />}
       <div className="card pad stack tight notes" style={{ fontSize: 12 }}>
         <span><b>Gold</b> is XAUt0: it tracks the world gold price, not physical gold.</span>
         <span><b>BTC and ETH</b> are WBTC and WETH on Celo. Withdrawals pay out in USDT.</span>

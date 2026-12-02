@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
 import { ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
 
-export type HoldingsResponse = { holdings: Partial<Record<AssetId, string>>; prices: Partial<Record<AssetId, number>>; totalUsd: number };
+export type HoldingsResponse = { holdings: Partial<Record<AssetId, string>>; prices: Partial<Record<AssetId, number>>; totalUsd: number; minTradeUsd?: number };
 
 /** Polls the public holdings API; `error` is the last failure, cleared by the next success. */
 export function useHoldings(wallet: string | undefined, everyMs = 10_000) {

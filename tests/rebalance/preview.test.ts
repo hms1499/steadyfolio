@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { parseUnits } from "viem";
+import { PRESETS } from "@/lib/config";
+import { afterSetup, previewRebalance } from "@/lib/rebalance/preview";
+
+const prices = { USDT: 1, XAUT0: 4000, WBTC: 90000, WETH: 3000, CELO: 0.3 };
+const usdt = (n: number) => BigInt(n * 1e6);
+const shape = (p: ReturnType<typeof previewRebalance>) => p.days.map((d) => d.orders.map((o) => [o.asset, o.side, +o.usd.toFixed(2)]));
+
+describe("previewRebalance", () => {
+  it("a $50 Balanced wallet: largest gaps on day 1 within the $25 limit, the rest on day 2", () => {
+    const p = previewRebalance({ holdings: { USDT: usdt(50) }, prices, targets: PRESETS.balanced, minTradeUsd: 2 });
+    expect(p.capUsd).toBeCloseTo(25, 6);
+    expect(shape(p)).toEqual([[["XAUT0", "buy", 12.5], ["WBTC", "buy", 10], ["WETH", "buy", 2.5]], [["WETH", "buy", 5]]]);
+    expect(p.settled).toBe(true);
+    expect(p.poolFeesUsd).toBeCloseTo(12.5 * 0.003 + 10 * 0.003 + 7.5 * 0.0001, 4);
+    expect(p.days[1].weights.WETH).toBeCloseTo(1500, 0);
+  });
+  it("Defensive fits in one day", () => {
+    const p = previewRebalance({ holdings: { USDT: usdt(50) }, prices, targets: PRESETS.defensive, minTradeUsd: 2 });
+    expect(p.days).toHaveLength(1);
+    expect(p.settled).toBe(true);
+  });
+  it("sells an overweight holding before buying", () => {
+    const p = previewRebalance({ holdings: { USDT: usdt(10), XAUT0: 10_000n }, prices, targets: PRESETS.balanced, minTradeUsd: 2 }); // $50, 80% gold
+    expect(p.days[0].orders[0]).toMatchObject({ asset: "XAUT0", side: "sell" });
+  });
+  it("nothing to preview under the $30 minimum", () => {
+    const p = previewRebalance({ holdings: { USDT: usdt(29) }, prices, targets: PRESETS.balanced, minTradeUsd: 2 });
+    expect(p.days).toEqual([]);
+    expect(p.settled).toBe(false);
+  });
+});
+
+describe("afterSetup", () => {
+  it("takes the session grant fee from CELO, then keeps 10 CELO out of the mix", () => {
+    expect(afterSetup({ USDT: usdt(50), CELO: parseUnits("20", 18) }).CELO).toBe(parseUnits("1.5", 18));
+    expect(afterSetup({ USDT: usdt(50), CELO: parseUnits("5", 18) }).CELO).toBe(0n);
+  });
+});
