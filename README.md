@@ -27,7 +27,7 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
    - one owner batch approves the guard for each token and sets the guard's daily limits;
    - a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry (each renewal pays another ~8.45 CELO registration);
    - the Altana SDK adds an any-selector permission on its Orchestrator to every grant, so a final tagged owner call (`setCanExecute(..., false)`) removes it. Activation verifies on-chain that the guard entry is the only one left.
-5. **Every 15 minutes** the agent checks each portfolio. When any asset drifts more than 5 points from its target (at most once an hour), it sells the overweight assets and buys the underweight ones. All of this goes out as one tagged Altana `execute` from the user's wallet.
+5. **Every 15 minutes** the agent checks each portfolio. When any asset drifts more than 5 points from its target, or a quarter of its target for a small holding (the 5/25 rule; at most once an hour), it sells the overweight assets and buys the underweight ones. All of this goes out as one tagged Altana `execute` from the user's wallet.
 6. **Owner actions** are always available from the dashboard, signed by the user's passkey: change preset, withdraw to USDT, update limits, and stop the agent (pause, revoke the session, remove the guard approvals).
 
 ## Architecture
