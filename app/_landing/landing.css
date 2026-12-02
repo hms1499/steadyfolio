@@ -16,7 +16,7 @@
 .sf-header nav { gap: clamp(16px, 3vw, 40px); font-size: 15px; }
 .sf-header nav a { text-decoration: none; }
 .sf-brand { gap: 10px; font: 700 20px/1 var(--pixel); letter-spacing: .5px; text-decoration: none; } /* same mark and wordmark as the app top bar */
-.sf-page .sf-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 19px; border: 1px solid var(--fg); }
+.sf-page .sf-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 19px; background: var(--spot); color: var(--on-spot); font-weight: 600; transition: background .2s; }
 .sf-page .sf-open:hover { background: var(--fg); color: var(--bg); }
 
 /* Hero */
