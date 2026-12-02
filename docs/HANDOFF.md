@@ -33,6 +33,10 @@ The latest mockup keeps the cream palette and 3D preset preview, removes the bui
 
 From an Impeccable critique (23/40; archive `.impeccable/critique/`, git-ignored). Left column = what is happening: status card (status chip + "Checked N min ago" from `portfolios.last_checked_at`, status sentence, value, safety strip with Verify link, allowance, access end, renewal/limit notes, one next step: Start again / Move / Grant again / Resume / Renew + Pause), mix (Change mix in a `<details>`), activity (`whyText`: which holdings were over/under target). Right column = money (add, withdraw as USDT, "Send a token" via `buildSendCalls`), agent access (renewal collapsed until ≤7 days or `needsLimitUpdate`), separate Stop zone. Phone tabs Home/Activity/Money/Agent. Pause/Resume is a server PATCH (no passkey). After Stop, `GET /api/portfolio` returns the newest (revoked) portfolio read-only, so balances stay visible and tokens can be sent by the owner. `--spot` is now `#005aa8` (AA on `--surface`). Checked with mocked data at 1440/390 px (running, renewal due + drift, paused, stopped): no horizontal overflow. Not exercised with a real passkey: Send a token, Pause, Start again after a real Stop. Critique scores 23 → 24 → 24 (fresh reviewer each run; rendered detector findings 31 → 3 → 1). Second pass fixes: money in Plex Mono, band-aware drift chips with range marks on the meter, plain network errors, neutral stopped state ("holdings"), one Renew CTA, Withdraw collapsed, headings, `--danger` `#a82c20`.
 
+### UI polish (2026-12-02, `58fb1d9`, not deployed)
+
+Ghost and danger buttons lost their text on hover (the base `.btn:hover` color `--on-spot` outranked `.btn.ghost`); fixed, checked with computed styles in Chromium. Added hover borders on preset options and text links, and a 0.3 s fade-in on `.dash` (off under reduced motion). Skipped on purpose: framer-motion, a command palette and animated counters (new dependency, five routes, no live-updating values).
+
 ## Status by plan task
 
 Plan checkboxes are not ticked; this table and `git log` are the source of truth.
