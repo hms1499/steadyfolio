@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseUnits } from "viem";
 import { investable, type Holdings } from "@/lib/rebalance/weights";
-import { PRESETS } from "@/lib/config";
+import { PRESETS, RULES } from "@/lib/config";
 import { planRebalance, fundBuys, planWithdrawToUsdt, type Order } from "@/lib/rebalance/plan";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
@@ -200,5 +200,47 @@ describe("v2 mix (USDT / gold / BTC / ETH, CELO sell-only)", () => {
     expect(sell.amountIn).toBe(70_000n);
     const all = planRebalance({ ...v2, targets: { USDT: 10000 }, holdings: { WBTC: 12_345n }, lastRebalanceAt: null, minTradeUsd: 1 });
     if (all.action === "trade") expect(all.orders[0].amountIn).toBeLessThanOrEqual(12_345n);
+  });
+});
+
+describe("small wallets reach their target", () => {
+  const px = { USDT: 1, XAUT0: 4000, WBTC: 90000, WETH: 3000, CELO: 0.3 };
+  const DECIMALS = { XAUT0: 6, WBTC: 8, WETH: 18, CELO: 18 } as const;
+  // One trade a day (the first run spends the whole daily cap), 0.3% lost to pool fees on every swap.
+  function run(total: number, targets: typeof PRESETS.balanced) {
+    const h: Record<string, bigint> = { USDT: BigInt(total * 1e6) };
+    let last: Date | null = null;
+    let p: ReturnType<typeof planRebalance> = { action: "skip", reason: "in_band" };
+    for (let day = 0; day < 5; day++) {
+      const at = new Date(now.getTime() + day * 86400_000);
+      const usd = (Object.keys(h) as (keyof typeof px)[]).reduce((s, k) => s + (Number(h[k]) / 10 ** (k === "USDT" ? 6 : DECIMALS[k])) * px[k], 0);
+      p = planRebalance({ holdings: h, prices: px, targets, lastRebalanceAt: last, now: at, remainingNotionalUsd: (usd * RULES.capShareBps) / 10000, minTradeUsd: 2 });
+      if (p.action === "skip") break;
+      for (const o of p.orders) {
+        if (o.side !== "buy") throw new Error("all-USDT start never sells");
+        h.USDT -= o.amountIn;
+        h[o.asset] = (h[o.asset] ?? 0n) + BigInt(Math.floor(((o.usd * 0.997) / px[o.asset]) * 10 ** DECIMALS[o.asset]));
+      }
+      last = at;
+    }
+    return p;
+  }
+  for (const total of [30, 50, 100])
+    for (const id of ["defensive", "balanced", "growth"] as const)
+      it(`$${total} ${id} ends in band, not stuck`, () => expect(run(total, PRESETS[id])).toEqual({ action: "skip", reason: "in_band" }));
+
+  it("the daily cap fills the largest gaps first and leaves one tradable remainder", () => {
+    const p = planRebalance({ ...base, prices: px, targets: PRESETS.balanced, holdings: { USDT: 50_000000n }, lastRebalanceAt: null, remainingNotionalUsd: 25 });
+    expect(p.action === "trade" && p.orders.map((o) => [o.asset, +o.usd.toFixed(2)])).toEqual([["XAUT0", 12.5], ["WBTC", 10], ["WETH", 2.5]]);
+  });
+  it("sells take the cap before buys", () => {
+    // drifted: sell $26 XAUT0, buy $14 CELO; a $10 cap goes to the sell
+    const p = planRebalance({ ...base, holdings: { USDT: 20_000000n, XAUT0: 12500n, CELO: celo("20") }, lastRebalanceAt: ago(7200), remainingNotionalUsd: 10 });
+    expect(p.action === "trade" && p.orders.map((o) => [o.asset, o.side, +o.usd.toFixed(2)])).toEqual([["XAUT0", "sell", 10]]);
+  });
+  it("a running wallet keeps trading under $30 down to the running floor", () => {
+    const h = { USDT: 5_000000n, XAUT0: 6000n }; // $29, all but 5 USDT in gold
+    expect(planRebalance({ ...base, holdings: h, lastRebalanceAt: ago(7200) }).action).toBe("trade");
+    expect(planRebalance({ ...base, holdings: { USDT: 1_000000n, XAUT0: 4500n }, lastRebalanceAt: ago(7200) })).toEqual({ action: "skip", reason: "below_minimum" }); // $19
   });
 });

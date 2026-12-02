@@ -44,6 +44,7 @@ export const RULES = {
   cooldownSec: 3600,
   retrySec: 3600,
   minPortfolioUsd: 30,
+  runningMinUsd: 20, // a running portfolio stops only under this (hysteresis below the $30 entry minimum)
   minTradeUsdFloor: 2,
   relayFeeMultiplier: 20,
   slippageBps: 100,

@@ -30,6 +30,29 @@ const risky = (t: Targets): Risk[] => (Object.keys(t) as AssetId[]).filter((a): 
 // Targeted assets plus any held one without a target (CELO above CELO_KEEP), which counts as target 0: sold, never bought.
 const tradable = (t: Targets, h: Holdings): Risk[] => [...new Set([...risky(t), ...risky(h as Targets).filter((a) => (h[a] ?? 0n) > 0n)])];
 
+/** $30 to start; a running portfolio stops only under the lower floor, so fees or a small price move can't strand it. */
+export const portfolioFloorUsd = (running: boolean) => (running ? RULES.runningMinUsd : RULES.minPortfolioUsd);
+
+// Spend the daily notional on sells, then buys. Within each side, orders that fit are filled in full, largest first;
+// what is left goes to the largest order that did not fit. Scaling every order down instead leaves several small
+// remainders that later fall under minTradeUsd and strand the portfolio off target.
+function fillCap(orders: Order[], cap: number, minTradeUsd: number): Order[] {
+  let left = cap;
+  const picked = new Map<Order, Order>();
+  for (const side of ["sell", "buy"] as const) {
+    const rest: Order[] = [];
+    for (const o of orders.filter((x) => x.side === side).sort((x, y) => y.usd - x.usd)) {
+      if (o.usd <= left) { picked.set(o, o); left -= o.usd; } else rest.push(o);
+    }
+    if (rest.length && left >= minTradeUsd && left > 0) {
+      const o = rest[0];
+      const amountIn = (o.amountIn * BigInt(Math.floor((left / o.usd) * 1e9))) / 1_000_000_000n;
+      if (amountIn > 0n) { picked.set(o, { ...o, amountIn, usd: left }); left = 0; }
+    }
+  }
+  return orders.flatMap((o) => (picked.has(o) ? [picked.get(o)!] : [])); // keep sells-then-buys order
+}
+
 export function planRebalance(i: {
   holdings: Holdings; prices: Prices; targets: Targets; lastRebalanceAt: Date | null; now: Date;
   remainingNotionalUsd: number; minTradeUsd: number;
@@ -37,9 +60,9 @@ export function planRebalance(i: {
   const { holdings, prices, targets } = i;
   for (const a of risky(targets)) usdToRaw(a, 0, prices[a] ?? NaN); // throws on a missing/invalid price
   const total = totalUsd(holdings, prices);
-  if (total < RULES.minPortfolioUsd) return { action: "skip", reason: "below_minimum" };
-
   const initial = i.lastRebalanceAt === null;
+  if (total < portfolioFloorUsd(!initial)) return { action: "skip", reason: "below_minimum" };
+
   if (!initial) {
     if (!outOfBand(weightsBps(holdings, prices), targets)) return { action: "skip", reason: "in_band" };
     if ((i.now.getTime() - i.lastRebalanceAt!.getTime()) / 1000 < RULES.cooldownSec) return { action: "skip", reason: "cooldown" };
@@ -58,15 +81,8 @@ export function planRebalance(i: {
   if (orders.length === 0) return { action: "skip", reason: "orders_too_small" };
 
   if (i.remainingNotionalUsd <= 0) return { action: "skip", reason: "no_notional_left" };
-  const notional = orders.reduce((s, o) => s + o.usd, 0);
-  if (notional > i.remainingNotionalUsd) {
-    const f = i.remainingNotionalUsd / notional;
-    const scale = BigInt(Math.floor(f * 1e9));
-    orders = orders
-      .map((o) => ({ ...o, amountIn: (o.amountIn * scale) / 1_000_000_000n, usd: o.usd * f }))
-      .filter((o) => o.amountIn > 0n && o.usd >= i.minTradeUsd);
-    if (orders.length === 0) return { action: "skip", reason: "no_notional_left" };
-  }
+  orders = fillCap(orders, i.remainingNotionalUsd, i.minTradeUsd);
+  if (orders.length === 0) return { action: "skip", reason: "no_notional_left" };
   return { action: "trade", reason: initial ? "initial" : "drift", orders };
 }
 
