@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-01: funded onboarding verified, first trade settled; production at `047d4fa` (agent unpaused), agent #10196 registered, 214 Vitest tests, lint and build passing.
+Last updated: 2026-12-02: cron-job.org calls the production tick every 15 min (test run 200, `agent_tick` completed); production at `047d4fa` (agent unpaused), agent #10196 registered, 214 Vitest tests, lint and build passing.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -30,7 +30,7 @@ Plan checkboxes are not ticked; this table and `git log` are the source of truth
 | 4 Rebalance logic | done | `lib/rebalance/*` incl. `planWithdrawToUsdt`. |
 | 5 Chain reads | done | `lib/chain/*`. |
 | 6 DB, sealed secrets, auth cookie | done | Neon/Drizzle, `lib/db/*`, `lib/crypto/sealed.ts`, `lib/auth.ts`. |
-| 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Deployed to Vercel Preview with AGENT_PAUSED=true. The authenticated paused tick returned HTTP 200 with an empty report. The pilot scheduler is not configured. |
+| 7 Agent tick + schedulers | done (code) | `lib/agent/tick.ts`, `app/api/tick`, `.github/workflows/tick.yml`. Production is called every 15 min by a cron-job.org job (since 2026-12-02); `tick.yml` stays in the repo without secrets as a fallback. |
 | 8 APIs + client call builders | done | `app/api/*`, `lib/altana/client.ts`. `POST /api/session-key` also returns `guard` and `maxNotionalPerDayUsdt` (decimal string, USDT raw) for the onboarding batch. |
 | 9 Notifications + team alerts | done | `lib/notify/messages.ts`, `lib/notify/alert.ts` (Telegram; logs to stderr if env missing). Manual check in preview pending. |
 | 10 UI | main screens implemented | Onboarding, dashboard, owner actions (`app/dashboard/actions.tsx`), `POST /api/withdraw-plan`, `session_keys.public_key` (migration 0002). Checked locally at 390/1440 px; nothing run on mainnet yet (needs 3.6 + DB + user). Public-key revoke worked in the headless spike. Dashboard shows non-trade notices (`20997d0`). Deposit shows an address QR on desktop (`uqr`, decoded back to the address in a screenshot check). |
@@ -98,7 +98,7 @@ Loops read-only lookup returned `exists: false` and `firstTaggedTx: null`. At Ce
 
 Session ended 2026-12-01 with everything committed. Production `https://steadyfolio.vercel.app` runs `047d4fa` with **`AGENT_PAUSED=false`** (Preview stays `true`). Nothing calls the tick automatically yet: the GitHub scheduler has no secrets. Agent #10196 is registered; Telegram team alerts are configured. Deadline: Mon 7 Dec 2026 09:00 GMT.
 
-1. **Scheduler**: set GitHub Actions secrets `APP_URL=https://steadyfolio.vercel.app` and `TICK_SECRET` (from `.vercel/production-secrets.local`), then watch one scheduled run and the `agent_tick` log. Ask the user first.
+1. **Scheduler: done 2026-12-02.** The user set up a cron-job.org job (`steadyfolio tick`, `POST https://steadyfolio.vercel.app/api/tick` every 15 min, `Authorization: Bearer <TICK_SECRET>`, failure emails on). Test run: 200 in 822 ms; production log `agent_tick` `completed:true`, eligible 1, skipped 1, 586 ms. Watch the first scheduled runs in the job history.
 2. **User checks the new dashboard** on the onboarded browser (status sentence, grouped activity, phone tabs); re-run `/impeccable critique` afterwards if wanted.
 3. **Loops entry (11.2)**: draft with `npx loopshouse@0.7.1 … -e agents-open-for-business` (never `--confirm` without the user approving the exact draft). Known: app URL, guard, agent #10196, agent/payout wallet `0x64ad…ae78`, tag, Altana team wallet `0x9cd5…a4D7`, first user wallet `0x45a0…A686` and its tagged txs. Missing from the user: named user, contacts, founder/project X handles, walkthrough video, screenshots. README still needs pilot evidence and the measured fee/attribution notes listed in the status table.
 4. Pilot (Task 12): independent users onboard themselves; the team never funds their wallets.
@@ -156,6 +156,7 @@ Cream "terminal paper" look: bg `#e9e1cd`, card `#eee7d6`, surface `#e1d7c0`, po
   - CELO deposited for a renewal counts as investable, so the agent may sell it before the user renews;
   - `quoteGrantSession` could show the exact cost;
   - grant/revoke untagged (SDK) and the CELO fee-token cap mismatch are good material for an Altana product review (5,000 XP).
+- **Scheduler = cron-job.org only (user decision 2026-12-02)**, instead of GitHub Actions: more punctual, no repo secrets. Limits from its FAQ: it closes the connection after 30 s and reads at most 64 KB of the response; it disables a job after more than 25 failures in a row. A tick longer than 30 s shows as failed there; check `agent_tick` `completed` in the Vercel logs (the route ignores `req.signal`, so the function should keep running; not yet observed). `.github/workflows/tick.yml` is kept unconfigured as a fallback (add `APP_URL` + `TICK_SECRET` secrets to enable).
 
 ## Blockers needing the user
 - 2.4 exchange check (organizer question on agent wallet dropped, see Decisions); Loops entry fields.

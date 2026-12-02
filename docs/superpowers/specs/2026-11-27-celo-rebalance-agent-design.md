@@ -176,7 +176,7 @@ Team alerts: Telegram (team chat only)
 - **Frontend:** Next.js (App Router, TypeScript), Tailwind, Altana passkey wallet in the browser; responsive (mobile + desktop).
 - **Backend:** Next.js API routes on Vercel (Node runtime); auth cookie signed with HMAC (`AUTH_SECRET`), issued on session activation.
 - **Database:** Neon Postgres (Vercel Marketplace), Drizzle ORM + `@neondatabase/serverless` (HTTP driver).
-- **Scheduler:** GitHub Actions cron every 15 min + cron-job.org as a second caller (Vercel Schedules on Pro later).
+- **Scheduler:** cron-job.org every 15 min (user decision 2026-12-02, replaces GitHub Actions as the caller; `tick.yml` kept unconfigured as a fallback). Vercel Schedules on Pro later.
 - **Chain:** viem, `@altananetwork/sdk`, `@celo/attribution-tags`; RPC forno or Chainstack.
 - **Contracts:** Foundry, Solidity 0.8.x, OpenZeppelin (SafeERC20, ReentrancyGuard), Uniswap v3-core/v3-periphery `0.8` branches.
 - **Crypto:** Node `crypto` AES-256-GCM.
