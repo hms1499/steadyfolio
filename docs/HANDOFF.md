@@ -3,7 +3,7 @@
 Living status file so any agent (any vendor) can pick up where the last one stopped.
 **Update it before you stop**: move finished items, rewrite "Next step", add what you learned that the code does not show.
 
-Last updated: 2026-12-02: **BTC/ETH (guard v2) built and committed, NOT deployed** (plan `docs/superpowers/plans/2026-12-02-btc-eth-assets.md`, Tasks 1–6 done, Task 7 step 1 done; steps 2–5 wait for the user's OK). Production still at `047d4fa` on guard v1. 249 Vitest tests (5 skipped), 57 Forge tests (2 skipped), lint and build passing.
+Last updated: 2026-12-02: **production serves `2b0b741`** (deployment `steadyfolio-pk05b21r1`, user OK): the rebuilt landing plus every earlier committed fix below (guard v2 presets, MVP review fixes, planner fixes, first-rebalance preview). 277 Vitest tests (5 skipped), lint and build passing.
 
 The text-free brand mark is available in `public/steadyfolio-mark.svg` and as a transparent 1024 px PNG of the same name. Both use the light-theme spot, foreground and line colors. The shared onboarding and dashboard header uses the SVG beside the wordmark. The root favicon contains 16, 32 and 48 px versions of the mark.
 
@@ -15,9 +15,9 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
-### Landing rebuild (2026-12-02, committed, not deployed)
+### Landing rebuild (2026-12-02, deployed to production at `2b0b741`)
 
-Built from the approved [design canvas](https://claude.ai/artifact/SwyjCqen4f6WPTn6kMBNC7) at `9a4f7a7`. The hero keeps the uppercase kicker and serif italic accent ("Pick your mix. *Stay steady.*", Instrument Serif scoped to `app/page.tsx`). The demo beside it plays a +35% gold rally, sell then buy waves and the return to target when it scrolls into view; a gold price slider shows the 5/25 band (`app/_landing/demo.ts`, tested). How it works lights four steps along a rail; wallet controls, FAQ and a dark closing band follow. Copy: users pick one of three presets, confirm setup twice, guard v2 link. Checked on a local production build with Playwright at 1440 and 390 px (no horizontal scroll, slider by keyboard, in-band +20% vs out-of-band +30%). `portfolio-preview.tsx` is no longer imported. Body text uses `--font-sans` (Schibsted Grotesk) from `app/layout.tsx`, which another session changed and has not committed yet.
+Built from the approved [design canvas](https://claude.ai/artifact/SwyjCqen4f6WPTn6kMBNC7) at `9a4f7a7`. The hero keeps the uppercase kicker and serif italic accent ("Pick your mix. *Stay steady.*", Instrument Serif scoped to `app/page.tsx`). The demo beside it plays a +35% gold rally, sell then buy waves and the return to target when it scrolls into view; a gold price slider shows the 5/25 band (`app/_landing/demo.ts`, tested). How it works lights four steps along a rail; wallet controls, FAQ and a dark closing band follow. Copy: users pick one of three presets, confirm setup twice, guard v2 link. Checked on a local production build with Playwright at 1440 and 390 px (no horizontal scroll, slider by keyboard, in-band +20% vs out-of-band +30%). `portfolio-preview.tsx` is no longer imported. Body text uses `--font-sans` (Schibsted Grotesk) from `app/layout.tsx`, committed in `60c7598`. Deployed from a clean export (`git archive`) of `2b0b741`: `/`, `/start`, `/dashboard`, `/plan` and the registration returned 200, tick 401 without a token; Playwright on production saw the hero demo settle, all four steps light up and no console errors.
 
 ### Homepage design review (2026-12-02)
 
@@ -125,7 +125,7 @@ User feedback: too many passkey prompts. Setup now grants first, then ONE tagged
 - **Remaining:** landing Celoscan link still points to guard v1 (deferred minor); Loops description says 3 assets and "5 points" (draft `project update` first, user approves); deferred minors in the ledger.
 - Deferred minors from the final review are in the ledger (stale "1 CELO kept" copy, dashboard WBTC/WETH disclosure line, CELO sell ordering, dead branch in `capsFor`, paused-legacy status order, token-unit caps vs price drops).
 
-## MVP review fixes (2026-12-02, committed, not deployed)
+## MVP review fixes (2026-12-02, deployed with `2b0b741`)
 
 From a senior review of onboarding and rebalancing (user asked to polish the MVP before pilot users):
 - **Drift band = 5/25 rule** (`bandBps`, `outOfBand` in `lib/rebalance/weights.ts`, `RULES.driftRelBps`): an asset is out of band past min(5 points, 25% of its target). Defensive CELO (10%) now triggers at 2.5 points instead of 5.
@@ -135,7 +135,7 @@ From a senior review of onboarding and rebalancing (user asked to polish the MVP
 - Not done (from the same review): USDT-only deposit with an owner USDT→CELO swap (needs a spike: when is the wallet's KeyStore fee charged?), preset before wallet creation, 3→2 passkey prompts, immediate allocation of new deposits, independent price sanity check.
 - BTC/ETH (user question): WBTC `0x8ac2901dd8a1f17a1a4768a6ba4c3751e3995b2d` / USDT 0.3% pool `0x57332c21…1E4` (~$70k USDT + 2.22 WBTC, observation cardinality 3600) and WETH `0xD221812de1BD094f35587EE8E174B07B6167D9Af` / USDT 0.01% pool `0xF55791Af…900c` (~$45k USDT + 66 WETH, cardinality 3600) exist on Celo (read 2026-12-02). The guard's hop allowlist is fixed in its constructor, so adding them needs a new guard deploy and every user re-approving: post-hackathon.
 
-## Planner fixes and first-rebalance preview (2026-12-02, committed, not deployed)
+## Planner fixes and first-rebalance preview (2026-12-02, deployed with `2b0b741`)
 
 A multi-day simulation of the real planner showed small wallets stranded off target: under the daily cap
 (50% of the portfolio) every order was scaled down, leaving several sub-$2 remainders (`orders_too_small`
