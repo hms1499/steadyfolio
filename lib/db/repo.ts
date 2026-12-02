@@ -87,6 +87,14 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
       return r?.portfolio;
     },
 
+    /** The wallet's newest portfolio of any status: a stopped owner still sees balances and activity. */
+    async getLastPortfolio(wallet: `0x${string}`) {
+      const [r] = await db.select({ portfolio: s.portfolios }).from(s.portfolios)
+        .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
+        .where(eq(s.users.walletAddress, lc(wallet))).orderBy(desc(s.portfolios.createdAt)).limit(1);
+      return r?.portfolio;
+    },
+
     async updatePortfolio(id: string, set: { preset?: string; targets?: unknown; status?: "active" | "paused" | "revoked" }): Promise<void> {
       await db.update(s.portfolios).set(set).where(eq(s.portfolios.id, id));
     },

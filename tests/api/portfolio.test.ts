@@ -67,6 +67,7 @@ describe("/api/portfolio", () => {
     expect(b.session).toMatchObject({ address: K, status: "active" });
     expect(b.limits).toEqual({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true });
     expect(b.trades).toEqual([]);
+    expect(b.portfolio.lastCheckedAt).toBeNull();
     expect(b.needsLimitUpdate).toBe(false);
     expect(b.next).toBe("initial"); // the planner's verdict: no trade yet, and the v2 mix still lacks BTC and ETH
     expect(b.minTradeUsd).toBe(2);
@@ -138,7 +139,18 @@ describe("/api/portfolio", () => {
     const { p, k } = await rows();
     expect([k.id, k.status, k.secretEnc]).toEqual([sid, "revoked", null]);
     expect(p.status).toBe("revoked");
-    expect((await get()).status).toBe(404); // no live portfolio left
+    // After Stop the owner still sees balances and activity, read-only.
+    const res = await get();
+    expect(res.status).toBe(200);
+    const b = await res.json();
+    expect([b.portfolio.id, b.portfolio.status, b.session]).toEqual([pid, "revoked", null]);
+    expect((await patch({ status: "active" })).status).toBe(404); // nothing to change on a stopped portfolio
+  });
+
+  it("GET shows the live portfolio, not an older stopped one", async () => {
+    await patch({ status: "revoked" });
+    const next = await repo.createPortfolio(await repo.ensureUser(W), "growth", PRESETS.growth);
+    expect((await (await get()).json()).portfolio.id).toBe(next);
   });
 
   it("PATCH paused / active toggles the portfolio only", async () => {

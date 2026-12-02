@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const wallet = readAuthWallet(req);
   if (!wallet) return err("unauthorized", 401);
   const repo = getRepo();
-  const portfolio = await repo.getLivePortfolio(wallet);
+  const portfolio = (await repo.getLivePortfolio(wallet)) ?? (await repo.getLastPortfolio(wallet));
   if (!portfolio) return err("no portfolio", 404);
   const [session, trades, notifications] = await Promise.all([
     repo.getActiveSession(wallet), repo.recentTrades(portfolio.id), repo.recentNotifications(portfolio.userId),
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
   const atGrant = session ? valueAtGrantUsd(capsFromJson(session.caps)) : null;
 
   return Response.json({
-    portfolio: { id: portfolio.id, preset: portfolio.preset, status: portfolio.status, lastRebalanceAt: portfolio.lastRebalanceAt },
+    portfolio: { id: portfolio.id, preset: portfolio.preset, status: portfolio.status, lastRebalanceAt: portfolio.lastRebalanceAt, lastCheckedAt: portfolio.lastCheckedAt },
     holdings: Object.fromEntries(Object.entries(holdings).map(([a, v]) => [a, v.toString()])),
     prices,
     totalUsd: total,
