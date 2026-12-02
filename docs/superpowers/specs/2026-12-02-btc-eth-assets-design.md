@@ -41,7 +41,7 @@ Retail demand is real: in PwC Strategy&'s 2026 survey of 2,500 retail investors,
 Other facts:
 - Total supply: 4.26 WBTC and 791 WETH on Celo.
 - Other fee tiers are empty: WETH/USDT 0.05%, CELO 0.05%/0.3%/1%. WETH/USDT 0.3% is thin (~3k USDT).
-- Script: `docs/superpowers/specs` has none; re-run the scratch check by calling `getPool` on factory `0xAfE208a311B21f13EF87E33A90049fC17A7acDEc` and `balanceOf` on each pool.
+- To re-check: call `getPool(USDT, token, fee)` on factory `0xAfE208a311B21f13EF87E33A90049fC17A7acDEc`, then `balanceOf` on the pool and `slot0` for its cardinality.
 - **Before deploy:** re-read reserves and cardinality, and identify the bridge contract behind both tokens (not yet verified).
 
 `RebalanceGuard.sol` takes its portfolio tokens and hops in the constructor (`contracts/src/RebalanceGuard.sol:82-119`). The contract needs no code change; v2 is the same source deployed with new arguments.
@@ -151,6 +151,12 @@ The 5/25 drift band (`bandBps`) applies unchanged. For example, WETH 5% has a ba
 4. **Live, tagged checks from a team-owned Altana wallet** (user's OK, user funds it): buy and sell WBTC, buy and sell WETH, one 4-leg batch, CELO excess sell, then a `verifyTx` on each.
 5. **Move the builder's wallet (the first legacy wallet) through the dashboard flow** (user's OK; costs ~8.5 CELO). Confirm the first v2 rebalance is tagged.
 6. **Production deploy** follows the usual clean export. Preview keeps `AGENT_PAUSED=true`.
+
+## Already answered (self-review as the builder)
+
+- **Spend caps with guard pulls:** they work as in v1. The guard pulls with `transferFrom` under the owner's approval, and v1 live checks passed with per-token caps.
+- **Notional limit for BTC/ETH:** every hop touches USDT, so the guard's USDT notional accounting covers the new hops unchanged.
+- **v1 approvals a user never clears:** they are harmless. v1 can only swap the wallet's own funds back to the same wallet, within limits the user set; the Move flow clears them anyway.
 
 ## Left to the builder
 
