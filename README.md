@@ -21,11 +21,11 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 ## How it works
 
 1. **Create a wallet**: an Altana passkey wallet (Face ID / Touch ID / Windows Hello, no seed phrase).
-2. **Deposit**: at least 30 USDT plus 1–2 CELO for fees, sent on the Celo network. 1 CELO is always kept as a fee reserve and never sold.
+2. **Deposit**: at least 30 USDT and 19 CELO, sent on the Celo network. Most of the CELO pays Altana's two KeyStore registrations (one for the wallet, one for the session key, about 8.45 CELO each, priced in USD). 1 CELO is always kept as a reserve and never sold.
 3. **Pick a preset** (USDT / gold / CELO): Defensive 60/30/10, Balanced 40/30/30, Growth 30/40/30.
 4. **Grant access** with your passkey:
    - one owner batch approves the guard for each token and sets the guard's daily limits;
-   - a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry;
+   - a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry (each renewal pays another ~8.45 CELO registration);
    - the Altana SDK adds an any-selector permission on its Orchestrator to every grant, so a final tagged owner call (`setCanExecute(..., false)`) removes it. Activation verifies on-chain that the guard entry is the only one left.
 5. **Every 15 minutes** the agent checks each portfolio. When any asset drifts more than 5 points from its target (at most once an hour), it sells the overweight assets and buys the underweight ones. All of this goes out as one tagged Altana `execute` from the user's wallet.
 6. **Owner actions** are always available from the dashboard, signed by the user's passkey: change preset, withdraw to USDT, update limits, and stop the agent (pause, revoke the session, remove the guard approvals).
@@ -35,14 +35,14 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 ```
 Browser (Next.js, passkey) ──► Vercel: UI + /api/session-key, /api/session-key/activate,
                                        /api/portfolio, /api/holdings, /api/withdraw-plan, /api/tick
-                                         │        ▲ POST every 15 min (GitHub Actions + cron-job.org)
+                                         │        ▲ POST every 15 min (cron-job.org)
                                          ├── Neon Postgres (portfolios, sealed session keys, trades)
                                          └── Celo RPC
 Celo mainnet: Altana relay ─► user's Altana wallet ─► RebalanceGuard ─► Uniswap V3 SwapRouter02
               Altana KeyStore (session permissions) · ERC-8004 identity · ERC-8021 tag on every tx
 ```
 
-- **Relayer:** Altana's relay submits each user operation and pays gas from the user's wallet, in CELO. The agent never holds user funds or gas money, and the team never sends funds to user wallets, so every user wallet stays independent.
+- **Relayer:** Altana's relay submits each user operation. The user's wallet pays the relay fee in USDT, about 1 cent per batch (measured 0.007–0.018 USDT); KeyStore registrations are paid in CELO. The agent never holds user funds or gas money, and the team never sends funds to user wallets, so every user wallet stays independent.
 - **Session keys** are generated on the server, sealed with AES-256-GCM, and never logged or returned by an API. They never reach the browser. The secret is deleted on revoke, invalidation or expiry. Activation is proven on-chain: the server checks the Altana KeyStore before it trusts a grant.
 - **Agent tick** (`lib/agent/tick.ts`):
   - reads balances, 30-minute TWAP prices and the guard's remaining limits;
@@ -73,6 +73,8 @@ Every transaction Steadyfolio causes carries the ERC-8021 tag `celo_400e6a5862d6
 - owner batches: tagged by `lib/altana/client.ts`, which refuses to build an untagged batch;
 - the ERC-8004 registration: viem `withAttribution`.
 
+Known untagged transactions: the guard deployment (sent with Foundry so its source could be verified) and the Altana SDK's own `grantSession` / `revokeSession` transactions, which the SDK sends without the app's attribution.
+
 To check any transaction:
 
 ```ts
@@ -85,7 +87,15 @@ const r = await verifyTx({ client, hash: "0x…" });
 console.log(r?.codes.includes("celo_400e6a5862d6"));
 ```
 
-Tagged transactions and the independent user wallets will be listed here during the pilot.
+## Traction
+
+Production has run since 2026-12-01; since 2026-12-02 cron-job.org calls the agent every 15 minutes.
+
+| Wallet | What happened |
+|---|---|
+| [`0x45a0b495e0b8904C54caB9Ea4bfad551513eA686`](https://celoscan.io/address/0x45a0b495e0b8904C54caB9Ea4bfad551513eA686) (builder's own wallet, onboarded through the public app) | 2026-12-01: held 30.89 USDT and 8.10 CELO after onboarding fees, granted a guard-only session (daily cap $16.18, 24 swaps, expiry 2026-12-31). First rebalance [`0xf5302a2e…500e`](https://celoscan.io/tx/0xf5302a2e5cfc4bba5b3b052021a8a2653edfedc6b2a1f3383867c7b98344500e), one tagged batch (`altana` + `celo_400e6a5862d6`). |
+
+Independent pilot users will be added here as they onboard. The team never funds their wallets.
 
 ## Run it locally
 
@@ -98,7 +108,7 @@ npm test                        # Vitest (logic, APIs against an in-memory Postg
 cd contracts && forge build && forge test
 ```
 
-`POST /api/tick` with `Authorization: Bearer $TICK_SECRET` runs one agent cycle; `.github/workflows/tick.yml` calls it every 15 minutes.
+`POST /api/tick` with `Authorization: Bearer $TICK_SECRET` runs one agent cycle. Production uses a cron-job.org job every 15 minutes; `.github/workflows/tick.yml` does the same once the `APP_URL` and `TICK_SECRET` repository secrets are set.
 
 ## Repository map
 
