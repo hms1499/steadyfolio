@@ -104,7 +104,10 @@ a:hover { color: var(--fg); }
   .step.done { color: var(--fg); }
   .step .n { width: 24px; font: 500 12px var(--mono); color: var(--spot); }
   .onb .page { max-width: 720px; margin: 0; padding: 48px clamp(20px, 5vw, 72px); }
-  .page.wide { max-width: 1200px; padding: 32px var(--gutter); }
+  /* dashboard: header and content share the landing page's edge (1400px cap inside the gutter) */
+  .page.wide { max-width: none; padding-block: 32px; }
+  .page.wide { padding-inline: max(var(--gutter), (100% - 1400px) / 2); }
+  .top:has(+ .page.wide) { padding-inline: max(var(--gutter), (100% - 1400px) / 2); }
   .onb .page.onb-wide { max-width: 1040px; }
   .dash { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
   .qr { display: block; }
