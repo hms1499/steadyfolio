@@ -5,7 +5,7 @@ import { ASSETS, PRESETS, type PresetId } from "@/lib/config";
 
 const names: Record<PresetId, string> = { defensive: "Defensive", balanced: "Balanced", growth: "Growth" };
 const colors = { USDT: "#373a35", XAUT0: "#d9a441", WBTC: "#b8642b", WETH: "#5b6b8c", CELO: "#005fb0" };
-const labels = { USDT: "USDT", XAUT0: "XAUt0", WBTC: "BTC", WETH: "ETH", CELO: "CELO" };
+const labels = { USDT: "USDT", XAUT0: "Gold", WBTC: "BTC", WETH: "ETH", CELO: "CELO" };
 
 export default function PortfolioPreview() {
   const [preset, setPreset] = useState<PresetId>("defensive");

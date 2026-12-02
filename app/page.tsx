@@ -58,7 +58,7 @@ export default function Landing() {
             <article><h3>Daily swap limits</h3><p>The guard checks each swap against your daily allowance and sends the output back to your wallet.</p></article>
             <article><h3>Revocable access</h3><p>Agent sessions last {RULES.sessionDays} days. You can stop the agent and revoke access earlier from the dashboard.</p></article>
           </div>
-          <a className="sf-textLink" href="https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code">View the guard contract on Celoscan</a>
+          <a className="sf-textLink" href="https://celoscan.io/address/0xa01083B339638006178696C7318ef9E540E2b5D1#code">View the guard contract on Celoscan</a>
         </section>
       </main>
       <footer className="sf-footer"><strong>Steadyfolio</strong><p>XAUt0 tracks the world gold price; it is not physical gold. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. Portfolio values can fall. Returns are not guaranteed.</p></footer>
