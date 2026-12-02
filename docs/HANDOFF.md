@@ -29,6 +29,10 @@ The revised mockup was benchmarked against [Trading 212 Pies](https://www.tradin
 
 The latest mockup keeps the cream palette and 3D preset preview, removes the builder transaction and funding callouts, and plays one gold rebalancing example under How it works. The frontend-design review checked 320, 390, 736, and 1024 px in Chromium, keyboard focus, and reduced motion. When porting, keep the existing `/start` destination, update the stale asset mix in `app/layout.tsx`, and correct the deposit copy (the planner excludes the first 10 CELO from rebalancing, while the deposit text says 1 CELO). Keep the deposit threshold and reserve policy separate. Use `PRESETS` for preview weights and clarify the example and gold disclosure for mobile readers.
 
+### Dashboard IA rework (2026-12-02, committed `2e4dc99`..`a53cafd`, not deployed)
+
+From an Impeccable critique (23/40; archive `.impeccable/critique/`, git-ignored). Left column = what is happening: status card (status chip + "Checked N min ago" from `portfolios.last_checked_at`, status sentence, value, safety strip with Verify link, allowance, access end, renewal/limit notes, one next step: Start again / Move / Grant again / Resume / Renew + Pause), mix (Change mix in a `<details>`), activity (`whyText`: which holdings were over/under target). Right column = money (add, withdraw as USDT, "Send a token" via `buildSendCalls`), agent access (renewal collapsed until ≤7 days or `needsLimitUpdate`), separate Stop zone. Phone tabs Home/Activity/Money/Agent. Pause/Resume is a server PATCH (no passkey). After Stop, `GET /api/portfolio` returns the newest (revoked) portfolio read-only, so balances stay visible and tokens can be sent by the owner. `--spot` is now `#005aa8` (AA on `--surface`). Checked with mocked data at 1440/390 px (running, renewal due + drift, paused, stopped): no horizontal overflow. Not exercised with a real passkey: Send a token, Pause, Start again after a real Stop.
+
 ## Status by plan task
 
 Plan checkboxes are not ticked; this table and `git log` are the source of truth.
