@@ -1,8 +1,8 @@
-import { RELAY_URL, signerFromPasskey } from "@altananetwork/sdk";
+import { RELAY_URL } from "@altananetwork/sdk";
 import type { Hex } from "viem";
 import { buildSessionGrant, buildSetupCalls, buildStopCalls } from "./client";
 import { capsFromJson, type SpendCap } from "./session";
-import { altana, type StoredWallet } from "./browser";
+import { altana, SIGNED_TEXT, signerOf, type StoredWallet } from "./browser";
 import { removeSetup, resumeSetup, type SetupSnapshot } from "./recovery";
 import type { PresetId } from "@/lib/config";
 
@@ -31,13 +31,10 @@ export async function setupDestination(wallet: Hex) {
 type Operation = "approve" | "grant" | "narrow" | "configure" | "revoke" | "clear";
 const markerKey = (s: SetupSnapshot) => "steadyfolio.signed." + s.sessionAddress.toLowerCase();
 
-// Save only the operation name once the passkey actually signed, before returning the assertion to the relay.
-function trackedSigner(wallet: StoredWallet, s: SetupSnapshot, operation: Operation) {
-  return signerFromPasskey(wallet.credential, { webAuthn: { getFn: async options => {
-    const assertion = await navigator.credentials.get(options as CredentialRequestOptions);
-    if (assertion) localStorage.setItem(markerKey(s), operation);
-    return assertion;
-  } } });
+// Save only the operation name once the passkey actually signed, before returning the assertion to the relay,
+// and tell the user the prompt is done: the SDK then waits for Celo, up to a minute on a grant.
+function trackedSigner(wallet: StoredWallet, s: SetupSnapshot, operation: Operation, step: (message: string) => void) {
+  return signerOf(wallet, () => { localStorage.setItem(markerKey(s), operation); step(SIGNED_TEXT); });
 }
 
 export async function awaitingConfirmation(s: SetupSnapshot) {
@@ -94,7 +91,7 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
         : buildSetupCalls({ wallet: s.wallet, guard: s.guard, tokens: s.missingApprovals,
             maxNotionalPerDayUsdt: s.limitsMatch ? undefined : BigInt(s.maxNotionalPerDayUsdt),
             sessionPublicKey: s.grant === "wildcard" ? s.sessionPublicKey : undefined, clearV1: s.v1ApprovedTokens });
-      const result = await client.execute({ wallet: w, signer: trackedSigner(wallet, s, op), calls });
+      const result = await client.execute({ wallet: w, signer: trackedSigner(wallet, s, op, step), calls });
       if (result.status === "PENDING") localStorage.setItem(markerKey(s), op + "/" + result.callsId);
       if (result.status === "FAILED") localStorage.removeItem(markerKey(s));
       if (result.status !== "CONFIRMED") throw new Error(`Wallet transaction ${result.status.toLowerCase()}. Check status again.`);
@@ -105,7 +102,7 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
       await removeSetup({ read, clear: s => ownerBatch(s, "clear"), finish: () => request(url, { action: "finish" }),
         revoke: async s => {
           step("Revoke the session on your wallet.");
-          const r = await client.revokeSession({ wallet: w, signer: trackedSigner(wallet, s, "revoke"), session: s.sessionPublicKey });
+          const r = await client.revokeSession({ wallet: w, signer: trackedSigner(wallet, s, "revoke", step), session: s.sessionPublicKey });
           if (r.status !== "revoked") throw new Error("Revocation was not confirmed. Check status again.");
         },
       });
@@ -116,7 +113,7 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
         step("Step 1 of 2: grant the agent its limited session.");
         const options = buildSessionGrant({ ...s, caps: capsFromJson(s.caps) as SpendCap[] });
         try {
-          await client.grantSession({ wallet: w, signer: trackedSigner(wallet, s, "grant"), ...options });
+          await client.grantSession({ wallet: w, signer: trackedSigner(wallet, s, "grant", step), ...options });
         } catch (err) {
           // The single-chain SDK exposes a terminal relay code in its grant error.
           if (err instanceof Error && /status=FAILED \(relay code [3-6]\d{2}\)/.test(err.message))

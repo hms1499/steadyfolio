@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
-import { altana, signerOf, type StoredWallet } from "@/lib/altana/browser";
+import { altana, SIGNED_TEXT, signerOf, type StoredWallet } from "@/lib/altana/browser";
 import { buildSendCalls, buildStopCalls, buildWithdrawCalls } from "@/lib/altana/client";
 import { onboard } from "@/lib/altana/onboard";
 import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type PresetId } from "@/lib/config";
@@ -76,7 +76,7 @@ export function OwnerActions(p: {
   });
   // Same flow renews limits, or grants a fresh session after expiry/invalidation (activate without preset).
   const renew = (msg: string) => run(async () => {
-    const client = altana(), signer = signerOf(p.wallet);
+    const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
     await onboard({
       wallet: p.wallet.address, api, step: setBusy,
       execute: (calls) => client.execute({ wallet: w, signer, calls }),
@@ -100,7 +100,7 @@ export function OwnerActions(p: {
   });
   const withdraw = () => run(async () => {
     if (!plan) return;
-    const client = altana(), signer = signerOf(p.wallet);
+    const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
     setBusy("Sell to USDT and send it to the address you entered.");
     const calls = buildWithdrawCalls({
       guard: plan.guard, usdt: plan.usdt, to, amountRaw: BigInt(plan.transferUsdtRaw),
@@ -115,7 +115,7 @@ export function OwnerActions(p: {
   const sendRaw = tokenAmount(sendAmount, sendAsset);
   const sendOk = validAddress(sendTo) && sendRaw > 0n && sendRaw <= balance(sendAsset);
   const send = () => run(async () => {
-    const client = altana(), signer = signerOf(p.wallet);
+    const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
     setBusy(`Send ${sendAmount} ${ASSET_LABEL[sendAsset]} to the address you entered.`);
     const tx = confirmed(await client.execute({ wallet: w, signer, calls: buildSendCalls({ token: TOKENS[sendAsset].address, to: sendTo, amountRaw: sendRaw }) }));
     setSendReview(false); setSendAmount("");
@@ -128,7 +128,7 @@ export function OwnerActions(p: {
     if (!p.guard) throw new Error("Guard address unknown");
     // Pause first: the agent stops at once even if a wallet step below is cancelled.
     await must(api("/api/portfolio", { status: "paused" }, "PATCH"));
-    const client = altana(), signer = signerOf(p.wallet);
+    const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
     if (p.sessionPublicKey) {
       setBusy("Revoke the agent's session key.");
       await client.revokeSession({ wallet: w, signer, session: p.sessionPublicKey });

@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { formatUnits } from "viem";
+import { SIGNED_TEXT } from "@/lib/altana/browser";
 import { ONBOARDING_CELO, RULES } from "@/lib/config";
 import { STEPS } from "./steps";
 import ThemeToggle from "./theme-toggle";
@@ -80,15 +81,16 @@ export function PasskeySheet({ text }: { text: string | null }) {
     };
   }, [open]);
   if (!text) return null;
+  const signed = text === SIGNED_TEXT;
   return (
     <div className="sheet">
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Passkey confirmation" aria-describedby="passkey-step">
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={signed ? "Waiting for Celo" : "Passkey confirmation"} aria-describedby="passkey-step">
         <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true" style={{ color: "var(--spot)" }}>
           <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><path d="M9 9v2M15 9v2M12 9v4h-1M9 16c1.7 1.2 4.3 1.2 6 0" />
         </svg>
         <span className="micro">Passkey · Altana</span>
-        <b className="opt-name">Confirm on your device</b>
-        <span id="passkey-step" className="muted fine">{text}</span>
+        <b className="opt-name">{signed ? "Confirmed on your device" : "Confirm on your device"}</b>
+        <span id="passkey-step" className="muted fine" aria-live="polite">{text}</span>
         <div className="loader" />
       </div>
     </div>
