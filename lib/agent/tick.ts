@@ -3,6 +3,7 @@ import { capsFromJson } from "@/lib/altana/session";
 import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
 import { CELO_FEE_RESERVE, ROUTES, RULES, TOKENS, type Targets } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
+import { dueAt } from "./due";
 import { sizeOrder } from "./size";
 import type { PendingAttempt, Repo, RunnablePortfolio } from "@/lib/db/repo";
 import { fundBuys, planRebalance, type Order } from "@/lib/rebalance/plan";
@@ -71,10 +72,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     if (!(await d.repo.tryLockPortfolio(id, LOCK_TTL_SEC, now))) return { portfolioId: id, outcome: "locked" };
     locked = true;
     const p = r.portfolio;
-    const dueAt = Math.max(p.createdAt.getTime(), p.nextAttemptAt?.getTime() ?? 0,
-      p.lastRebalanceAt ? p.lastRebalanceAt.getTime() + RULES.cooldownSec * 1000 : 0,
-      p.lastCheckedAt ? p.lastCheckedAt.getTime() + 15 * 60_000 : 0);
-    d.onStarted?.(Math.max(0, now.getTime() - dueAt));
+    d.onStarted?.(Math.max(0, now.getTime() - dueAt(p)));
 
     const holdings = investable(await d.reads.readHoldings(wallet));
     // CELO is sell-only and its daily cap was sized at grant: never plan a CELO sell the session cannot pay.
