@@ -13,10 +13,9 @@ import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
-import { accessNotice, allowanceText, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, whyText, type Portfolio } from "./summary";
+import { accessNotice, allowanceText, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
 const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["agent", "Agent"]] as const;
 type Tab = (typeof TABS)[number][0];
 const TRADE_STATUS = { ok: ["ok", "DONE"], pending: ["", "CONFIRMING"], failed: ["warn", "FAILED"] } as const;
@@ -211,7 +210,7 @@ export default function Dashboard() {
                     <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
                       <span style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><span className="micro">Trade allowance today</span><span>{allowance.text}</span></span>
                       <div className="meter" aria-hidden="true"><i style={{ width: `${allowance.usedShare * 100}%`, background: "var(--spot)" }} /></div>
-                      <span className="muted fine">Resets {nextReset(now)}</span>
+                      <span className="muted fine">Resets {resetText(now)}</span>
                     </div>
                   )}
                   <div className="row"><span className="micro">Access ends</span><span>{expires ? `${when(expires)} · in ${daysLeft(expires, now)} days` : "no access"}</span></div>

@@ -41,8 +41,15 @@ export const CHECK_MINUTES = 15; // .github/workflows/tick.yml
 export const presetName = (id: string) => id[0].toUpperCase() + id.slice(1);
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 export const isRunning = (d: Portfolio) => d.portfolio.status === "active" && d.session?.status === "active";
-/** The guard counts its daily limit per UTC day. */
-export const nextReset = (now: number) => clock(Math.floor(now / DAY_MS + 1) * DAY_MS);
+/** The guard counts its daily limit per UTC day: time left to the next 00:00 UTC. */
+export function resetText(now: number): string {
+  const min = Math.ceil((Math.floor(now / DAY_MS + 1) * DAY_MS - now) / 60_000);
+  const h = Math.floor(min / 60), m = min % 60;
+  return `in ${[h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ")} (00:00 UTC)`;
+}
+/** A date and time in the viewer's zone, with its offset (e.g. "Dec 30, 09:16 PM GMT+7"). */
+export const when = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "shortOffset" }) : "never";
 /** The 5/25 drift band in words. */
 export const BAND_TEXT = `more than ${RULES.driftBps / 100} points from target, or a quarter of a small target`;
 
@@ -61,7 +68,7 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
   if (d.next === "in_band")
     return { tone: "ok", text: `On target. The agent checks every ${CHECK_MINUTES} minutes and trades only when a holding leaves its band.` };
   if (d.next === "no_notional_left" || (d.limits.limitsSet && (d.limits.remainingNotionalUsd < d.minTradeUsd || d.limits.swapsLeft === 0)))
-    return { tone: "ok", text: `Today's trading limit is used. The agent continues toward your ${mix} mix after it resets at ${nextReset(now)}.` };
+    return { tone: "ok", text: `Today's trading limit is used. The agent continues toward your ${mix} mix after it resets ${resetText(now)}.` };
   const last = d.portfolio.lastRebalanceAt ? Date.parse(d.portfolio.lastRebalanceAt) : null;
   if (d.next === "cooldown" && last !== null)
     return { tone: "ok", text: `Rebalanced at ${clock(last)}. The agent waits 1 hour between rebalances, then continues toward your ${mix} mix.` };

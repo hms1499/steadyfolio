@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowanceText, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { allowanceText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -27,7 +27,7 @@ describe("statusLine", () => {
   it("explains a used daily limit instead of showing an error", () => {
     const s = statusLine(base({ weights: drifted, next: "no_notional_left", limits: { remainingNotionalUsd: 0, swapsLeft: 22, limitsSet: true, dailyNotionalUsd: 16.18, maxSwaps: 24 } }), NOW);
     expect(s.tone).toBe("ok");
-    expect(s.text).toMatch(/^Today's trading limit is used\. The agent continues toward your Balanced mix after it resets at .+\.$/);
+    expect(s.text).toMatch(/^Today's trading limit is used\. The agent continues toward your Balanced mix after it resets in \d+ h( \d+ min)? \(00:00 UTC\)\.$/);
   });
   it("explains the pause between rebalances", () => {
     const s = statusLine(base({ weights: drifted, next: "cooldown" }), NOW);
@@ -134,5 +134,24 @@ describe("allowanceText", () => {
   it("is null without limits", () => {
     expect(allowanceText({ ...l, limitsSet: false })).toBeNull();
     expect(allowanceText({ ...l, dailyNotionalUsd: 0 })).toBeNull();
+  });
+});
+
+describe("when", () => {
+  it("shows the time zone offset", () => {
+    expect(when("2026-12-30T14:16:00Z")).toMatch(/^Dec \d+, \d\d:\d\d [AP]M GMT/);
+  });
+  it("says never for no time", () => expect(when(null)).toBe("never"));
+});
+
+describe("resetText", () => {
+  it("counts hours and minutes to 00:00 UTC", () => {
+    expect(resetText(Date.parse("2026-12-01T18:48:00Z"))).toBe("in 5 h 12 min (00:00 UTC)");
+  });
+  it("drops zero minutes", () => {
+    expect(resetText(Date.parse("2026-12-01T14:00:00Z"))).toBe("in 10 h (00:00 UTC)");
+  });
+  it("shows minutes only in the last hour", () => {
+    expect(resetText(Date.parse("2026-12-01T23:48:00Z"))).toBe("in 12 min (00:00 UTC)");
   });
 });
