@@ -10,7 +10,8 @@ import { onboard } from "@/lib/altana/onboard";
 import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type PresetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
-import { moveBlocker } from "./summary";
+import { fmtToken, moveBlocker } from "./summary";
+import { pathAsset } from "@/lib/chain/path";
 import type { Approval } from "@/lib/chain/reads";
 import { FORWARD } from "../_components/page-transition";
 
@@ -245,7 +246,10 @@ export function OwnerActions(p: {
           ) : (
             <>
               <div className="card">
-                <div className="row"><span className="micro">Sells first</span><span>{plan.sells.length} swap{plan.sells.length === 1 ? "" : "s"} via the guard</span></div>
+                {plan.sells.map((c, i) => {
+                  const a = pathAsset(c.path);
+                  return <div key={i} className="row"><span className="micro">Sell</span><span>{a ? `${fmtToken(c.amountIn, a)} ${ASSET_LABEL[a]}` : "via the guard"} · at least {fmtToken(c.minOut, "USDT")} USDT</span></div>;
+                })}
                 <div className="row"><span className="micro">You send</span><b>{usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT</b></div>
                 <div className="row"><span className="micro">To</span><span style={{ overflowWrap: "anywhere" }}>{to}</span></div>
               </div>

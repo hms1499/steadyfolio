@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodePath } from "@/lib/chain/path";
+import { encodePath, pathAsset } from "@/lib/chain/path";
 import { TOKENS } from "@/lib/config";
 
 describe("encodePath", () => {
@@ -11,5 +11,14 @@ describe("encodePath", () => {
   });
   it("throws on mismatched lengths", () => {
     expect(() => encodePath([TOKENS.USDT.address, TOKENS.CELO.address], [100, 100])).toThrow();
+  });
+});
+
+describe("pathAsset", () => {
+  it("names the token a path sells", () => {
+    expect(pathAsset(encodePath([TOKENS.XAUT0.address, TOKENS.USDT.address], [500]))).toBe("XAUT0");
+  });
+  it("is null for an unknown first token", () => {
+    expect(pathAsset(encodePath(["0x000000000000000000000000000000000000dEaD", TOKENS.USDT.address], [500]))).toBeNull();
   });
 });
