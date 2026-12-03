@@ -13,14 +13,13 @@ import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
-import { accessNotice, allowanceText, checkStatus, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
+import { accessNotice, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
 const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["agent", "Agent"]] as const;
 type Tab = (typeof TABS)[number][0];
 const TRADE_STATUS = { ok: ["ok", "DONE"], pending: ["", "CONFIRMING"], failed: ["warn", "FAILED"] } as const;
 const DAY_MS = 86_400_000;
-const TICKER: Record<string, string> = { XAUT0: "XAUt0", WBTC: "WBTC", WETH: "WETH" };
 
 // 10.5 Dashboard. Phone: one section per bottom tab. Desktop: left = what is happening (status, mix, activity),
 // right = what the owner can do, in rising risk (money, agent access, stop).
@@ -176,7 +175,7 @@ export default function Dashboard() {
                     <div key={g.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
                       <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(g.createdAt)}</span><span className={`chip ${TRADE_STATUS[g.status][0]}`}>{TRADE_STATUS[g.status][1]}</span></span>
                       <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
-                      {g.legs.map((t) => <span key={t.id}>{t.side === "sell" ? "Sold" : "Bought"} {usd(t.usd)} of {ASSET_LABEL[t.asset] ?? t.asset}</span>)}
+                      {g.legs.map((t) => <span key={t.id}>{legText(t)}</span>)}
                       <span className="muted fine">
                         {g.status === "failed" ? `Nothing was traded.${g.error ? ` ${g.error}` : ""}` : whyText(g, data.targets)}
                         {g.feeUsd != null ? ` Network fee ${feeText(g.feeUsd)}.` : ""}

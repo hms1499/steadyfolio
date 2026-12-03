@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowanceText, checkStatus, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { allowanceText, checkStatus, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -187,5 +187,25 @@ describe("checkStatus", () => {
   it("is not late when paused", () => {
     const d = at("2026-12-01T13:05:00Z", "2026-12-01T13:20:00Z");
     expect(checkStatus({ ...d, portfolio: { ...d.portfolio, status: "paused" } }, NOW).late).toBeNull();
+  });
+});
+
+describe("fmtToken", () => {
+  it("keeps tiny amounts readable", () => expect(fmtToken(1n, "WBTC")).toBe("0.00000001"));
+  it("shows USDT with cents", () => expect(fmtToken(1_800_000n, "USDT")).toBe("1.80"));
+});
+
+describe("legText", () => {
+  it("shows what a sell gave and got", () => {
+    expect(legText(trade({ side: "sell", asset: "XAUT0", amountIn: "470", amountOut: "1800000", usd: 1.8 }))).toBe("Sold 0.00047 Gold (XAUt0) for 1.80 USDT");
+  });
+  it("shows what a buy paid and got", () => {
+    expect(legText(trade({ side: "buy", asset: "WBTC", amountIn: "1800000", amountOut: "720", usd: 1.8 }))).toBe("Bought 0.0000072 Bitcoin (WBTC) for 1.80 USDT");
+  });
+  it("has no ticker suffix for CELO", () => {
+    expect(legText(trade({ side: "sell", asset: "CELO", amountIn: "2400000000000000000", amountOut: "1200000", usd: 1.2 }))).toBe("Sold 2.4 CELO for 1.20 USDT");
+  });
+  it("keeps the USD wording when the amount out is unknown", () => {
+    expect(legText(trade({ side: "sell", asset: "XAUT0", amountIn: "470", amountOut: null, usd: 1.8 }))).toBe("Sold $1.80 of Gold");
   });
 });

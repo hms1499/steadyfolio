@@ -158,3 +158,20 @@ export function allowanceText(l: Portfolio["limits"]): { text: string; usedShare
   const used = Math.max(0, l.dailyNotionalUsd - l.remainingNotionalUsd);
   return { text: `${usd(used)} of ${usd(l.dailyNotionalUsd)} used · ${l.swapsLeft} of ${l.maxSwaps} swaps left`, usedShare: used / l.dailyNotionalUsd };
 }
+
+export const TICKER: Partial<Record<AssetId, string>> = { XAUT0: "XAUt0", WBTC: "WBTC", WETH: "WETH" };
+
+/** A raw token amount in whole tokens: USDT with cents, others up to 6 significant digits. */
+export function fmtToken(raw: bigint | string, asset: AssetId): string {
+  const n = Number(formatUnits(BigInt(raw), TOKENS[asset].decimals));
+  return asset === "USDT" ? n.toFixed(2) : n.toLocaleString("en-US", { maximumSignificantDigits: 6 });
+}
+
+/** One trade leg: what it gave and got once settled, else its USD size. Orders never have USDT as the asset. */
+export function legText(t: Trade): string {
+  const name = `${ASSET_LABEL[t.asset]}${TICKER[t.asset] ? ` (${TICKER[t.asset]})` : ""}`;
+  if (t.amountOut === null) return `${t.side === "sell" ? "Sold" : "Bought"} ${usd(t.usd)} of ${ASSET_LABEL[t.asset]}`;
+  return t.side === "sell"
+    ? `Sold ${fmtToken(t.amountIn, t.asset)} ${name} for ${fmtToken(t.amountOut, "USDT")} USDT`
+    : `Bought ${fmtToken(t.amountOut, t.asset)} ${name} for ${fmtToken(t.amountIn, "USDT")} USDT`;
+}
