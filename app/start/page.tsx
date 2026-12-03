@@ -2,7 +2,7 @@
 
 import type { PasskeySigner } from "@altananetwork/sdk";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { altana, saveWallet, useWallet } from "@/lib/altana/browser";
 import { setupDestination } from "@/lib/altana/browser-setup";
 import { Onboarding, PasskeySheet, errorText } from "../_components/shell";
@@ -14,6 +14,18 @@ export default function Home() {
   const wallet = useWallet();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A wallet that already finished setup opens its dashboard without a click; any other state keeps this page.
+  const [checked, setChecked] = useState<string | null>(null);
+  const checking = !!wallet && checked !== wallet.address;
+  useEffect(() => {
+    if (!wallet) return;
+    let alive = true;
+    const done = () => { if (alive) setChecked(wallet.address); };
+    setupDestination(wallet.address)
+      .then(to => { if (alive && to === "/dashboard") router.replace(to); else done(); })
+      .catch(done); // the Continue button retries and shows the error
+    return () => { alive = false; };
+  }, [wallet, router]);
 
   async function run(text: string, fn: () => Promise<{ address: `0x${string}`; signer: PasskeySigner }>) {
     setError(null);
@@ -54,8 +66,8 @@ export default function Home() {
       {error && <p className="error" role="alert">{error}</p>}
       {wallet ? (
         <div className="stack tight">
-          <button className="btn" type="button" disabled={!!busy} onClick={resume}>
-            <span>Continue with {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}</span><span aria-hidden="true">→</span>
+          <button className="btn" type="button" disabled={!!busy || checking} onClick={resume}>
+            <span>{checking ? "Opening your wallet…" : `Continue with ${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`}</span><span aria-hidden="true">→</span>
           </button>
           <button className="lnk" type="button" onClick={create}>Create a different wallet</button>
         </div>
