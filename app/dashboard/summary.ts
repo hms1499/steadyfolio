@@ -170,7 +170,7 @@ export function fmtToken(raw: bigint | string, asset: AssetId): string {
 /** One trade leg: what it gave and got once settled, else its USD size. Orders never have USDT as the asset. */
 export function legText(t: Trade): string {
   const name = `${ASSET_LABEL[t.asset]}${TICKER[t.asset] ? ` (${TICKER[t.asset]})` : ""}`;
-  if (t.amountOut === null) return `${t.side === "sell" ? "Sold" : "Bought"} ${usd(t.usd)} of ${ASSET_LABEL[t.asset]}`;
+  if (t.amountOut == null || t.amountIn == null) return `${t.side === "sell" ? "Sold" : "Bought"} ${usd(t.usd)} of ${ASSET_LABEL[t.asset]}`;
   return t.side === "sell"
     ? `Sold ${fmtToken(t.amountIn, t.asset)} ${name} for ${fmtToken(t.amountOut, "USDT")} USDT`
     : `Bought ${fmtToken(t.amountOut, t.asset)} ${name} for ${fmtToken(t.amountIn, "USDT")} USDT`;

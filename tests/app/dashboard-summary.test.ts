@@ -205,6 +205,9 @@ describe("legText", () => {
   it("has no ticker suffix for CELO", () => {
     expect(legText(trade({ side: "sell", asset: "CELO", amountIn: "2400000000000000000", amountOut: "1200000", usd: 1.2 }))).toBe("Sold 2.4 CELO for 1.20 USDT");
   });
+  it("keeps the USD wording when a row has no amounts at all", () => {
+    expect(legText(trade({ side: "buy", asset: "XAUT0", amountIn: undefined as never, amountOut: undefined as never, usd: 8 }))).toBe("Bought $8.00 of Gold");
+  });
   it("keeps the USD wording when the amount out is unknown", () => {
     expect(legText(trade({ side: "sell", asset: "XAUT0", amountIn: "470", amountOut: null, usd: 1.8 }))).toBe("Sold $1.80 of Gold");
   });
