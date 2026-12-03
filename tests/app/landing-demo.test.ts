@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRESETS } from "@/lib/config";
-import { driftedWeights, rebalanceSteps } from "@/app/_landing/demo";
+import { driftedWeights, gapText, rebalanceSteps } from "@/app/_landing/demo";
 
 const balanced = PRESETS.balanced;
 
@@ -33,5 +33,14 @@ describe("rebalanceSteps", () => {
     expect(s.outOfBand).toEqual(["XAUT0"]);
     expect(s.sells).toEqual(["WBTC", "WETH"]);
     expect(s.buys).toEqual(["XAUT0"]);
+  });
+});
+
+describe("gapText", () => {
+  it("signs a real gap and drops the sign when it rounds to zero", () => {
+    expect(gapText(2.84)).toBe("+2.8 pts");
+    expect(gapText(-1.6)).toBe("−1.6 pts");
+    expect(gapText(0)).toBe("0.0 pts");
+    expect(gapText(-0.04)).toBe("0.0 pts");
   });
 });

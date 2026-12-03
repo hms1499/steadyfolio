@@ -30,3 +30,6 @@ export function rebalanceSteps(t: Targets, w: Weights) {
     afterSells,
   };
 }
+
+/** A weight gap in points, one decimal; one that rounds to zero carries no sign ("0.0 pts", never "+0.0" or "−0.0"). */
+export const gapText = (g: number) => { const d = Math.abs(g).toFixed(1); return `${d === "0.0" ? "" : g > 0 ? "+" : "−"}${d} pts`; };

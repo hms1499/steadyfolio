@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import { ASSETS, PRESETS, RULES, type AssetId, type PresetId } from "@/lib/config";
 import { bandBps } from "@/lib/rebalance/weights";
-import { driftedWeights, rebalanceSteps, type Weights } from "./demo";
+import { driftedWeights, gapText, rebalanceSteps, type Weights } from "./demo";
 
 type Phase = "idle" | "drift" | "manual" | "swap1" | "swap2" | "settled";
 type State = { preset: PresetId; move: number; phase: Phase; touched: boolean };
@@ -121,7 +121,7 @@ export default function RebalanceDemo() {
                   <span className="sf-sr">{out ? "Outside" : "Inside"} its band of {b} points</span>
                   <span className="sf-zone" /><span className="sf-track" /><span className="sf-dot" />
                 </td>
-                <td className="sf-gap">{onTarget ? "" : `${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(1)} pts`}<span>target {T[a] / 100}%</span></td>
+                <td className="sf-gap">{onTarget ? "" : gapText(g)}<span>target {T[a] / 100}%</span></td>
               </tr>
             );
           })}

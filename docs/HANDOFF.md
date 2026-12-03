@@ -37,6 +37,10 @@ From an Impeccable critique (23/40; archive `.impeccable/critique/`, git-ignored
 
 Ghost and danger buttons lost their text on hover (the base `.btn:hover` color `--on-spot` outranked `.btn.ghost`); fixed, checked with computed styles in Chromium. Added hover borders on preset options and text links, and a 0.3 s fade-in on `.dash` (off under reduced motion). Dashboard edges now match its header at every width: both use `max(var(--gutter), (100% - 1400px) / 2)` like the landing page (was a centered 1200 px box, 120 px inside the logo at 1440). The `.top:has(+ .page.wide)` rule must stay its own rule: inside a selector list with `.page.wide` the build dropped it. Skipped on purpose: framer-motion, a command palette and animated counters (new dependency, five routes, no live-updating values).
 
+### Landing unslop polish (2026-12-03, committed, not deployed)
+
+Polish pass (unslop skill, light slop): headings 800 → 600 and buttons/h3 700 → 600 (hierarchy from size), trailing periods dropped from headlines, "Questions, answered." → "Questions", the demo gap column reads "0.0 pts" instead of "+0.0" (`gapText` in `app/_landing/demo.ts`, tested), landing spacing on a 4px grid, the live-proof row on a hairline border, and step vignettes 1–2 show a faint resting state instead of empty boxes. The serif italic "Stay steady" stays (user decision 2026-12-03). Checked on `next dev` at 1440 and 390 px: no overflow, no console errors. A stale `next dev` from 2 Dec on port 3123 serves an old landing with a broken CSS chunk; it was left running.
+
 ### Landing critique, second pass (2026-12-03, deployed with `821e019`)
 
 Re-critique scored 26/36 (from 24/36). Fixed:

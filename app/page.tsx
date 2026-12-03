@@ -58,7 +58,7 @@ export default function Landing() {
       <main id="top">
         <section className="sf-hero" aria-labelledby="headline">
           <div>
-            <h1 id="headline">Pick your mix.<br /><em>Stay steady.</em></h1>
+            <h1 id="headline">Pick your mix<br /><em>Stay steady</em></h1>
             <p className="sf-lead">Pick one of three mixes of USDT, gold, BTC and ETH. An agent rebalances your portfolio back to it, inside your own passkey wallet on Celo, and only through a guard contract that enforces your limits.</p>
             <div className="sf-actions">
               <Link href="/start" className="sf-primary">Set up your wallet</Link>
@@ -75,13 +75,13 @@ export default function Landing() {
         </section>
 
         <section id="how" className="sf-section" aria-labelledby="how-title">
-          <h2 id="how-title">Four steps, then it runs on its own.</h2>
+          <h2 id="how-title">Four steps, then it runs on its own</h2>
           <p className="sf-intro">You choose the mix and the limits once. After that the agent checks your portfolio and trades only when an asset drifts more than {threshold} percentage points from its target, or a quarter of the target if that is smaller. At most once an hour.</p>
           <HowItWorks steps={steps} />
         </section>
 
         <section id="control" className="sf-section" aria-labelledby="control-title">
-          <h2 id="control-title">Your money never leaves your wallet.</h2>
+          <h2 id="control-title">Your money never leaves your wallet</h2>
           <p className="sf-intro">The agent gets one permission: ask the guard for a swap. The guard checks it against your rules before anything moves.</p>
           <div className="sf-flow">
             <div className="sf-node"><span>You</span><h3>Your passkey</h3><p>Signs the setup and owns the wallet. Nobody else can.</p></div>
@@ -98,7 +98,7 @@ export default function Landing() {
         </section>
 
         <section id="faq" className="sf-section" aria-labelledby="faq-title">
-          <h2 id="faq-title">Questions, answered.</h2>
+          <h2 id="faq-title">Questions</h2>
           <div className="sf-faq">
             {faq.map(([q, a], i) => <details key={q} open={i === 0}><summary>{q}</summary>{typeof a === "string" ? <p>{a}</p> : a}</details>)}
           </div>
@@ -107,7 +107,7 @@ export default function Landing() {
 
       <section className="sf-cta" aria-labelledby="cta-title">
         <div>
-          <h2 id="cta-title">Pick your mix once.</h2>
+          <h2 id="cta-title">Pick your mix once</h2>
           <p>Experimental and unaudited, so start small. Revoke any time. Portfolio values can fall; returns are not guaranteed.</p>
         </div>
         <Link href="/start" className="sf-primary sf-light">Set up your wallet</Link>
