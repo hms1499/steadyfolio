@@ -41,7 +41,7 @@ export default function Home() {
   return (
     <Onboarding step={1}>
       <span className="eyebrow">01 / Create wallet</span>
-      <h1 className="h">Set your mix.<br />Stay steady.</h1>
+      <h1 className="h">Create your passkey wallet</h1>
       <p>An agent that rebalances your USDT · gold · BTC · ETH portfolio inside your own passkey wallet on Celo.</p>
       <div className="card">
         <div className="row start"><span className="eyebrow">[01]</span><span>Funds stay in your wallet. The agent can&apos;t withdraw them.</span></div>

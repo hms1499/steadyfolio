@@ -9,7 +9,7 @@ type Phase = "idle" | "drift" | "manual" | "swap1" | "swap2" | "settled";
 type State = { preset: PresetId; move: number; phase: Phase; touched: boolean };
 
 const names: Record<PresetId, string> = { defensive: "Defensive", balanced: "Balanced", growth: "Growth" };
-const colors: Record<AssetId, string> = { USDT: "#373a35", XAUT0: "#d9a441", WBTC: "#b8642b", WETH: "#5b6b8c", CELO: "#005fb0" };
+const colors: Record<AssetId, string> = { USDT: "var(--usdt)", XAUT0: "#d9a441", WBTC: "#b8642b", WETH: "#5b6b8c", CELO: "#005fb0" };
 const labels: Record<AssetId, string> = { USDT: "USDT", XAUT0: "Gold", WBTC: "BTC", WETH: "ETH", CELO: "CELO" };
 const AUTO_MOVE = 35; // the gold rally the example plays: enough to push Balanced gold past its 5-point band
 
@@ -37,7 +37,7 @@ export default function RebalanceDemo() {
   const seq = (steps: [number, Partial<State>][]) => { clear(); timers.current = steps.map(([ms, p]) => window.setTimeout(() => patch(p), ms)); };
   const play = () => reduce.current
     ? (clear(), patch({ phase: "manual", move: AUTO_MOVE }))
-    : seq([[0, { phase: "idle", move: 0 }], [800, { phase: "drift", move: AUTO_MOVE }], [2700, { phase: "swap1" }], [4000, { phase: "swap2" }], [5300, { phase: "settled", move: 0 }]]);
+    : seq([[0, { phase: "idle", move: 0 }], [1500, { phase: "drift", move: AUTO_MOVE }], [3400, { phase: "swap1" }], [4700, { phase: "swap2" }], [6000, { phase: "settled", move: 0 }]]);
   const rebalance = () => reduce.current
     ? (clear(), patch({ phase: "settled", move: 0 }))
     : seq([[0, { phase: "swap1" }], [1300, { phase: "swap2" }], [2600, { phase: "settled", move: 0 }]]);
@@ -96,9 +96,8 @@ export default function RebalanceDemo() {
             <button type="button" key={id} aria-pressed={s.preset === id} onClick={() => { clear(); patch({ preset: id, phase: "idle", move: 0, touched: true }); }}>{names[id]}</button>)}
         </div>
       </div>
+      <p id="demo-status" className="sf-status" aria-live={s.touched ? "polite" : "off"}>{status}</p>
       <div className="sf-stage" data-phase={s.phase} aria-hidden="true">
-        {s.move !== 0 && s.phase !== "settled" && <span className="sf-chip">Gold price {mv}</span>}
-        {s.phase === "settled" && <span className="sf-chip sf-ok">Back on target</span>}
         <div className="sf-stack">
           {ASSETS.map((a, i) => (
             <div className="sf-plate" key={a} style={{ "--depth": `${W[a] / 100 * THICK}%`, "--rise": `${r[i]}%`, "--asset": colors[a], zIndex: ASSETS.length - i } as CSSProperties}>
@@ -134,12 +133,11 @@ export default function RebalanceDemo() {
           <input id="gold-move" type="range" min={-40} max={40} step={5} value={s.move} aria-describedby="demo-status"
             onChange={e => { const v = Number(e.target.value); clear(); patch({ move: v, phase: v === 0 ? "idle" : "manual", touched: true }); }} />
         </div>
-        <button type="button" className="sf-button" disabled={busy || (manual && outOfBand.length === 0)}
+        <button type="button" className="sf-button" data-busy={busy || undefined} disabled={busy || (manual && outOfBand.length === 0)}
           onClick={() => manual ? rebalance() : play()}>
-          {manual ? "Rebalance now" : busy ? "Rebalancing" : "Replay the example"}
+          {busy ? "Playing the example" : !manual ? "Replay the example" : outOfBand.length ? "Show the rebalance" : "Nothing to rebalance"}
         </button>
       </div>
-      <p id="demo-status" className="sf-status" aria-live={s.touched ? "polite" : "off"}>{status}</p>
     </section>
   );
 }

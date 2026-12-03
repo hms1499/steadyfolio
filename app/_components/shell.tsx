@@ -1,14 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
-import { RULES } from "@/lib/config";
-
-const STEPS = [
-  { href: "/start", title: "Create wallet", sub: "Passkey, no seed phrase" },
-  { href: "/deposit", title: "Deposit", sub: "USDT + a little CELO" },
-  { href: "/plan", title: "Choose a portfolio", sub: "Three presets" },
-  { href: "/approve", title: "Grant agent access", sub: "Two passkey confirmations" },
-];
+import { formatUnits } from "viem";
+import { ONBOARDING_CELO, RULES } from "@/lib/config";
+import { STEPS } from "./steps";
 
 export function TopBar({ right }: { right?: ReactNode }) {
   return (
@@ -48,7 +43,7 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
           <div className="card">
             <div className="bar"><span className="micro">What you need</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>At least 30 USDT, on the Celo network</span></div>
-            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>About 20 CELO for one-time setup fees</span></div>
+            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>About {formatUnits(ONBOARDING_CELO, 18)} CELO for one-time setup fees</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>Face ID, Touch ID or Windows Hello</span></div>
           </div>
           <p className="muted" style={{ fontSize: 12 }}>Non-custodial: your funds never leave your own wallet. No returns are promised.</p>

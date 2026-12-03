@@ -2,7 +2,7 @@
 :root {
   --bg: #e9e1cd; --fg: #322e25; --card: #eee7d6; --surface: #e1d7c0; --pop: #f4eddd; --muted-bg: #dcd2ba;
   --line: #bdb199; --muted: #655d4f; --spot: #005aa8; --on-spot: #fff7e9; --danger: #a82c20; --banner: #0667dc;
-  --gold: #d9a441; --btc: #b8642b; --eth: #5b6b8c;
+  --usdt: #373a35; --gold: #d9a441; --btc: #b8642b; --eth: #5b6b8c;
   --mono: var(--font-plex), ui-monospace, monospace;
   --display: Arial, Helvetica, sans-serif; /* headings and preset names */
   --pixel: var(--font-pixel), var(--mono);
@@ -10,7 +10,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #161a15; --fg: #e7dfca; --card: #1c211a; --surface: #20261e; --pop: #252c22; --muted-bg: #2a3127;
-    --line: #4a4f41; --muted: #a89f8c; --spot: #0091fd; --on-spot: #0b0e0a; --danger: #ef6b5c; }
+    --line: #4a4f41; --muted: #a89f8c; --spot: #0091fd; --on-spot: #0b0e0a; --danger: #ef6b5c; --usdt: #8c9283; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }

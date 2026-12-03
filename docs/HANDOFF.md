@@ -37,6 +37,19 @@ From an Impeccable critique (23/40; archive `.impeccable/critique/`, git-ignored
 
 Ghost and danger buttons lost their text on hover (the base `.btn:hover` color `--on-spot` outranked `.btn.ghost`); fixed, checked with computed styles in Chromium. Added hover borders on preset options and text links, and a 0.3 s fade-in on `.dash` (off under reduced motion). Dashboard edges now match its header at every width: both use `max(var(--gutter), (100% - 1400px) / 2)` like the landing page (was a centered 1200 px box, 120 px inside the logo at 1440). The `.top:has(+ .page.wide)` rule must stay its own rule: inside a selector list with `.page.wide` the build dropped it. Skipped on purpose: framer-motion, a command palette and animated counters (new dependency, five routes, no live-updating values).
 
+### Landing critique fixes (2026-12-03, committed, not deployed)
+
+Impeccable critique of `/` scored 24/36 (#7 n/a; archive `.impeccable/critique/`, git-ignored). Fixed:
+- "How it works" now uses the app's own step titles and order (`app/_components/steps.ts`, shared with the onboarding rail): create wallet, deposit (USDT "on the Celo network"), choose a portfolio, grant access. The drift rule moved into the section intro.
+- `/start` says "About 19 CELO" from `ONBOARDING_CELO` (was "About 20") and its h1 is "Create your passkey wallet", no longer a second hero.
+- FAQ adds "What does it cost?" (≈17 CELO setup, ≈1 cent USDT relay fee per rebalance, Uniswap pool fee, 0.3% on the gold pool) and "What if I lose my phone?" (synced passkey).
+- Live proof under the hero (`app/_landing/live-proof.tsx`): count of confirmed rebalance batches across all wallets and a Celoscan link to the newest, from `repo.lastRebalance()`. `'use cache'` + `cacheLife("minutes")`, so `/` stays prerendered and refreshes every minute; hidden when the DB is unreachable (local builds have no `DATABASE_URL`) or there is no trade yet. Never shows a wallet address, though the tx page on Celoscan does.
+- Demo: narration sits under the demo header (always above the fold on desktop), the chip is gone, the button reads "Playing the example" (dashed, not greyed) during autoplay and "Nothing to rebalance" when the drift is in band; autoplay starts after 1.5 s.
+- `--usdt` colour token (dark: `#8c9283`); USDT was invisible on the dark card.
+- Below 980px the agent card sits above the guard with a "can only call" label.
+- Kickers removed, `text-wrap` balance/pretty, 44px nav/footer link targets, trust bullets aligned to the first line, CTA-band focus ring in the page colour.
+- Not added: "Can I withdraw without your site?" — the repo does not establish a way, and passkeys are bound to the hostname. Steadyfolio's own fee (if any) is not stated anywhere; the cost FAQ does not mention it.
+
 ### Dashboard audit fixes (2026-12-03, `bc0265b`..`d5c83db`, deployed to production)
 
 Impeccable audit scored 16/20 (archive `.impeccable/audit/`, git-ignored). Fixed: sub-cent fees read "under $0.01" (`feeText` in `lib/notify/messages.ts`, also in trade notices); each owner-action part keeps a visually hidden `role="status"` region mounted; PasskeySheet takes focus while open and returns it to its trigger (remembered on `focusin`, because the trigger is disabled in the same render and Chrome drops its focus first); address/amount errors use `aria-describedby`/`aria-invalid`; the Agent card's Renew button is phone-only (`.phone-only`); `.fine` replaces inline 12 px sizes; `--display` holds the Arial stack; `.lnk` is a text underline; STOPPED chip is neutral; polling skips hidden tabs. Checked on a local production build with mocked APIs at 1440/390 px (running, due, paused, stopped): no overflow, no console errors, detector 0 findings except the known stopped-desktop column-height warning. A local build without `NEXT_PUBLIC_ATTRIBUTION_CODE` refuses owner batches before the passkey sheet opens. 283 Vitest tests passed, lint clean, build passed.
