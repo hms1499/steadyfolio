@@ -6,6 +6,7 @@ import { useState } from "react";
 import { altana, saveWallet, useWallet } from "@/lib/altana/browser";
 import { setupDestination } from "@/lib/altana/browser-setup";
 import { Onboarding, PasskeySheet, errorText } from "../_components/shell";
+import { FORWARD } from "../_components/page-transition";
 
 // 10.1 Create wallet
 export default function Home() {
@@ -20,7 +21,7 @@ export default function Home() {
     try {
       const r = await fn();
       saveWallet({ address: r.address, credential: r.signer.credential });
-      router.push(await setupDestination(r.address));
+      router.push(await setupDestination(r.address), { transitionTypes: FORWARD });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -31,7 +32,7 @@ export default function Home() {
     if (!wallet) return;
     setBusy("Checking your wallet setup.");
     setError(null);
-    try { router.push(await setupDestination(wallet.address)); }
+    try { router.push(await setupDestination(wallet.address), { transitionTypes: FORWARD }); }
     catch (e) { setError(errorText(e)); }
     finally { setBusy(null); }
   }

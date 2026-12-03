@@ -12,6 +12,7 @@ import { TopBar } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
 import { accessNotice, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, whyText, type Portfolio } from "./summary";
+import { FORWARD } from "../_components/page-transition";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
 const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["agent", "Agent"]] as const;
@@ -73,7 +74,7 @@ export default function Dashboard() {
         {error && (error.status === 401 || error.status === 404 ? (
           <div className="card pad stack tight">
             <p>{error.status === 401 ? "This browser is not signed in to a Steadyfolio portfolio." : "No portfolio for this wallet yet."}</p>
-            <Link href="/start" className="lnk">Start or continue setup</Link>
+            <Link href="/start" className="lnk" transitionTypes={FORWARD}>Start or continue setup</Link>
           </div>
         ) : <p className="error" role="alert">{error.text}</p>)}
         {!data && !error && <div className="card"><div className="loader" /><p className="pad muted">Reading your portfolio…</p></div>}

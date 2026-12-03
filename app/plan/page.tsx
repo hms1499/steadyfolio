@@ -7,6 +7,7 @@ import { ASSETS, PRESETS, RULES, type PresetId } from "@/lib/config";
 import { ASSET_COLOR, ASSET_LABEL, useHoldings } from "../_components/data";
 import { Onboarding } from "../_components/shell";
 import { FirstRebalance } from "./preview";
+import { FORWARD } from "../_components/page-transition";
 
 const INFO: Record<PresetId, { name: string; desc: string }> = {
   defensive: { name: "Defensive", desc: "Mostly USDT, the smallest swings." },
@@ -73,7 +74,7 @@ export default function Plan() {
         <p className="muted">The agent trades when a holding drifts more than {RULES.driftBps / 100} points from its target (2.5 for a 10% holding), at most once an hour, within your daily limit. XAUt0: 1 token ≈ 1 troy ounce. WBTC and WETH are bridged by the Celo native bridge and swing much more than gold.</p>
       </details>
       {!choice && <p className="muted" style={{ fontSize: 12, textAlign: "center" }}>Pick a portfolio to continue.</p>}
-      <button className="btn" type="button" disabled={!choice} onClick={() => { savePreset(choice!); router.push("/approve"); }}>
+      <button className="btn" type="button" disabled={!choice} onClick={() => { savePreset(choice!); router.push("/approve", { transitionTypes: FORWARD }); }}>
         <span>{choice ? `Continue with ${INFO[choice].name}` : "Continue"}</span><span aria-hidden="true">→</span>
       </button>
     </Onboarding>

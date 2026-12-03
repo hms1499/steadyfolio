@@ -11,6 +11,7 @@ import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type Pr
 import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
 import { moveBlocker } from "./summary";
+import { FORWARD } from "../_components/page-transition";
 
 type Hex = `0x${string}`;
 type WithdrawPlan = { guard: Hex; usdt: Hex; transferUsdtRaw: string; sells: { path: Hex; amountIn: string; minOut: string; deadline: string }[] };
@@ -149,7 +150,7 @@ export function OwnerActions(p: {
     const blocked = moveBlocker(celoRaw);
     if (blocked) throw new Error(blocked);
     await revokeAccess(false); // the new setup's single owner batch also clears the v1 approvals
-    router.push("/plan");
+    router.push("/plan", { transitionTypes: FORWARD });
   });
 
   const copy = async () => { await navigator.clipboard.writeText(p.wallet.address); setCopied(true); };
@@ -169,7 +170,7 @@ export function OwnerActions(p: {
       {announce}{feedback}
       {stopped ? <>
         <p className="fine">Start again picks a mix and grants new access. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first.</p>
-        <Link className="btn compact" href="/plan"><span>Start again</span><span aria-hidden="true">→</span></Link>
+        <Link className="btn compact" href="/plan" transitionTypes={FORWARD}><span>Start again</span><span aria-hidden="true">→</span></Link>
       </> : p.legacy ? <>
         <p className="fine">The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving revokes the agent on the old guard (one passkey confirmation), then you pick a mix and grant access again in two confirmations; the second one also clears the old guard&apos;s approvals. Granting pays about 8.5 CELO, and setup needs 19 CELO in your wallet first. Your funds stay in your wallet throughout.</p>
         {go("Move to the new mix", move)}

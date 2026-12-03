@@ -5,6 +5,7 @@ import { formatUnits } from "viem";
 import { ASSETS, ONBOARDING_CELO, PRESETS, RULES, type PresetId } from "@/lib/config";
 import { STEPS } from "./_components/steps";
 import ThemeToggle from "./_components/theme-toggle";
+import { FORWARD } from "./_components/page-transition";
 import LiveProof from "./_landing/live-proof";
 import RebalanceDemo from "./_landing/rebalance-demo";
 import HowItWorks from "./_landing/how-it-works";
@@ -75,7 +76,7 @@ function Head({ id, n, label, title, accent, aside }: { id: string; n: string; l
 export default function Landing() {
   return (
     <div className="sf-page">
-      <header className="sf-header sf-in">
+      <header className="sf-header sf-in" style={{ viewTransitionName: "site-header" }}>
         <a className="sf-brand" href="#top" aria-label="Steadyfolio home">
           <Image src="/steadyfolio-mark.svg" width={32} height={32} alt="" />STEADYFOLIO<span className="sf-sub">on Celo</span>
         </a>
@@ -85,7 +86,7 @@ export default function Landing() {
           <a href="#guard">Guard</a>
           <a href="#faq">Questions</a>
         </nav>
-        <div className="sf-headRight"><ThemeToggle /><Link className="sf-primary sf-sm" href="/start">Open app</Link></div>
+        <div className="sf-headRight"><ThemeToggle /><Link className="sf-primary sf-sm" href="/start" transitionTypes={FORWARD}>Open app</Link></div>
       </header>
 
       <main id="top">
@@ -99,7 +100,7 @@ export default function Landing() {
             <p>Pick one of three mixes of USDT, gold, BTC and ETH. An agent rebalances your portfolio back to it, inside your own passkey wallet on Celo, and only through a guard contract that enforces your limits.</p>
             <div className="sf-actions">
               <a href="#how">How it works</a>
-              <Link href="/start" className="sf-primary">Set up your wallet</Link>
+              <Link href="/start" className="sf-primary" transitionTypes={FORWARD}>Set up your wallet</Link>
             </div>
           </div>
         </section>
@@ -187,7 +188,7 @@ export default function Landing() {
           <h2 id="cta-title" className="sf-h2">Pick your mix<br /><span>once</span></h2>
           <p>Experimental and unaudited, so start small. Revoke any time. Portfolio values can fall; returns are not guaranteed.</p>
         </div>
-        <Link href="/start" className="sf-primary">Set up your wallet</Link>
+        <Link href="/start" className="sf-primary" transitionTypes={FORWARD}>Set up your wallet</Link>
       </section>
       <footer className="sf-footer sf-in">
         <a className="sf-brand" href="#top"><Image src="/steadyfolio-mark.svg" width={28} height={28} alt="" />STEADYFOLIO</a>

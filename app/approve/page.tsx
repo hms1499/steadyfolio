@@ -8,6 +8,7 @@ import { awaitingConfirmation, changeSetup, getBrowserSetup, type BrowserSetup }
 import { PRESETS, RULES } from "@/lib/config";
 import { depositOk, useHoldings, usd } from "../_components/data";
 import { Onboarding, PasskeySheet, errorText } from "../_components/shell";
+import { BACK, FORWARD } from "../_components/page-transition";
 
 // 10.4 Permission review, grant, activate
 export default function Approve() {
@@ -64,7 +65,7 @@ export default function Approve() {
     try {
       const destination = await changeSetup(wallet, preset, removing, setBusy);
       if (removing && destination === "/start") setRemoved(true);
-      else router.replace(destination);
+      else router.replace(destination, { transitionTypes: FORWARD });
     }
     catch (e) {
       const text = errorText(e);
@@ -87,7 +88,7 @@ export default function Approve() {
     <Onboarding step={4}>
       <h1 className="h">Setup access removed</h1>
       <p role="status">The session and guard approvals for this setup have been cleared. Your assets remain in your wallet.</p>
-      <Link className="btn" href="/start">Back to wallet</Link>
+      <Link className="btn" href="/start" transitionTypes={BACK}>Back to wallet</Link>
     </Onboarding>
   );
   return (

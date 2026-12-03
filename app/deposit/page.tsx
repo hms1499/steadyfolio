@@ -8,6 +8,7 @@ import { useWallet } from "@/lib/altana/browser";
 import { RULES } from "@/lib/config";
 import { amount, depositOk, usd, useHoldings } from "../_components/data";
 import { Onboarding } from "../_components/shell";
+import { FORWARD } from "../_components/page-transition";
 
 // 10.2 Deposit
 export default function Deposit() {
@@ -52,7 +53,7 @@ export default function Deposit() {
         <div className="row"><span>CELO ≥ 19</span><span className="inline">{amount(data, "CELO").toFixed(3)}<span className={`chip ${celoOk ? "ok" : ""}`}>{celoOk ? "OK" : "WAITING"}</span></span></div>
       </div>
       {error && <p className="error" role="alert">Could not read balances: {error}. Retrying.</p>}
-      <button className="btn" type="button" disabled={!valueOk || !celoOk} onClick={() => router.push("/plan")}>
+      <button className="btn" type="button" disabled={!valueOk || !celoOk} onClick={() => router.push("/plan", { transitionTypes: FORWARD })}>
         <span>Continue</span><span aria-hidden="true">→</span>
       </button>
     </Onboarding>

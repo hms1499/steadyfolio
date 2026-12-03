@@ -5,11 +5,12 @@ import { formatUnits } from "viem";
 import { ONBOARDING_CELO, RULES } from "@/lib/config";
 import { STEPS } from "./steps";
 import ThemeToggle from "./theme-toggle";
+import { BACK } from "./page-transition";
 
 export function TopBar({ right }: { right?: ReactNode }) {
   return (
-    <header className="top">
-      <Link href="/" className="logo" aria-label="Steadyfolio home">
+    <header className="top" style={{ viewTransitionName: "site-header" }}>
+      <Link href="/" className="logo" aria-label="Steadyfolio home" transitionTypes={BACK}>
         <Image src="/steadyfolio-mark.svg" width={32} height={32} alt="" />
         <b>STEADYFOLIO</b>
       </Link>
@@ -27,7 +28,7 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
       <TopBar right={<span className="eyebrow">[ 0{step} / 04 ]</span>} />
       <div className="segs" aria-hidden="true">{STEPS.map((s, i) => <span key={s.href} className={i < step ? "on" : ""} />)}</div>
       <div className="onb">
-        <aside className="rail">
+        <aside className="rail" style={{ viewTransitionName: "onb-rail" }}>
           <div>
             <span className="eyebrow">Set up · 4 steps · about 3 min</span>
             <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>You can go back to any finished step.</p>
@@ -37,7 +38,7 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
               const n = i + 1;
               const body = (<><span className="n">{n < step ? "✓" : `0${n}`}</span><span><b style={{ fontWeight: 600 }}>{s.title}</b><br /><span style={{ fontSize: 12 }}>{s.sub}</span></span></>);
               return n < step
-                ? <Link key={s.href} href={s.href} className="step done" style={{ textDecoration: "none" }}>{body}</Link>
+                ? <Link key={s.href} href={s.href} className="step done" style={{ textDecoration: "none" }} transitionTypes={BACK}>{body}</Link>
                 : <div key={s.href} className="step" aria-current={n === step ? "step" : undefined}>{body}</div>;
             })}
           </nav>
@@ -50,7 +51,7 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
           <p className="muted" style={{ fontSize: 12 }}>Non-custodial: your funds never leave your own wallet. No returns are promised.</p>
         </aside>
         <main className={wide ? "page stack onb-wide" : "page stack"}>
-          <div><Link href={prev.href} className="back"><span aria-hidden="true">←</span>Back</Link></div>
+          <div><Link href={prev.href} className="back" transitionTypes={BACK}><span aria-hidden="true">←</span>Back</Link></div>
           {children}
         </main>
       </div>

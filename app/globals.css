@@ -170,3 +170,19 @@ h2.micro { margin: 0; font-weight: 400; }
 .pv-days li { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 10px; }
 .pv-when, .pv-line { display: flex; justify-content: space-between; gap: 12px; }
 .pv-after { border-top: 1px solid var(--line); padding-top: 10px; }
+
+/* Page transitions (app/_components/page-transition.tsx): content slides by navigation direction, the header and
+   step rail stay put. Old content leaves fast, new content arrives a little later and slower. */
+::view-transition { pointer-events: none; }
+::view-transition-old(.nav-forward) { --vt-x: -48px; animation: 150ms ease-in both vt-fade reverse, 360ms cubic-bezier(.2, .8, .2, 1) both vt-slide reverse; }
+::view-transition-new(.nav-forward) { --vt-x: 48px; animation: 210ms ease-out 120ms both vt-fade, 360ms cubic-bezier(.2, .8, .2, 1) both vt-slide; }
+::view-transition-old(.nav-back) { --vt-x: 48px; animation: 150ms ease-in both vt-fade reverse, 360ms cubic-bezier(.2, .8, .2, 1) both vt-slide reverse; }
+::view-transition-new(.nav-back) { --vt-x: -48px; animation: 210ms ease-out 120ms both vt-fade, 360ms cubic-bezier(.2, .8, .2, 1) both vt-slide; }
+::view-transition-group(site-header), ::view-transition-group(onb-rail) { animation: none; z-index: 100; }
+::view-transition-old(site-header), ::view-transition-old(onb-rail) { display: none; }
+::view-transition-new(site-header), ::view-transition-new(onb-rail) { animation: none; }
+@keyframes vt-fade { from { opacity: 0; } }
+@keyframes vt-slide { from { translate: var(--vt-x) 0; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
+}
