@@ -162,7 +162,7 @@ export default function Dashboard() {
 
               <section id="activity" className={sec("activity")} aria-label="Activity">
                 <div className="card">
-                  <div className="bar"><h2><b>&gt;_</b> activity</h2><span className="micro">{groups.length} {groups.length === 1 ? "rebalance" : "rebalances"}</span></div>
+                  <div className="bar"><h2><b>&gt;_</b> activity</h2><span className="micro">{groups.length} {groups.length === 1 ? "rebalance" : "rebalances"}{data.feesUsd > 0 ? ` · fees ${feeText(data.feesUsd)}` : ""}</span></div>
                   {groups.length === 0 && <p className="pad muted">No trades yet. The agent checks every 15 minutes; the first trade buys your target mix.</p>}
                   {/* shortcut: trade notices repeat the trade rows (they carry the tx link); add a kind column if more notice types appear */}
                   {data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")).map((n) => (
@@ -183,6 +183,7 @@ export default function Dashboard() {
                       {g.txHash && <a className="lnk" href={`https://celoscan.io/tx/${g.txHash}`} target="_blank" rel="noreferrer">View on Celoscan ↗</a>}
                     </div>
                   ))}
+                  {groups.length > 0 && <p className="pad muted fine">Network fees are paid in USDT from your wallet. Each access grant also paid Altana about 8.5 CELO, not included here.</p>}
                 </div>
               </section>
             </div>
