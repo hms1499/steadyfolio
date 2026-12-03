@@ -25,7 +25,7 @@ function WalletRow({ w, current, disabled, onOpen }: { w: StoredWallet; current:
   );
 }
 
-/** 10.1 Create wallet, or open one of the wallets this browser already knows. `pick` (the /wallets route) never opens
+/** 10.1 Create wallet, or open the current wallet (others come back through their passkey). `pick` (the /wallets route) never opens
  * the current wallet by itself: separate routes, because the router keeps a visited page's state in a hidden Activity. */
 export function StartPage({ pick = false }: { pick?: boolean }) {
   const router = useRouter();
@@ -79,16 +79,15 @@ export function StartPage({ pick = false }: { pick?: boolean }) {
   const recover = () => run("Pick the Steadyfolio passkey you saved before.", () => altana().recoverFromPasskey());
   const idle = !busy && !opening && !checking;
 
-  if (wallets?.length) return (
+  // Only the current wallet is shown (several at once confused users); another wallet comes back through its passkey.
+  if (wallet) return (
     <Onboarding step={1}>
       <span className="eyebrow">01 / Wallet</span>
-      <h1 className="h">Your wallets</h1>
-      <p>Each wallet has its own passkey and portfolio. Open one to check it, add money or withdraw.</p>
+      <h1 className="h">Your wallet</h1>
+      <p>Open it to check your portfolio, add money or withdraw. To use another wallet, add it with its passkey or create a new one.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="wallets" aria-label="Wallets on this browser">
-        {wallets.map(w => (
-          <WalletRow key={w.address} w={w} current={w.address === wallet?.address} disabled={!idle} onOpen={() => open(w)} />
-        ))}
+      <div className="wallets">
+        <WalletRow w={wallet} current disabled={!idle} onOpen={() => open(wallet)} />
       </div>
       {(checking || opening) && <p className="muted" role="status">Opening your wallet…</p>}
       <div className="stack tight">
@@ -97,7 +96,7 @@ export function StartPage({ pick = false }: { pick?: boolean }) {
         </button>
         <button className="lnk" type="button" disabled={!idle} onClick={recover}>Add a wallet you already have</button>
       </div>
-      <p className="micro">Wallets used on this browser · Celo mainnet · Altana passkey wallet</p>
+      <p className="micro">Celo mainnet · Altana passkey wallet</p>
       <PasskeySheet text={busy} />
     </Onboarding>
   );

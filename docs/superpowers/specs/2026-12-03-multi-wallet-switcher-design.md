@@ -37,3 +37,8 @@ Removing a wallet from the list. Showing several portfolios at once.
 - New passkeys are named `Steadyfolio · <date>`; existing passkeys keep their name.
 
 **Builder's calls.** List order is creation order; values poll once a minute.
+
+**Revision (2026-12-03, user decision after testing).** Showing every stored wallet confused users, so `/start` and
+`/wallets` show only the current wallet. Another wallet comes back through "Add a wallet you already have" (its
+passkey) or a new one is created. The stored list stays: it lets a listed wallet that never made a transaction (which
+the SDK cannot recover from its passkey) still be opened.
