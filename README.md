@@ -8,6 +8,8 @@ Steadyfolio is an agent that keeps a USDT / gold (XAUt0) / BTC / ETH portfolio a
 
 XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical gold. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
 
+> **Status: pilot on Celo mainnet.** The guard contract has Foundry tests but **no third-party audit**. Use small amounts you can afford to lose.
+
 Built for [Agents Open for Business](https://www.loops.house/agents-open-for-business), track **Altana Smart Agentic Wallets**.
 
 | | |
@@ -93,12 +95,15 @@ Production has run since 2026-12-01; since 2026-12-02 cron-job.org calls the age
 | Wallet | What happened |
 |---|---|
 | [`0x45a0b495e0b8904C54caB9Ea4bfad551513eA686`](https://celoscan.io/address/0x45a0b495e0b8904C54caB9Ea4bfad551513eA686) (builder's own wallet, onboarded through the public app) | 2026-12-01: held 30.89 USDT and 8.10 CELO after onboarding fees, granted a guard-only session (daily cap $16.18, 24 swaps, expiry 2026-12-31). First rebalance [`0xf5302a2e…500e`](https://celoscan.io/tx/0xf5302a2e5cfc4bba5b3b052021a8a2653edfedc6b2a1f3383867c7b98344500e), one tagged batch (`altana` + `celo_400e6a5862d6`). |
-
 | [`0x45a0b495e0b8904C54caB9Ea4bfad551513eA686`](https://celoscan.io/address/0x45a0b495e0b8904C54caB9Ea4bfad551513eA686) (same wallet, moved to guard v2) | 2026-12-02: the dashboard's Move flow revoked the v1 session ([`0xd9cc…7d8e`](https://celoscan.io/tx/0xd9cc857d8db81d5cf2888164ef02f2db9b1fe89ae9b112644379902458d17d8e)), cleared v1 approvals and granted a v2 session; the agent on v1 stopped (tick `skipped/guard_limits`). First v2 rebalance [`0x12b7…a05f`](https://celoscan.io/tx/0x12b7527670c49f6680d65be89468b55b3bfa5b6ac455ee20498435126996a05f): sold excess CELO, bought WBTC and WETH, one tagged batch. |
 
 Independent pilot users will be added here as they onboard. The team never funds their wallets.
 
 ## Run it locally
+
+Prerequisites: Node.js 24 (tested on 24.21), Foundry (tested on forge 1.5.1), a Postgres database (Neon in production) and a Celo RPC URL.
+
+**There is no testnet mode.** A local app with a real `GUARD_ADDRESS` talks to Celo mainnet: a wallet onboarded on `localhost` holds real funds, and its passkey is bound to `localhost`. Keep `AGENT_PAUSED=true` unless you mean to trade. `npm test` needs none of this: it uses an in-memory Postgres and mocked chain calls; `tests/chain/reads.int.test.ts` reads mainnet only when `CELO_RPC_URL` is set.
 
 ```sh
 npm install
@@ -110,6 +115,29 @@ cd contracts && forge build && forge test
 ```
 
 `POST /api/tick` with `Authorization: Bearer $TICK_SECRET` runs one agent cycle. Production uses a cron-job.org job every 15 minutes; `.github/workflows/tick.yml` does the same once the `APP_URL` and `TICK_SECRET` repository secrets are set.
+
+## Deploy and operate
+
+Every step below that broadcasts on mainnet is run by a person, after a dry run.
+
+1. **Guard** (immutable; rule changes mean a new guard). Arguments live in `contracts/script/GuardV2Config.sol`.
+   ```sh
+   cd contracts
+   GUARDIAN_ADDRESS=0x… forge script script/Deploy.s.sol --fork-url $CELO_RPC_URL                   # dry run
+   GUARDIAN_ADDRESS=0x… forge script script/Deploy.s.sol --fork-url $CELO_RPC_URL --broadcast --verify --account <deployer>
+   forge script script/PrepareOracles.s.sol --fork-url $CELO_RPC_URL [--broadcast --account <signer>]  # grow each pool's TWAP history to 2000 observations
+   ```
+2. **App** on Vercel: set the variables from `.env.example` except `AGENT_OWNER_KEY` and `GUARDIAN_KEY`, which stay on the operator's machine. Apply migrations with `npx drizzle-kit migrate`. Deploy from a clean export of tracked files (`git archive`), so no local key or dotenv file is uploaded. Any environment that shares the production database (Preview here) must keep `AGENT_PAUSED=true`, or its tick would trade real portfolios.
+3. **Agent identity** (ERC-8004, once): `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app>` is a dry run; add `--send` to broadcast. Then set `AGENT_ID` on Vercel.
+4. **Scheduler:** `POST /api/tick` with `Authorization: Bearer $TICK_SECRET` every 15 minutes (cron-job.org in production; `.github/workflows/tick.yml` as a fallback).
+
+**Monitoring.** The tick posts to a team Telegram chat (`TEAM_TELEGRAM_BOT_TOKEN`, `TEAM_TELEGRAM_CHAT_ID`) when a portfolio fails repeatedly, a tick throws, or a trade attempt is still unresolved and needs a manual receipt check. Each tick also logs an `agent_tick` summary in the Vercel logs.
+
+**Incident response.**
+- Stop the agent everywhere: set `AGENT_PAUSED=true` and redeploy. No new rebalances go out; user funds stay where they are.
+- Stop swaps on-chain, even from a leaked session key: the guardian (`GUARDIAN_KEY`) calls `pause()` on the guard; `unpause()` resumes. The guardian can do nothing else.
+- A single user stops their own agent from the dashboard (revoke session, remove approvals).
+- `SESSION_ENC_KEY` has no in-place rotation: secrets sealed with the old key cannot be opened with a new one, so changing it invalidates every session and each user must grant again.
 
 ## Repository map
 
@@ -123,3 +151,7 @@ cd contracts && forge build && forge test
 | `lib/db/`, `lib/crypto/` | Drizzle schema/repo, sealed secrets |
 | `app/` | UI (onboarding, dashboard) and API routes |
 | `docs/` | Design spec, implementation plan, on-chain verification results, handoff notes |
+
+## License
+
+MIT, see [LICENSE](LICENSE). Vendored libraries in `contracts/lib/` keep their own licenses.
