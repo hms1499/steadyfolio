@@ -4,6 +4,7 @@
   --line: #bdb199; --muted: #655d4f; --spot: #005aa8; --on-spot: #fff7e9; --danger: #a82c20; --banner: #0667dc;
   --gold: #d9a441; --btc: #b8642b; --eth: #5b6b8c;
   --mono: var(--font-plex), ui-monospace, monospace;
+  --display: Arial, Helvetica, sans-serif; /* headings and preset names */
   --pixel: var(--font-pixel), var(--mono);
   --gutter: clamp(20px, 5vw, 88px); /* the landing page edge, shared by the top bar, step rail and pages */
 }
@@ -20,7 +21,7 @@ a:hover { color: var(--fg); }
 :focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
 
 .px { font-family: var(--pixel); }
-.h { margin: 0; font: 700 26px/1.15 Arial, Helvetica, sans-serif; letter-spacing: -.5px; }
+.h { margin: 0; font: 700 26px/1.15 var(--display); letter-spacing: -.5px; }
 .eyebrow { display: block; color: var(--spot); font: 500 11px var(--mono); letter-spacing: .6px; text-transform: uppercase; }
 .micro { color: var(--muted); font: 10px/1.5 var(--mono); letter-spacing: 1px; text-transform: uppercase; }
 .muted { color: var(--muted); }
@@ -44,8 +45,8 @@ a:hover { color: var(--fg); }
 .btn.ghost:hover:not(:disabled) { color: var(--fg); } /* the base hover's --on-spot text vanishes on a transparent button */
 .btn.danger:hover:not(:disabled) { color: var(--danger); }
 .btn.compact { min-height: 44px; padding: 10px 12px; font-size: 12px; gap: 8px; }
-.lnk:hover:not(:disabled) { color: var(--fg); border-color: var(--fg); }
-.lnk { display: inline-flex; align-self: flex-start; align-items: center; text-decoration: none; min-height: 44px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--spot); background: none; color: var(--spot); font: 13px var(--mono); cursor: pointer; }
+.lnk:hover:not(:disabled) { color: var(--fg); }
+.lnk { display: inline-flex; align-self: flex-start; align-items: center; text-decoration: underline 1px; text-underline-offset: 4px; min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--spot); font: 13px var(--mono); cursor: pointer; }
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 10px 6px 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: 500 11px var(--mono); letter-spacing: .6px; text-transform: uppercase; text-decoration: none; cursor: pointer; }
 .back:hover { border-color: var(--spot); color: var(--spot); }
 .opt { display: block; width: 100%; padding: 14px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: 13px/1.5 var(--mono); text-align: left; cursor: pointer; }
@@ -56,7 +57,7 @@ a:hover { color: var(--fg); }
 .presets { display: grid; gap: 12px; }
 .presets .opt { display: flex; flex-direction: column; gap: 2px; }
 .opt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.opt-name { font: 700 17px Arial, Helvetica, sans-serif; }
+.opt-name { font: 700 17px var(--display); }
 .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; font-size: 12px; }
 .legend > span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .legend i { width: 10px; height: 10px; flex: none; }
@@ -68,6 +69,7 @@ a:hover { color: var(--fg); }
 .chip { display: inline-block; padding: 2px 6px; border: 1px solid var(--line); color: var(--muted); font: 10px/1.5 var(--mono); letter-spacing: .6px; white-space: nowrap; }
 .chip.warn { border-color: var(--danger); color: var(--danger); }
 .chip.ok { border-color: var(--spot); color: var(--spot); }
+.chip.plain { letter-spacing: 0; }
 .banner { position: relative; isolation: isolate; overflow: hidden; padding: 18px; background: var(--banner); color: #fff; }
 .banner::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(#fff .7px, transparent 0); background-size: 16px 16px; opacity: .12; }
 .banner a { color: #fff; }
@@ -148,6 +150,7 @@ h2.micro { margin: 0; font-weight: 400; }
   .dash-page { padding-bottom: 32px; }
   .dash .sec:not(.on) { display: flex; }
   .tabs { display: none; }
+  .phone-only { display: none; }
 }
 .preview { font-size: 12px; border-color: var(--spot); }
 .preview p { margin: 0; }

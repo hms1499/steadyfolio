@@ -168,20 +168,20 @@ export function OwnerActions(p: {
     <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
       {announce}{feedback}
       {stopped ? <>
-        <p style={{ fontSize: 12 }}>Start again picks a mix and grants new access. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first.</p>
+        <p className="fine">Start again picks a mix and grants new access. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first.</p>
         <Link className="btn compact" href="/plan"><span>Start again</span><span aria-hidden="true">→</span></Link>
       </> : p.legacy ? <>
-        <p style={{ fontSize: 12 }}>The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving revokes the agent on the old guard (one passkey confirmation), then you pick a mix and grant access again in two confirmations; the second one also clears the old guard&apos;s approvals. Granting pays about 8.5 CELO, and setup needs 19 CELO in your wallet first. Your funds stay in your wallet throughout.</p>
+        <p className="fine">The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving revokes the agent on the old guard (one passkey confirmation), then you pick a mix and grant access again in two confirmations; the second one also clears the old guard&apos;s approvals. Granting pays about 8.5 CELO, and setup needs 19 CELO in your wallet first. Your funds stay in your wallet throughout.</p>
         {go("Move to the new mix", move)}
       </> : !p.sessionActive ? <>
-        <p style={{ fontSize: 12 }}>The agent&apos;s access ended (expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee of about 8.5 CELO; keep about 9.5 CELO in your wallet first.</p>
+        <p className="fine">The agent&apos;s access ended (expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee of about 8.5 CELO; keep about 9.5 CELO in your wallet first.</p>
         {go("Grant access again", () => renew("Access granted again. The agent resumes on its next check."))}
       </> : p.status === "paused" ? <>
         {go("Resume agent", () => setStatus("active", "Agent resumed. It trades again from its next check."))}
       </> : <>
         {p.renewDue && go("Renew access", () => renew("Access renewed for 30 days. Limit increases take effect after 24 hours."))}
         {go("Pause agent", () => setStatus("paused", "Agent paused. It makes no trades until you resume it."), "ghost")}
-        <p className="muted" style={{ fontSize: 12 }}>Pausing is instant and needs no passkey. Access and funds stay as they are.</p>
+        <p className="muted fine">Pausing is instant and needs no passkey. Access and funds stay as they are.</p>
       </>}
       <PasskeySheet text={busy} />
     </div>
@@ -196,8 +196,8 @@ export function OwnerActions(p: {
         <select id="preset" className="field" value={preset} onChange={(e) => setPreset(e.target.value)}>
           {(Object.keys(PRESETS) as PresetId[]).map((id) => <option key={id} value={id}>{id[0].toUpperCase() + id.slice(1)}</option>)}
         </select>
-        <p className="muted" style={{ fontSize: 12 }}>{mixText(preset as PresetId)}</p>
-        {preset !== p.preset && <p className="muted" style={{ fontSize: 12 }}>The agent moves to the new mix step by step, within your daily limit. Each rebalance pays a small network fee.</p>}
+        <p className="muted fine">{mixText(preset as PresetId)}</p>
+        {preset !== p.preset && <p className="muted fine">The agent moves to the new mix step by step, within your daily limit. Each rebalance pays a small network fee.</p>}
         <button className="btn ghost compact" type="button" disabled={preset === p.preset || !!busy} onClick={changePreset}><span>Save new mix</span><span aria-hidden="true">→</span></button>
       </div>
     </details></>
@@ -212,14 +212,14 @@ export function OwnerActions(p: {
         <span className="micro">Add funds</span>
         <p className="addr" style={{ fontSize: 13 }}>{p.wallet.address}</p>
         <button className="btn ghost compact" type="button" onClick={copy}><span>{copied ? "Copied" : "Copy address"}</span><span aria-hidden="true">⧉</span></button>
-        <p className="muted" style={{ fontSize: 12 }}>{stopped ? "Send tokens on the Celo network only. The agent is stopped, so nothing is traded." : "Send USDT on the Celo network only; tokens sent from another network can be lost. The agent spreads it over your mix."}</p>
+        <p className="muted fine">{stopped ? "Send tokens on the Celo network only. The agent is stopped, so nothing is traded." : "Send USDT on the Celo network only; tokens sent from another network can be lost. The agent spreads it over your mix."}</p>
       </div>
 
       {!stopped && !p.legacy && (
         <details className="tech">
           <summary className="micro">Withdraw as USDT</summary>
           <div className="pad stack tight">
-          <p className="muted" style={{ fontSize: 12 }}>Sells what is needed for USDT and sends it to an address you choose, in one passkey confirmation. The agent keeps balancing what is left.</p>
+          <p className="muted fine">Sells what is needed for USDT and sends it to an address you choose, in one passkey confirmation. The agent keeps balancing what is left.</p>
           <label className="micro" htmlFor="amt">Amount in USD (up to about {usd(p.totalUsd)})</label>
           <input id="amt" className="field" type="number" inputMode="decimal" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setPlan(null); }} />
           <label className="micro" htmlFor="to">Recipient address (Celo network)</label>
@@ -245,7 +245,7 @@ export function OwnerActions(p: {
       <details className="tech" open={stopped || p.legacy}>
         <summary className="micro">{stopped || p.legacy ? "Send a token" : "Send a token as it is"}</summary>
         <div className="pad stack tight">
-          <p className="muted" style={{ fontSize: 12 }}>Sends one token straight from your wallet, without selling. Works even after the agent is stopped.</p>
+          <p className="muted fine">Sends one token straight from your wallet, without selling. Works even after the agent is stopped.</p>
           <label className="micro" htmlFor="send-asset">Token</label>
           <select id="send-asset" className="field" value={sendAsset} onChange={(e) => { setSendAsset(e.target.value as AssetId); setSendAmount(""); setSendReview(false); }}>
             {SEND_ASSETS.map((a) => <option key={a} value={a}>{ASSET_LABEL[a]} · {formatUnits(balance(a), TOKENS[a].decimals)} in wallet</option>)}
@@ -256,7 +256,7 @@ export function OwnerActions(p: {
             <button className="btn ghost compact" type="button" style={{ width: "auto" }} onClick={() => { setSendAmount(formatUnits(balance(sendAsset), TOKENS[sendAsset].decimals)); setSendReview(false); }}><span>Max</span></button>
           </div>
           {sendRaw > balance(sendAsset) && <span id="send-amt-err" className="fine" style={{ color: "var(--danger)" }}>That is more than your wallet holds.</span>}
-          {!stopped && sendAsset === "CELO" && <span className="muted" style={{ fontSize: 12 }}>Keep about 9.5 CELO if you want to renew the agent&apos;s access later.</span>}
+          {!stopped && sendAsset === "CELO" && <span className="muted fine">Keep about 9.5 CELO if you want to renew the agent&apos;s access later.</span>}
           <label className="micro" htmlFor="send-to">Recipient address (Celo network)</label>
           <input id="send-to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!sendTo && !validAddress(sendTo)} aria-describedby={sendTo && !validAddress(sendTo) ? "send-to-err" : undefined} value={sendTo} onChange={(e) => { setSendTo(e.target.value.trim()); setSendReview(false); }} />
           {sendTo && !validAddress(sendTo) && <span id="send-to-err" className="fine" style={{ color: "var(--danger)" }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
@@ -288,15 +288,16 @@ export function OwnerActions(p: {
         <div className="card pad stack tight">
           <h2 className="micro">Renew access</h2>
           {p.renewDue ? <>
-            <p className="muted" style={{ fontSize: 12 }}>Starts a new 30-day session with a daily limit sized to your current portfolio. It pays Altana&apos;s registration fee again (about 8.5 CELO) and needs about 9.5 CELO in your wallet first.</p>
-            {go("Renew access", () => renew("Access renewed for 30 days. Limit increases take effect after 24 hours."), "ghost")}
-          </> : <p className="muted" style={{ fontSize: 12 }}>Renewal opens {p.renewOpens ?? "7 days before access ends"}. It costs about 8.5 CELO, so keep about 9.5 CELO in your wallet.</p>}
+            <p className="muted fine">Starts a new 30-day session with a daily limit sized to your current portfolio. It pays Altana&apos;s registration fee again (about 8.5 CELO) and needs about 9.5 CELO in your wallet first.</p>
+            {/* phones only: on desktop the status card's Renew sits beside this card */}
+            {go("Renew access", () => renew("Access renewed for 30 days. Limit increases take effect after 24 hours."), "ghost phone-only")}
+          </> : <p className="muted fine">Renewal opens {p.renewOpens ?? "7 days before access ends"}. It costs about 8.5 CELO, so keep about 9.5 CELO in your wallet.</p>}
         </div>
       )}
       {(p.sessionActive || p.status === "paused") && (
         <div className="card pad stack tight" style={{ borderColor: "var(--danger)" }}>
           <h2 className="micro" style={{ color: "var(--danger)" }}>Stop for good</h2>
-          <p style={{ fontSize: 12 }}>Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later costs about 8.5 CELO.</p>
+          <p className="fine">Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later costs about 8.5 CELO.</p>
           {p.status === "active" && p.sessionActive && !confirmStop && go("Pause instead", () => setStatus("paused", "Agent paused. It makes no trades until you resume it."), "ghost")}
           {!confirmStop ? (
             <button className="btn danger compact" type="button" disabled={!!busy} onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>

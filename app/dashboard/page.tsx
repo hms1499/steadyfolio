@@ -47,7 +47,7 @@ export default function Dashboard() {
   const show = (t: Tab) => { setTab(t); requestAnimationFrame(() => document.getElementById(t)?.scrollIntoView({ block: "start" })); };
   const running = data ? isRunning(data) : false;
   const stopped = data?.portfolio.status === "revoked";
-  const status = !data ? null : running ? ["ok", "RUNNING"] : stopped ? ["warn", "STOPPED"] : data.portfolio.status === "paused" ? ["", "PAUSED"] : ["warn", "NO ACCESS"];
+  const status = !data ? null : running ? ["ok", "RUNNING"] : stopped ? ["", "STOPPED"] : data.portfolio.status === "paused" ? ["", "PAUSED"] : ["warn", "NO ACCESS"];
   const line = data && statusLine(data, now);
   const notice = data && accessNotice(data, now);
   const groups = data ? groupTrades(data.trades) : [];
@@ -85,7 +85,7 @@ export default function Dashboard() {
                     <p role="status" className="lead">{line.text}</p>
                     {belowFloor && <button className="lnk" type="button" onClick={() => show("money")}>Add funds</button>}
                     <span className="money">{usd(data.totalUsd)}</span>
-                    <span className="muted" style={{ fontSize: 12 }}>{presetName(data.portfolio.preset)} mix · {stopped ? `plus ${celoKept.toFixed(1)} CELO` : celoKept > 10 ? `plus 10 CELO kept for fees; the other ${(celoKept - 10).toFixed(1)} CELO is counted and sold into your mix` : `plus ${celoKept.toFixed(1)} CELO kept for fees, not counted`}</span>
+                    <span className="muted fine">{presetName(data.portfolio.preset)} mix · {stopped ? `plus ${celoKept.toFixed(1)} CELO` : celoKept > 10 ? `plus 10 CELO kept for fees; the other ${(celoKept - 10).toFixed(1)} CELO is counted and sold into your mix` : `plus ${celoKept.toFixed(1)} CELO kept for fees, not counted`}</span>
                   </div>
                   {data.session && !stopped ? <>
                     <div className="row start"><span style={{ color: "var(--spot)" }}>+</span>
@@ -115,18 +115,18 @@ export default function Dashboard() {
                           <i style={{ width: `${w / 100}%`, background: ASSET_COLOR[a] }} />
                           {!stopped && <><s style={{ left: `${(t - bandBps(t)) / 100}%`, width: `${(2 * bandBps(t)) / 100}%` }} /><b style={{ left: `calc(${t / 100}% - 1px)` }} /></>}
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }} className="muted">
+                        <div style={{ display: "flex", justifyContent: "space-between" }} className="muted fine">
                           <span>{(w / 100).toFixed(1)}%{stopped ? " of value" : ` · target ${t / 100}%`}</span>
-                          {!stopped && <span className={`chip ${running && Math.abs(w - t) > bandBps(t) ? "ok" : ""}`}>{running && Math.abs(w - t) > bandBps(t) ? `${(Math.abs(w - t) / 100).toFixed(1)}% ${w > t ? "over · sells" : "under · buys"} next` : driftText(w - t, t)}</span>}
+                          {!stopped && <span className={`chip plain ${running && Math.abs(w - t) > bandBps(t) ? "ok" : ""}`}>{running && Math.abs(w - t) > bandBps(t) ? `${(Math.abs(w - t) / 100).toFixed(1)}% ${w > t ? "over · sells" : "under · buys"} next` : driftText(w - t, t)}</span>}
                         </div>
                       </div>
                     );
                   })}
-                  {!stopped && <div className="row"><span className="muted" style={{ fontSize: 12 }}>The marks around each target show its allowed range: the agent trades only when a holding leaves it ({BAND_TEXT}). It sells CELO above the 10 it keeps for fees and never buys CELO.</span></div>}
+                  {!stopped && <div className="row"><span className="muted fine">The marks around each target show its allowed range: the agent trades only when a holding leaves it ({BAND_TEXT}). It sells CELO above the 10 it keeps for fees and never buys CELO.</span></div>}
                   <div className="row"><span className="micro">Last trade</span><span>{when(data.portfolio.lastRebalanceAt)}</span></div>
                   {actions("mix")}
                 </div>
-                <p className="muted" style={{ fontSize: 12 }}>No promised returns. XAUt0 tracks the world gold price, not physical or local gold. WBTC and WETH are bridged tokens that track the price of bitcoin and ether.</p>
+                <p className="muted fine">No promised returns. XAUt0 tracks the world gold price, not physical or local gold. WBTC and WETH are bridged tokens that track the price of bitcoin and ether.</p>
               </section>
 
               <section id="activity" className={sec("activity")} aria-label="Activity">
@@ -145,7 +145,7 @@ export default function Dashboard() {
                       <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(g.createdAt)}</span><span className={`chip ${TRADE_STATUS[g.status][0]}`}>{TRADE_STATUS[g.status][1]}</span></span>
                       <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
                       {g.legs.map((t) => <span key={t.id}>{t.side === "sell" ? "Sold" : "Bought"} {usd(t.usd)} of {ASSET_LABEL[t.asset] ?? t.asset}</span>)}
-                      <span className="muted" style={{ fontSize: 12 }}>
+                      <span className="muted fine">
                         {g.status === "failed" ? `Nothing was traded.${g.error ? ` ${g.error}` : ""}` : whyText(g, data.targets)}
                         {g.feeUsd != null ? ` Network fee ${feeText(g.feeUsd)}.` : ""}
                       </span>
@@ -169,9 +169,9 @@ export default function Dashboard() {
                   {!stopped && <>
                   <div className="row"><span className="micro">Trade allowance left today</span><span>{data.limits.limitsSet && data.session ? `${data.limits.swapsLeft ? usd(data.limits.remainingNotionalUsd) : "no swaps"} · resets ${nextReset(now)}` : "none"}</span></div>
                   <div className="row"><span className="micro">Access ends</span><span>{expires ? `${when(expires)} · in ${daysLeft(expires, now)} days` : "no access"}</span></div>
-                  <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent runs on this site and only with this key: if the site is down, it can&apos;t trade either.</span></div>
+                  <div className="row"><span className="muted fine">The agent runs on this site and only with this key: if the site is down, it can&apos;t trade either.</span></div>
                   {running && expires && (
-                    <div className="row"><span className="muted" style={{ fontSize: 12 }}>The agent stops when access ends.</span>
+                    <div className="row"><span className="muted fine">The agent stops when access ends.</span>
                       <a className="lnk" href={`/api/renewal-reminder?until=${encodeURIComponent(expires)}`}>Add renewal reminder</a></div>
                   )}
                   </>}
