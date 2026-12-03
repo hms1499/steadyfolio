@@ -39,9 +39,12 @@ export default function Dashboard() {
       const j = await r.json().catch(() => ({}));
       if (r.ok) { setData(j); setNow(Date.now()); setError(null); } else setError({ status: r.status, text: j.error ?? `HTTP ${r.status}` });
     };
+    // Hidden tabs skip the 30 s poll and catch up as soon as they are shown again.
+    const fresh = () => { if (!document.hidden) load(); };
     load();
-    const t = setInterval(load, 30_000);
-    return () => { alive = false; clearInterval(t); };
+    const t = setInterval(fresh, 30_000);
+    document.addEventListener("visibilitychange", fresh);
+    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", fresh); };
   }, [nonce]);
 
   const show = (t: Tab) => { setTab(t); requestAnimationFrame(() => document.getElementById(t)?.scrollIntoView({ block: "start" })); };
