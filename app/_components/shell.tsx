@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { formatUnits } from "viem";
 import { ONBOARDING_CELO, RULES } from "@/lib/config";
 import { STEPS } from "./steps";
+import ThemeToggle from "./theme-toggle";
 
 export function TopBar({ right }: { right?: ReactNode }) {
   return (
@@ -12,7 +13,7 @@ export function TopBar({ right }: { right?: ReactNode }) {
         <Image src="/steadyfolio-mark.svg" width={32} height={32} alt="" />
         <b>STEADYFOLIO</b>
       </Link>
-      <div className="inline">{right}</div>
+      <div className="inline">{right}<ThemeToggle /></div>
     </header>
   );
 }

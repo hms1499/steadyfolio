@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { formatUnits } from "viem";
 import { ASSETS, ONBOARDING_CELO, PRESETS, RULES, type PresetId } from "@/lib/config";
 import { STEPS } from "./_components/steps";
+import ThemeToggle from "./_components/theme-toggle";
 import LiveProof from "./_landing/live-proof";
 import RebalanceDemo from "./_landing/rebalance-demo";
 import HowItWorks from "./_landing/how-it-works";
@@ -84,7 +85,7 @@ export default function Landing() {
           <a href="#guard">Guard</a>
           <a href="#faq">Questions</a>
         </nav>
-        <Link className="sf-primary sf-sm" href="/start">Open app</Link>
+        <div className="sf-headRight"><ThemeToggle /><Link className="sf-primary sf-sm" href="/start">Open app</Link></div>
       </header>
 
       <main id="top">

@@ -8,10 +8,14 @@
   --pixel: var(--font-pixel), var(--mono);
   --gutter: clamp(20px, 5vw, 88px); /* the landing page edge, shared by the top bar, step rail and pages */
 }
+/* Dark follows the system unless the theme toggle stored a choice (data-theme on <html>, set before paint). */
+:root { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #161a15; --fg: #e7dfca; --card: #1c211a; --surface: #20261e; --pop: #252c22; --muted-bg: #2a3127;
+  :root:not([data-theme="light"]) { color-scheme: dark; --bg: #161a15; --fg: #e7dfca; --card: #1c211a; --surface: #20261e; --pop: #252c22; --muted-bg: #2a3127;
     --line: #4a4f41; --muted: #a89f8c; --spot: #0091fd; --on-spot: #0b0e0a; --danger: #ef6b5c; --usdt: #8c9283; }
 }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #161a15; --fg: #e7dfca; --card: #1c211a; --surface: #20261e; --pop: #252c22; --muted-bg: #2a3127;
+  --line: #4a4f41; --muted: #a89f8c; --spot: #0091fd; --on-spot: #0b0e0a; --danger: #ef6b5c; --usdt: #8c9283; }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { min-height: 100dvh; background: var(--bg); color: var(--fg); font: 13px/1.55 var(--mono); }
@@ -21,6 +25,9 @@ a:hover { color: var(--fg); }
 :focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
 
 .px { font-family: var(--pixel); }
+.theme { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--fg); background: var(--fg); color: var(--bg); cursor: pointer; transition: transform .2s, box-shadow .2s; }
+.theme:hover { box-shadow: 3px 3px 0 var(--spot); transform: translate(-2px, -2px); }
+@media (prefers-reduced-motion: reduce) { .theme { transition: none; } }
 .h { margin: 0; font: 700 26px/1.15 var(--display); letter-spacing: -.5px; }
 .eyebrow { display: block; color: var(--spot); font: 500 11px var(--mono); letter-spacing: .6px; text-transform: uppercase; }
 .micro { color: var(--muted); font: 10px/1.5 var(--mono); letter-spacing: 1px; text-transform: uppercase; }
