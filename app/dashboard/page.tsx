@@ -119,8 +119,8 @@ export default function Dashboard() {
                   </div>
                   {data.session && !stopped ? <>
                     <div className="row start"><span style={{ color: "var(--spot)" }}>+</span>
-                      <span className="stack tight">The agent only swaps inside your wallet, through the guard contract, up to {data.limits.limitsSet ? `${usd(data.limits.remainingNotionalUsd)} more today` : "its daily limit"}. It can&apos;t send funds out. Access ends in {daysLeft(expires, now)} days.
-                        {data.guard && <a className="lnk" href={`https://celoscan.io/address/${data.guard}#code`} target="_blank" rel="noreferrer">Verify the guard contract ↗</a>}</span></div>
+                      <span>Swap-only access{data.limits.limitsSet ? ` · ${usd(data.limits.remainingNotionalUsd)} left today` : ""} · ends in {daysLeft(expires, now)} days
+                        {data.guard && <> · <a className="lnk" href={`https://celoscan.io/address/${data.guard}#code`} target="_blank" rel="noreferrer">Verify guard ↗</a></>}</span></div>
                   </> : (
                     <div className="row"><div className="stack tight">
                       <p>Your funds are in your own wallet <span style={{ whiteSpace: "nowrap" }}>{wallet ? short(wallet.address) : ""}</span>. You can send any of them anywhere.</p>
