@@ -155,3 +155,13 @@ describe("resetText", () => {
     expect(resetText(Date.parse("2026-12-01T23:48:00Z"))).toBe("in 12 min (00:00 UTC)");
   });
 });
+
+describe("statusLine when paused", () => {
+  const paused = (p: Partial<Portfolio> = {}) => base({ portfolio: { ...base().portfolio, status: "paused" }, ...p });
+  it("says access keeps running out while paused", () => {
+    expect(statusLine(paused(), NOW).text).toBe("Paused. The agent is not trading until you resume it. Access still ends on Dec 31; pausing doesn't extend it.");
+  });
+  it("says only that it is paused without a session", () => {
+    expect(statusLine(paused({ session: null }), NOW).text).toBe("Paused. The agent is not trading until you resume it.");
+  });
+});
