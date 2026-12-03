@@ -185,6 +185,22 @@ describe("repo", () => {
     expect(rows.map((r) => r.feeUsd).sort()).toEqual([0.5, null]);
   });
 
+  it("lastRebalance counts confirmed batches and returns the newest, ignoring failed and pending legs", async () => {
+    expect(await repo.lastRebalance()).toBeNull();
+    const { pid } = await setup();
+    const o = { asset: "XAUT0", side: "sell", amountIn: 1n, usd: 1 } as const;
+    const batch = async (tx: string | null, when: Date, status: "ok" | "failed" | null) => {
+      const ids = await repo.insertPendingTrades(pid, [o, o], "drift");
+      await db.update(s.trades).set({ createdAt: when }).where(inArray(s.trades.id, ids));
+      if (status) await repo.settleTrades(ids, status === "ok" ? { status, txHash: tx! } : { status, error: "x" }, when);
+    };
+    await batch("0x01", at(0), "ok");
+    await batch("0x02", at(60), "ok");
+    await batch(null, at(120), "failed");
+    await batch(null, at(180), null);
+    expect(await repo.lastRebalance()).toEqual({ count: 2, txHash: "0x02", at: at(60) });
+  });
+
   it("pending batches survive downtime with stable leg order until receipt settlement", async () => {
     const { pid } = await setup();
     const o = { asset: "CELO" as const, side: "buy" as const, amountIn: 1n, usd: 1 };

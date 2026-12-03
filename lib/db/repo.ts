@@ -103,6 +103,15 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
       return db.select().from(s.trades).where(eq(s.trades.portfolioId, portfolioId)).orderBy(desc(s.trades.createdAt)).limit(limit);
     },
 
+    /** Public proof of life for the landing page: confirmed batches across all wallets, and the newest one. */
+    async lastRebalance(): Promise<{ count: number; txHash: string; at: Date } | null> {
+      const ok = and(eq(s.trades.status, "ok"), sql`${s.trades.txHash} is not null`);
+      const [last] = await db.select({ txHash: s.trades.txHash, at: s.trades.createdAt }).from(s.trades).where(ok).orderBy(desc(s.trades.createdAt)).limit(1);
+      if (!last) return null;
+      const [{ count }] = await db.select({ count: sql<number>`count(distinct ${s.trades.txHash})::int` }).from(s.trades).where(ok);
+      return { count, txHash: last.txHash!, at: last.at };
+    },
+
     async recentNotifications(userId: string, limit = 20) {
       return db.select({ id: s.notifications.id, body: s.notifications.body, createdAt: s.notifications.createdAt })
         .from(s.notifications).where(eq(s.notifications.userId, userId)).orderBy(desc(s.notifications.createdAt)).limit(limit);
