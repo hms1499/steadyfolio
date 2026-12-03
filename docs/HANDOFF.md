@@ -43,7 +43,7 @@ User request: README shaped like github.com/Datwebguy/scrim. Centered logo/title
 
 ### Only the current wallet is shown (2026-12-03, user decision, deployed with `9253a67`)
 
-After testing the list, the user decided several wallets on screen confuse users: `/start` and `/wallets` now show only the current wallet; switching goes through "Add a wallet you already have" (passkey) or "Create a new wallet". `steadyfolio.wallets` is still kept for the never-transacted fallback in `start-page.tsx`. Spec revised.
+After testing the list, the user decided several wallets on screen confuse users: `/start` and `/wallets` now show only the current wallet; switching goes through "Add a wallet you already have" (passkey) or "Create a new wallet". `steadyfolio.wallets` is still kept for the never-transacted fallback in `start-page.tsx`. Spec revised. User-tested on production with real passkeys (2026-12-03): switching wallets through "Add a wallet you already have" works.
 
 ### Wallet switcher (2026-12-03, deployed with `76665fb`)
 
