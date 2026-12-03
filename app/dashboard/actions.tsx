@@ -11,6 +11,7 @@ import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type Pr
 import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
 import { fmtToken, moveBlocker } from "./summary";
+import { stopSteps } from "./stop";
 import { pathAsset } from "@/lib/chain/path";
 import type { Approval } from "@/lib/chain/reads";
 import { FORWARD } from "../_components/page-transition";
@@ -65,7 +66,8 @@ export function OwnerActions(p: {
   const celoRaw = BigInt(p.holdings.CELO ?? "0");
   const run = async (fn: () => Promise<string | void>) => {
     setError(null); setDone(null);
-    try { const msg = await fn(); if (msg) setDone(msg); p.reload(); } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
+    // Reload after a failure too: steps before a cancelled prompt (Stop's revoke) may already have changed the portfolio.
+    try { const msg = await fn(); if (msg) setDone(msg); } catch (e) { setError(errorText(e)); } finally { setBusy(null); p.reload(); }
   };
   const confirmed = (r: { status: string; transactionHash?: Hex }) => {
     if (r.status !== "CONFIRMED") throw new Error(`Transaction ${r.status.toLowerCase()}${r.transactionHash ? ` (${r.transactionHash})` : ""}`);
@@ -124,23 +126,26 @@ export function OwnerActions(p: {
     return `Sent ${sendAmount} ${ASSET_LABEL[sendAsset]}. Transaction ${tx}.`;
   });
 
-  // Pause, revoke the session, clear the guard's approvals (v1 tokens on a v1 wallet) unless the setup batch that
-  // follows clears them (Move), mark the portfolio revoked.
+  // Pause, revoke the session, mark the portfolio revoked, then clear the guard's approvals (v1 tokens on a v1 wallet)
+  // unless the setup batch that follows clears them (Move).
   const revokeAccess = async (clearApprovals = true) => {
-    if (!p.guard) throw new Error("Guard address unknown");
-    // Pause first: the agent stops at once even if a wallet step below is cancelled.
-    await must(api("/api/portfolio", { status: "paused" }, "PATCH"));
+    const guard = p.guard;
+    if (!guard) throw new Error("Guard address unknown");
     const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
-    if (p.sessionPublicKey) {
-      setBusy("Revoke the agent's session key.");
-      await client.revokeSession({ wallet: w, signer, session: p.sessionPublicKey });
-    }
-    if (clearApprovals) {
-      setBusy("Remove the guard's permission to move your tokens.");
-      const tokens = p.legacy ? V1_TOKENS : GUARD_TOKENS.map((a) => TOKENS[a].address);
-      confirmed(await client.execute({ wallet: w, signer, calls: buildStopCalls({ guard: p.guard, tokens }) }));
-    }
-    await must(api("/api/portfolio", { status: "revoked" }, "PATCH"));
+    const session = p.sessionPublicKey;
+    await stopSteps({
+      pause: async () => { await must(api("/api/portfolio", { status: "paused" }, "PATCH")); },
+      revokeSession: session ? async () => {
+        setBusy("Revoke the agent's session key.");
+        await client.revokeSession({ wallet: w, signer, session });
+      } : undefined,
+      markRevoked: async () => { await must(api("/api/portfolio", { status: "revoked" }, "PATCH")); },
+      clearApprovals: clearApprovals ? async () => {
+        setBusy("Remove the guard's permission to move your tokens.");
+        const tokens = p.legacy ? V1_TOKENS : GUARD_TOKENS.map((a) => TOKENS[a].address);
+        confirmed(await client.execute({ wallet: w, signer, calls: buildStopCalls({ guard, tokens }) }));
+      } : undefined,
+    });
   };
   const stop = () => run(async () => {
     await revokeAccess();
