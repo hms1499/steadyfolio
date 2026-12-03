@@ -155,8 +155,10 @@ export function OwnerActions(p: {
   const copy = async () => { await navigator.clipboard.writeText(p.wallet.address); setCopied(true); };
   const feedback = <>
     {error && <p className="error" role="alert">{error}</p>}
-    {done && <p role="status" style={{ color: "var(--spot)" }}>{done}</p>}
+    {done && <p style={{ color: "var(--spot)" }}>{done}</p>}
   </>;
+  // Always mounted, so screen readers announce the message when it changes (an inserted live region is often missed).
+  const announce = <p className="sr" role="status">{done ?? ""}</p>;
   const go = (label: string, onClick: () => void, kind = "") => (
     <button className={`btn compact ${kind}`} type="button" disabled={!!busy} onClick={onClick}><span>{label}</span><span aria-hidden="true">→</span></button>
   );
@@ -164,7 +166,7 @@ export function OwnerActions(p: {
   // The one next step for this portfolio's state, shown under the status sentence.
   if (p.part === "status") return (
     <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
-      {feedback}
+      {announce}{feedback}
       {stopped ? <>
         <p style={{ fontSize: 12 }}>Start again picks a mix and grants new access. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first.</p>
         <Link className="btn compact" href="/plan"><span>Start again</span><span aria-hidden="true">→</span></Link>
@@ -186,7 +188,7 @@ export function OwnerActions(p: {
   );
 
   if (p.part === "mix") return stopped || p.legacy ? null : (
-    <details className="tech">
+    <>{announce}<details className="tech">
       <summary className="micro">Change mix</summary>
       <div className="pad stack tight">
         {feedback}
@@ -198,12 +200,13 @@ export function OwnerActions(p: {
         {preset !== p.preset && <p className="muted" style={{ fontSize: 12 }}>The agent moves to the new mix step by step, within your daily limit. Each rebalance pays a small network fee.</p>}
         <button className="btn ghost compact" type="button" disabled={preset === p.preset || !!busy} onClick={changePreset}><span>Save new mix</span><span aria-hidden="true">→</span></button>
       </div>
-    </details>
+    </details></>
   );
 
   if (p.part === "money") return (
     <div className="card">
       <div className="bar"><h2><b>&gt;_</b> money</h2><span className="micro">sends need your passkey</span></div>
+      {announce}
       {(error || done) && <div className="pad stack tight">{feedback}</div>}
       <div className="pad stack tight">
         <span className="micro">Add funds</span>
@@ -220,8 +223,8 @@ export function OwnerActions(p: {
           <label className="micro" htmlFor="amt">Amount in USD (up to about {usd(p.totalUsd)})</label>
           <input id="amt" className="field" type="number" inputMode="decimal" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setPlan(null); }} />
           <label className="micro" htmlFor="to">Recipient address (Celo network)</label>
-          <input id="to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} value={to} onChange={(e) => { setTo(e.target.value.trim()); setPlan(null); }} />
-          {to && !validAddress(to) && <span style={{ color: "var(--danger)", fontSize: 12 }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
+          <input id="to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!to && !validAddress(to)} aria-describedby={to && !validAddress(to) ? "to-err" : undefined} value={to} onChange={(e) => { setTo(e.target.value.trim()); setPlan(null); }} />
+          {to && !validAddress(to) && <span id="to-err" className="fine" style={{ color: "var(--danger)" }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
           {!plan ? (
             <button className="btn ghost compact" type="button" disabled={!validAddress(to) || !(Number(amount) > 0) || !!busy} onClick={review}><span>Review</span><span aria-hidden="true">→</span></button>
           ) : (
@@ -249,14 +252,14 @@ export function OwnerActions(p: {
           </select>
           <label className="micro" htmlFor="send-amt">Amount in {ASSET_LABEL[sendAsset]}</label>
           <div className="inline" style={{ flexWrap: "nowrap" }}>
-            <input id="send-amt" className="field" type="number" inputMode="decimal" min="0" step="any" value={sendAmount} onChange={(e) => { setSendAmount(e.target.value); setSendReview(false); }} />
+            <input id="send-amt" className="field" type="number" inputMode="decimal" min="0" step="any" aria-invalid={sendRaw > balance(sendAsset)} aria-describedby={sendRaw > balance(sendAsset) ? "send-amt-err" : undefined} value={sendAmount} onChange={(e) => { setSendAmount(e.target.value); setSendReview(false); }} />
             <button className="btn ghost compact" type="button" style={{ width: "auto" }} onClick={() => { setSendAmount(formatUnits(balance(sendAsset), TOKENS[sendAsset].decimals)); setSendReview(false); }}><span>Max</span></button>
           </div>
-          {sendRaw > balance(sendAsset) && <span style={{ color: "var(--danger)", fontSize: 12 }}>That is more than your wallet holds.</span>}
+          {sendRaw > balance(sendAsset) && <span id="send-amt-err" className="fine" style={{ color: "var(--danger)" }}>That is more than your wallet holds.</span>}
           {!stopped && sendAsset === "CELO" && <span className="muted" style={{ fontSize: 12 }}>Keep about 9.5 CELO if you want to renew the agent&apos;s access later.</span>}
           <label className="micro" htmlFor="send-to">Recipient address (Celo network)</label>
-          <input id="send-to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} value={sendTo} onChange={(e) => { setSendTo(e.target.value.trim()); setSendReview(false); }} />
-          {sendTo && !validAddress(sendTo) && <span style={{ color: "var(--danger)", fontSize: 12 }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
+          <input id="send-to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!sendTo && !validAddress(sendTo)} aria-describedby={sendTo && !validAddress(sendTo) ? "send-to-err" : undefined} value={sendTo} onChange={(e) => { setSendTo(e.target.value.trim()); setSendReview(false); }} />
+          {sendTo && !validAddress(sendTo) && <span id="send-to-err" className="fine" style={{ color: "var(--danger)" }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
           {!sendReview ? (
             <button className="btn ghost compact" type="button" disabled={!sendOk || !!busy} onClick={() => setSendReview(true)}><span>Review</span><span aria-hidden="true">→</span></button>
           ) : (
@@ -279,6 +282,7 @@ export function OwnerActions(p: {
   if (stopped) return null;
   return (
     <>
+      {announce}
       {(error || done) && <div className="stack tight">{feedback}</div>}
       {!p.legacy && p.sessionActive && (
         <div className="card pad stack tight">

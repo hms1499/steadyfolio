@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { RULES } from "@/lib/config";
 
 const STEPS = [
@@ -64,16 +64,25 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
 
 /** Shown while the OS passkey prompt is open. */
 export function PasskeySheet({ text }: { text: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  const open = !!text;
+  // aria-modal: move focus into the sheet while it is open, then back to where it was.
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement;
+    box.current?.focus();
+    return () => { if (prev instanceof HTMLElement && prev.isConnected) prev.focus(); };
+  }, [open]);
   if (!text) return null;
   return (
     <div className="sheet">
-      <div role="dialog" aria-modal="true" aria-label="Passkey confirmation">
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Passkey confirmation" aria-describedby="passkey-step">
         <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true" style={{ color: "var(--spot)" }}>
           <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><path d="M9 9v2M15 9v2M12 9v4h-1M9 16c1.7 1.2 4.3 1.2 6 0" />
         </svg>
         <span className="micro">Passkey · Altana</span>
-        <b style={{ font: "700 17px Arial, Helvetica, sans-serif" }}>Confirm on your device</b>
-        <span className="muted" style={{ fontSize: 12 }}>{text}</span>
+        <b className="opt-name">Confirm on your device</b>
+        <span id="passkey-step" className="muted fine">{text}</span>
         <div className="loader" />
       </div>
     </div>
