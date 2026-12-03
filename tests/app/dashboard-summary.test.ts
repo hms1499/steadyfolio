@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { allowanceText, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -121,5 +121,18 @@ describe("moveBlocker", () => {
     expect(moveBlocker(celo(141))).toBeNull();
     expect(moveBlocker(celo(19))).toBeNull();
     expect(moveBlocker(celo(12))).toBe("Moving runs the setup again, which needs 19 CELO in your wallet (about 8.5 CELO pays Altana's registration fee; the rest stays). Deposit about 7.0 CELO first.");
+  });
+});
+
+describe("allowanceText", () => {
+  const l = { remainingNotionalUsd: 14.38, dailyNotionalUsd: 16.18, swapsLeft: 22, maxSwaps: 24, limitsSet: true };
+  it("says how much of the daily limit is used", () => {
+    const a = allowanceText(l)!;
+    expect(a.text).toBe("$1.80 of $16.18 used · 22 of 24 swaps left");
+    expect(a.usedShare).toBeCloseTo(1.8 / 16.18);
+  });
+  it("is null without limits", () => {
+    expect(allowanceText({ ...l, limitsSet: false })).toBeNull();
+    expect(allowanceText({ ...l, dailyNotionalUsd: 0 })).toBeNull();
   });
 });

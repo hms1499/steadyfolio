@@ -13,7 +13,7 @@ import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
-import { accessNotice, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, whyText, type Portfolio } from "./summary";
+import { accessNotice, allowanceText, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
@@ -59,6 +59,7 @@ export default function Dashboard() {
   const status = !data ? null : running ? ["ok", "RUNNING"] : stopped ? ["", "STOPPED"] : data.portfolio.status === "paused" ? ["", "PAUSED"] : ["warn", "NO ACCESS"];
   const line = data && statusLine(data, now);
   const notice = data && accessNotice(data, now);
+  const allowance = data && allowanceText(data.limits);
   const groups = data ? groupTrades(data.trades) : [];
   const expires = data?.session?.expiresAt ?? null;
   const renewDue = !!data && running && (daysLeft(expires, now) <= 7 || data.needsLimitUpdate);
@@ -196,7 +197,13 @@ export default function Dashboard() {
                   <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Can&apos;t send funds out of your wallet, call other contracts or raise its own limits.</span></div>
                   </>}
                   {!stopped && <>
-                  <div className="row"><span className="micro">Trade allowance left today</span><span>{data.limits.limitsSet && data.session ? `${data.limits.swapsLeft ? usd(data.limits.remainingNotionalUsd) : "no swaps"} · resets ${nextReset(now)}` : "none"}</span></div>
+                  {allowance && data.session && (
+                    <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
+                      <span style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><span className="micro">Trade allowance today</span><span>{allowance.text}</span></span>
+                      <div className="meter" aria-hidden="true"><i style={{ width: `${allowance.usedShare * 100}%`, background: "var(--spot)" }} /></div>
+                      <span className="muted fine">Resets {nextReset(now)}</span>
+                    </div>
+                  )}
                   <div className="row"><span className="micro">Access ends</span><span>{expires ? `${when(expires)} · in ${daysLeft(expires, now)} days` : "no access"}</span></div>
                   <div className="row"><span className="muted fine">The agent runs on this site and only with this key: if the site is down, it can&apos;t trade either.</span></div>
                   {running && expires && (

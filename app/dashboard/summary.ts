@@ -1,6 +1,6 @@
 import { formatUnits } from "viem";
 import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
-import { ASSET_LABEL } from "../_components/data";
+import { ASSET_LABEL, usd } from "../_components/data";
 import { portfolioFloorUsd, type Plan } from "@/lib/rebalance/plan";
 import { bandBps } from "@/lib/rebalance/weights";
 import type { Approval } from "@/lib/chain/reads";
@@ -128,4 +128,11 @@ export function moveBlocker(celoRaw: bigint): string | null {
   const need = Number(formatUnits(ONBOARDING_CELO, TOKENS.CELO.decimals));
   const short = Number(formatUnits(ONBOARDING_CELO - celoRaw, TOKENS.CELO.decimals));
   return `Moving runs the setup again, which needs ${need} CELO in your wallet (about 8.5 CELO pays Altana's registration fee; the rest stays). Deposit about ${short.toFixed(1)} CELO first.`;
+}
+
+/** The guard's daily limit as used of total, with swaps left; null when the guard has no limits for this wallet. */
+export function allowanceText(l: Portfolio["limits"]): { text: string; usedShare: number } | null {
+  if (!l.limitsSet || l.dailyNotionalUsd <= 0) return null;
+  const used = Math.max(0, l.dailyNotionalUsd - l.remainingNotionalUsd);
+  return { text: `${usd(used)} of ${usd(l.dailyNotionalUsd)} used · ${l.swapsLeft} of ${l.maxSwaps} swaps left`, usedShare: used / l.dailyNotionalUsd };
 }
