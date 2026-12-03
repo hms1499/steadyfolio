@@ -60,6 +60,7 @@ export default function Dashboard() {
   const line = data && statusLine(data, now);
   const notice = data && accessNotice(data, now);
   const allowance = data && allowanceText(data.limits);
+  const granted = data?.approvals?.filter((a) => a.raw !== "0") ?? [];
   const groups = data ? groupTrades(data.trades) : [];
   const expires = data?.session?.expiresAt ?? null;
   const renewDue = !!data && running && (daysLeft(expires, now) <= 7 || data.needsLimitUpdate);
@@ -82,7 +83,7 @@ export default function Dashboard() {
   const actions = (part: "status" | "mix" | "money" | "agent") => wallet && data && (
     <OwnerActions part={part} wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
       sessionActive={data.session?.status === "active"} sessionPublicKey={data.session?.publicKey ?? null} reload={() => setNonce((n) => n + 1)}
-      legacy={data.legacy} holdings={data.holdings} totalUsd={data.totalUsd} renewDue={renewDue} renewOpens={renewOpens} />
+      legacy={data.legacy} holdings={data.holdings} totalUsd={data.totalUsd} renewDue={renewDue} renewOpens={renewOpens} approvals={data.approvals} />
   );
 
   return (
@@ -192,9 +193,18 @@ export default function Dashboard() {
               <section id="agent" className={sec("agent")} aria-label="Agent access">
                 <div className="card">
                   <div className="bar"><h2><b>&gt;_</b> agent access</h2><span className="micro">{running ? "active" : stopped ? "revoked" : data.session ? "paused" : "none"}</span></div>
-                  {stopped ? <div className="row"><span>Access revoked. The agent can&apos;t act in your wallet, and the guard can&apos;t move your tokens.</span></div> : <>
+                  {stopped ? <div className="row"><span>Access revoked. The agent can&apos;t act in your wallet.{data.approvals?.every((a) => a.raw === "0") ? " Guard permissions removed on all tokens ✓" : ""}</span></div> : <>
                   <div className="row start"><span style={{ color: "var(--spot)" }}>+</span><span>Swaps between USDT, gold, BTC and ETH inside your wallet, only through the guard contract, and sells CELO above the 10 it keeps.</span></div>
                   <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Can&apos;t send funds out of your wallet, call other contracts or raise its own limits.</span></div>
+                  {data.approvals === null ? <div className="row"><span className="muted fine">Couldn&apos;t read token permissions right now.</span></div> : granted.length > 0 && (
+                    <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
+                      <span className="fine">The guard can move these tokens, only through capped swaps:</span>
+                      {granted.map((a) => (
+                        <span key={a.asset} style={{ display: "flex", justifyContent: "space-between" }}><span>{ASSET_LABEL[a.asset]}</span><span className="muted">{a.unlimited ? "unlimited" : formatUnits(BigInt(a.raw), TOKENS[a.asset].decimals)}</span></span>
+                      ))}
+                      {data.guard && <span className="muted fine">Spender: <a className="lnk" href={`https://celoscan.io/address/${data.guard}#code`} target="_blank" rel="noreferrer">guard {short(data.guard)} ↗</a></span>}
+                    </div>
+                  )}
                   </>}
                   {!stopped && <>
                   {allowance && data.session && (

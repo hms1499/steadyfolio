@@ -11,6 +11,7 @@ import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type Pr
 import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
 import { moveBlocker } from "./summary";
+import type { Approval } from "@/lib/chain/reads";
 import { FORWARD } from "../_components/page-transition";
 
 type Hex = `0x${string}`;
@@ -41,7 +42,7 @@ const mixText = (id: PresetId) => ASSETS.map((a) => `${(PRESETS[id][a] ?? 0) / 1
 export function OwnerActions(p: {
   part: "status" | "mix" | "money" | "agent"; wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked";
   sessionActive: boolean; sessionPublicKey: Hex | null; reload: () => void; legacy: boolean; holdings: Partial<Record<AssetId, string>>;
-  totalUsd: number; renewDue: boolean; renewOpens: string | null;
+  totalUsd: number; renewDue: boolean; renewOpens: string | null; approvals: Approval[] | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -146,6 +147,15 @@ export function OwnerActions(p: {
     return "Agent stopped and access revoked. Your funds stay in your wallet.";
   });
   // v1 → current guard: stop on v1, then the normal setup (pick a mix, approve, grant) on the current guard.
+  // After Stop, clears whatever the guard may still move (for example when the owner cancelled Stop's second prompt).
+  const leftovers = stopped ? (p.approvals ?? []).filter((a) => a.raw !== "0").map((a) => a.asset) : [];
+  const clearApprovals = () => run(async () => {
+    if (!p.guard) throw new Error("Guard address unknown");
+    const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
+    setBusy("Remove the guard's permission to move your tokens.");
+    confirmed(await client.execute({ wallet: w, signer, calls: buildStopCalls({ guard: p.guard, tokens: leftovers.map((a) => TOKENS[a].address) }) }));
+    return "Guard permissions removed.";
+  });
   const move = () => run(async () => {
     const blocked = moveBlocker(celoRaw);
     if (blocked) throw new Error(blocked);
@@ -169,6 +179,10 @@ export function OwnerActions(p: {
     <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
       {announce}{feedback}
       {stopped ? <>
+        {leftovers.length > 0 && <>
+          <p className="note fine" style={{ padding: "8px 10px" }}>The guard can still move {leftovers.map((a) => ASSET_LABEL[a]).join(", ")}. Nobody can use this without a new grant, but you can remove it now (one passkey confirmation).</p>
+          {go("Remove permissions", clearApprovals)}
+        </>}
         <p className="fine">Start again picks a mix and grants new access. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first.</p>
         <Link className="btn compact" href="/plan" transitionTypes={FORWARD}><span>Start again</span><span aria-hidden="true">→</span></Link>
       </> : p.legacy ? <>
