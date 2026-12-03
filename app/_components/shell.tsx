@@ -65,13 +65,22 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
 /** Shown while the OS passkey prompt is open. */
 export function PasskeySheet({ text }: { text: string | null }) {
   const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<Element | null>(null);
   const open = !!text;
-  // aria-modal: move focus into the sheet while it is open, then back to where it was.
+  // aria-modal: focus moves into the sheet while it is open, then back to the control that opened it. That control is
+  // disabled in the same render, which drops its focus, so it is remembered on focusin rather than read on open.
+  useEffect(() => {
+    const seen = (e: FocusEvent) => { if (!box.current?.contains(e.target as Node)) trigger.current = e.target as Element; };
+    document.addEventListener("focusin", seen);
+    return () => document.removeEventListener("focusin", seen);
+  }, []);
   useEffect(() => {
     if (!open) return;
-    const prev = document.activeElement;
     box.current?.focus();
-    return () => { if (prev instanceof HTMLElement && prev.isConnected) prev.focus(); };
+    return () => {
+      const prev = trigger.current; // re-enabled by the render that closes the sheet
+      requestAnimationFrame(() => { if (prev instanceof HTMLElement && prev.isConnected && document.activeElement === document.body) prev.focus(); });
+    };
   }, [open]);
   if (!text) return null;
   return (
