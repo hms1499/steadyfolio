@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowanceText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { allowanceText, checkStatus, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -163,5 +163,29 @@ describe("statusLine when paused", () => {
   });
   it("says only that it is paused without a session", () => {
     expect(statusLine(paused({ session: null }), NOW).text).toBe("Paused. The agent is not trading until you resume it.");
+  });
+});
+
+describe("checkStatus", () => {
+  const at = (lastCheckedAt: string, nextCheckAt: string, p: Partial<Portfolio> = {}) =>
+    base({ portfolio: { ...base().portfolio, lastCheckedAt }, nextCheckAt, ...p });
+  it("shows the last and next check", () => {
+    const c = checkStatus(at("2026-12-01T13:50:00Z", "2026-12-01T14:05:00Z"), NOW);
+    expect(c.text).toMatch(/^Checked 10 min ago · next by \d\d:\d\d [AP]M$/);
+    expect(c.late).toBeNull();
+  });
+  it("is not late during the cooldown after a rebalance", () => {
+    expect(checkStatus(at("2026-12-01T13:10:00Z", "2026-12-01T14:20:00Z"), NOW).late).toBeNull();
+  });
+  it("warns once checks are more than 30 min overdue", () => {
+    expect(checkStatus(at("2026-12-01T13:05:00Z", "2026-12-01T13:20:00Z"), NOW).late)
+      .toMatch(/^The agent hasn't checked your portfolio since .+\. Your funds are safe in your wallet; it trades again when checks resume\.$/);
+  });
+  it("is not late while a trade is confirming", () => {
+    expect(checkStatus(at("2026-12-01T13:05:00Z", "2026-12-01T13:20:00Z", { trades: [trade({ status: "pending" })] }), NOW).late).toBeNull();
+  });
+  it("is not late when paused", () => {
+    const d = at("2026-12-01T13:05:00Z", "2026-12-01T13:20:00Z");
+    expect(checkStatus({ ...d, portfolio: { ...d.portfolio, status: "paused" } }, NOW).late).toBeNull();
   });
 });

@@ -120,6 +120,18 @@ export function checkedText(iso: string | null, now: number): string {
   return min < 1 ? "Checked just now" : min < 120 ? `Checked ${min} min ago` : `Checked ${Math.floor(min / 60)} h ago`;
 }
 
+/** Last and next check; `late` when a running portfolio is over 2 checks past its due time (not during cooldown or a pending trade). */
+export function checkStatus(d: Portfolio, now: number): { text: string; late: string | null } {
+  const due = Date.parse(d.nextCheckAt), step = CHECK_MINUTES * 60_000;
+  const next = clock(Math.ceil(Math.max(due, now) / step) * step);
+  const lateNow = isRunning(d) && !d.trades.some(t => t.status === "pending") && now > due + 2 * step;
+  const since = clock(d.portfolio.lastCheckedAt ? Date.parse(d.portfolio.lastCheckedAt) : due);
+  return {
+    text: `${checkedText(d.portfolio.lastCheckedAt, now)} · next by ${next}`,
+    late: lateNow ? `The agent hasn't checked your portfolio since ${since}. Your funds are safe in your wallet; it trades again when checks resume.` : null,
+  };
+}
+
 export const daysLeft = (expiresAt: string | null, now: number) => expiresAt ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / DAY_MS)) : 0;
 
 /** Warns in the last week of a session, with the CELO a renewal needs. */

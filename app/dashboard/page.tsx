@@ -13,7 +13,7 @@ import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
-import { accessNotice, allowanceText, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
+import { accessNotice, allowanceText, checkStatus, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
 const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["agent", "Agent"]] as const;
@@ -55,7 +55,8 @@ export default function Dashboard() {
   const show = (t: Tab) => { setTab(t); requestAnimationFrame(() => document.getElementById(t)?.scrollIntoView({ block: "start" })); };
   const running = data ? isRunning(data) : false;
   const stopped = data?.portfolio.status === "revoked";
-  const status = !data ? null : running ? ["ok", "RUNNING"] : stopped ? ["", "STOPPED"] : data.portfolio.status === "paused" ? ["", "PAUSED"] : ["warn", "NO ACCESS"];
+  const check = data && checkStatus(data, now);
+  const status = !data ? null : running && check?.late ? ["warn", "CHECK LATE"] : running ? ["ok", "RUNNING"] : stopped ? ["", "STOPPED"] : data.portfolio.status === "paused" ? ["", "PAUSED"] : ["warn", "NO ACCESS"];
   const line = data && statusLine(data, now);
   const notice = data && accessNotice(data, now);
   const allowance = data && allowanceText(data.limits);
@@ -110,7 +111,7 @@ export default function Dashboard() {
             <div className="stack">
               <section id="home" className={sec("home")} aria-label="Status and mix">
                 <div className="card">
-                  <div className="bar"><h2 className="sr">Status</h2><span className={`chip ${status[0]}`}>{status[1]}</span><span className="micro">{stopped ? "" : checkedText(data.portfolio.lastCheckedAt, now)}</span></div>
+                  <div className="bar"><h2 className="sr">Status</h2><span className={`chip ${status[0]}`}>{status[1]}</span><span className="micro">{stopped ? "" : running ? check?.text : checkedText(data.portfolio.lastCheckedAt, now)}</span></div>
                   <div className="pad stack tight">
                     <p role="status" className="lead">{line.text}</p>
                     {belowFloor && <button className="lnk" type="button" onClick={() => show("money")}>Add funds</button>}
@@ -126,6 +127,7 @@ export default function Dashboard() {
                       <p>Your funds are in your own wallet <span style={{ whiteSpace: "nowrap" }}>{wallet ? short(wallet.address) : ""}</span>. You can send any of them anywhere.</p>
                       <button className="lnk" type="button" onClick={() => show("money")}>Send funds</button></div></div>
                   )}
+                  {check?.late && <div className="row start note"><span>{check.late}</span></div>}
                   {notice && <div className="row start note"><span>{notice}</span></div>}
                   {data.needsLimitUpdate && running && <div className="row start note"><span>Your portfolio grew more than 50% since you granted access, so the daily limit now slows rebalancing. Renew access to resize it; increases start after 24 h.</span></div>}
                   {actions("status")}
