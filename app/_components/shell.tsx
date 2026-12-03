@@ -97,8 +97,17 @@ export function PasskeySheet({ text }: { text: string | null }) {
   );
 }
 
+/** The wallet of a picked passkey that the SDK cannot recover: it never made a transaction, so its key is not on-chain. */
+export function unusedWallet(e: unknown): `0x${string}` | null {
+  const m = (e instanceof Error ? e.message : String(e)).match(/resolves to wallet (0x[0-9a-fA-F]{40}), but that wallet has no keys/);
+  return m ? (m[1] as `0x${string}`) : null;
+}
+
 export function errorText(e: unknown) {
   const message = e instanceof Error ? e.message : String(e);
+  const unused = unusedWallet(e);
+  if (unused)
+    return `This passkey belongs to wallet ${unused.slice(0, 6)}…${unused.slice(-4)}, which has not made a transaction yet, so it cannot be added from its passkey. If it is in your list, open it there.`;
   if ((e instanceof Error && e.name === "NotAllowedError") || /timed out or was not allowed/i.test(message))
     return "Passkey confirmation was cancelled or timed out. Nothing was signed. Try again when you're ready.";
   if (message === "below_minimum")

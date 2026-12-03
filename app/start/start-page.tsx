@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { altana, saveWallet, useWallet, useWallets, type StoredWallet } from "@/lib/altana/browser";
 import { setupDestination } from "@/lib/altana/browser-setup";
 import { short, usd, useHoldings } from "../_components/data";
-import { Onboarding, PasskeySheet, errorText } from "../_components/shell";
+import { Onboarding, PasskeySheet, errorText, unusedWallet } from "../_components/shell";
 import { FORWARD } from "../_components/page-transition";
 
 // The OS passkey picker shows this name: a date tells one wallet's passkey from another's.
@@ -55,6 +55,9 @@ export function StartPage({ pick = false }: { pick?: boolean }) {
       saveWallet({ address: r.address, credential: r.signer.credential });
       router.push(await setupDestination(r.address), { transitionTypes: FORWARD });
     } catch (e) {
+      // A passkey of a listed wallet that never transacted cannot be recovered, but the list already has it: open it.
+      const known = wallets?.find(w => w.address.toLowerCase() === unusedWallet(e)?.toLowerCase());
+      if (known) return open(known);
       setError(errorText(e));
     } finally {
       setBusy(null);
@@ -82,7 +85,7 @@ export function StartPage({ pick = false }: { pick?: boolean }) {
       <h1 className="h">Your wallets</h1>
       <p>Each wallet has its own passkey and portfolio. Open one to check it, add money or withdraw.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="presets" aria-label="Wallets on this browser">
+      <div className="wallets" aria-label="Wallets on this browser">
         {wallets.map(w => (
           <WalletRow key={w.address} w={w} current={w.address === wallet?.address} disabled={!idle} onOpen={() => open(w)} />
         ))}

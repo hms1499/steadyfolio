@@ -63,6 +63,8 @@ a:hover { color: var(--fg); }
 .opt:focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
 .presets { display: grid; gap: 12px; }
 .presets .opt { display: flex; flex-direction: column; gap: 2px; }
+.wallets { display: grid; gap: 12px; } /* one column at every width: addresses must not wrap */
+.wallets .opt { display: flex; flex-direction: column; gap: 2px; }
 .opt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .opt-name { font: 700 17px var(--display); }
 .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; font-size: 12px; }
