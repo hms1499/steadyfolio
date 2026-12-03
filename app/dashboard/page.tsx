@@ -87,7 +87,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <TopBar right={wallet && <Link href="/wallets" className="chip" style={{ color: "var(--fg)", fontSize: 11 }} transitionTypes={FORWARD} aria-label={`Wallet ${short(wallet.address)}: switch wallet`}>{short(wallet.address)} · Switch</Link>} />
+      <TopBar right={wallet && <Link href="/wallets" className="chip" style={{ color: "var(--fg)", fontSize: 11 }} transitionTypes={FORWARD} aria-label={`Wallet ${short(wallet.address)}: switch wallet`}>{short(wallet.address)}<span className="wide-only"> · Switch</span></Link>} />
       <main className="page wide stack dash-page">
         {error && (error.status === 401 || error.status === 404 ? (
           <div className="card pad stack tight">

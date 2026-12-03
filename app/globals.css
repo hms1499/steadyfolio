@@ -188,3 +188,4 @@ h2.micro { margin: 0; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
 }
+@media (max-width: 479px) { .wide-only { display: none; } }
