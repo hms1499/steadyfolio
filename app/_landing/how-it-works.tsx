@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatUnits } from "viem";
 import { ASSETS, ONBOARDING_CELO, PRESETS, RULES } from "@/lib/config";
 
@@ -23,10 +23,10 @@ const visuals: ReactNode[] = [
   <div className="sf-v3" key="3"><div><i />{RULES.sessionDays}-day session</div><div><i />Guard + daily limit</div></div>,
 ];
 
-/** The four setup steps, lit one after another along a rail each time the section comes into view. */
+/** The four setup steps, lit one after another each time the section comes into view. */
 export default function HowItWorks({ steps }: { steps: Step[] }) {
   const [step, setStep] = useState(-1);
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     let timers: number[] = [];
@@ -44,18 +44,15 @@ export default function HowItWorks({ steps }: { steps: Step[] }) {
   }, []);
 
   return (
-    <div className="sf-flowSteps" ref={ref}>
-      <div className="sf-rail" aria-hidden="true" style={{ "--p": `${step <= 0 ? 0 : Math.min(step, 3) / 3 * 100}%` } as CSSProperties}><i /></div>
-      <ol>
-        {steps.map((s, i) => (
-          <li key={s.title} className={i < step ? "sf-done" : i === step ? "sf-on" : undefined}>
-            <div className="sf-vig" aria-hidden="true">{visuals[i]}</div>
-            <span className="sf-n">{i + 1}</span>
-            <h3>{s.title}</h3>
-            <p>{s.body}</p>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <ol className="sf-steps" ref={ref}>
+      {steps.map((s, i) => (
+        <li key={s.title} className={i < step ? "sf-done" : i === step ? "sf-on" : undefined}>
+          <span className="sf-n">{String(i + 1).padStart(2, "0")}</span>
+          <div className="sf-vig" aria-hidden="true">{visuals[i]}</div>
+          <h3>{s.title}</h3>
+          <p>{s.body}</p>
+        </li>
+      ))}
+    </ol>
   );
 }
