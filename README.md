@@ -33,14 +33,28 @@ Built for [Agents Open for Business](https://www.loops.house/agents-open-for-bus
 
 ## Architecture
 
-```
-Browser (Next.js, passkey) ──► Vercel: UI + /api/session-key, /api/session-key/activate,
-                                       /api/portfolio, /api/holdings, /api/withdraw-plan, /api/tick
-                                         │        ▲ POST every 15 min (cron-job.org)
-                                         ├── Neon Postgres (portfolios, sealed session keys, trades)
-                                         └── Celo RPC
-Celo mainnet: Altana relay ─► user's Altana wallet ─► RebalanceGuard ─► Uniswap V3 SwapRouter02
-              Altana KeyStore (session permissions) · ERC-8004 identity · ERC-8021 tag on every tx
+```mermaid
+flowchart LR
+  user(["User · passkey"]) --> browser["Browser<br/>Next.js UI"]
+  cron["cron-job.org<br/>every 15 min"] -- "POST /api/tick" --> api
+
+  subgraph vercel["Vercel"]
+    api["API routes<br/>session-key · portfolio · holdings<br/>withdraw-plan · tick"]
+  end
+  browser -- "onboarding, dashboard" --> api
+  api --> db[("Neon Postgres<br/>portfolios · sealed session keys · trades")]
+
+  subgraph celo["Celo mainnet · ERC-8021 tag on every tx"]
+    relay["Altana relay"] --> wallet["User's Altana wallet"]
+    wallet -- "rebalanceSwap · the only call a session key may make" --> guard["RebalanceGuard<br/>immutable"]
+    guard --> router["Uniswap V3<br/>SwapRouter02"]
+    keystore["Altana KeyStore<br/>session permissions"]
+    registry["ERC-8004 registry<br/>agent 10196"]
+  end
+
+  browser -- "owner batches, signed by passkey" --> relay
+  api -- "agent execute, signed by session key" --> relay
+  api -. "RPC reads: balances, TWAP, guard limits, isValidKey" .-> keystore
 ```
 
 - **Relayer:** Altana's relay submits each user operation. The user's wallet pays the relay fee in USDT, about 1 cent per batch (measured 0.007–0.018 USDT); KeyStore registrations are paid in CELO. The agent never holds user funds or gas money, and the team never sends funds to user wallets, so every user wallet stays independent.
