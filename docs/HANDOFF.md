@@ -37,6 +37,16 @@ From an Impeccable critique (23/40; archive `.impeccable/critique/`, git-ignored
 
 Ghost and danger buttons lost their text on hover (the base `.btn:hover` color `--on-spot` outranked `.btn.ghost`); fixed, checked with computed styles in Chromium. Added hover borders on preset options and text links, and a 0.3 s fade-in on `.dash` (off under reduced motion). Dashboard edges now match its header at every width: both use `max(var(--gutter), (100% - 1400px) / 2)` like the landing page (was a centered 1200 px box, 120 px inside the logo at 1440). The `.top:has(+ .page.wide)` rule must stay its own rule: inside a selector list with `.page.wide` the build dropped it. Skipped on purpose: framer-motion, a command palette and animated counters (new dependency, five routes, no live-updating values).
 
+### Landing critique, second pass (2026-12-03, committed, not deployed)
+
+Re-critique scored 26/36 (from 24/36). Fixed:
+- Funding: step 2 and the cost FAQ show 19 CELO as "about $1.20" (the same estimate as `app/deposit/page.tsx`; both are hard-coded, update together if CELO moves). The cost FAQ is a three-line list. A new FAQ covers where to get USDT and CELO on Celo.
+- Risk (user decision 2026-12-03): the landing says Steadyfolio is experimental and unaudited, so start small (new FAQ "Is it safe?", CTA band and `/start`). The repo records no audit; remove these lines if one is ever done.
+- Demo: a "Simulation" tag, a legend for the shaded band (including "the agent brings all four back to target"), the gap column hidden while on target, a readable disabled button, 44px preset buttons, and on phones a status box tall enough for the longest status so the slider never moves mid-drag. "How the agent decides" now points to `#demo`.
+- Live proof is a bordered "Live on Celo mainnet" row right under the CTA.
+- `/start`: platform-neutral "Create wallet with your passkey", the blue banner replaced by a plain note (`.banner` and `--banner` removed), and onboarding h1 and lead use the landing's Schibsted Grotesk scale (`.onb .page > h1.h`).
+- The rail's USDT minimum comes from `RULES.minPortfolioUsd`; in dark mode the closing CTA band uses `--surface` with a blue button instead of a cream slab.
+
 ### Landing critique fixes (2026-12-03, committed, not deployed)
 
 Impeccable critique of `/` scored 24/36 (#7 n/a; archive `.impeccable/critique/`, git-ignored). Fixed:

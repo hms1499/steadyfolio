@@ -42,7 +42,7 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
           </nav>
           <div className="card">
             <div className="bar"><span className="micro">What you need</span></div>
-            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>At least 30 USDT, on the Celo network</span></div>
+            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>At least {RULES.minPortfolioUsd} USDT, on the Celo network</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>About {formatUnits(ONBOARDING_CELO, 18)} CELO for one-time setup fees</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>Face ID, Touch ID or Windows Hello</span></div>
           </div>

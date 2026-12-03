@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
-import { ASSETS, PRESETS, type AssetId, type PresetId } from "@/lib/config";
+import { ASSETS, PRESETS, RULES, type AssetId, type PresetId } from "@/lib/config";
 import { bandBps } from "@/lib/rebalance/weights";
 import { driftedWeights, rebalanceSteps, type Weights } from "./demo";
 
@@ -84,13 +84,14 @@ export default function RebalanceDemo() {
   }[s.phase] || (outOfBand.length
     ? `Gold price ${mv}. ${join(outOfBand)} ${outOfBand.length > 1 ? "are" : "is"} now outside the band, so the agent rebalances at its next check.`
     : `Gold price ${mv}. Every asset is still inside its band, so the agent leaves the portfolio alone.`);
+  const onTarget = s.phase === "idle" || s.phase === "settled";
   const busy = s.phase === "drift" || s.phase === "swap1" || s.phase === "swap2";
   const manual = s.phase === "manual";
 
   return (
     <section className="sf-demo" id="demo" ref={panel} aria-labelledby="demo-title">
       <div className="sf-demoHead">
-        <h2 id="demo-title">See the agent rebalance</h2>
+        <h2 id="demo-title">See the agent rebalance <span className="sf-tag">Simulation</span></h2>
         <div className="sf-seg" role="group" aria-label="Preset">
           {(Object.keys(names) as PresetId[]).map(id =>
             <button type="button" key={id} aria-pressed={s.preset === id} onClick={() => { clear(); patch({ preset: id, phase: "idle", move: 0, touched: true }); }}>{names[id]}</button>)}
@@ -120,12 +121,13 @@ export default function RebalanceDemo() {
                   <span className="sf-sr">{out ? "Outside" : "Inside"} its band of {b} points</span>
                   <span className="sf-zone" /><span className="sf-track" /><span className="sf-dot" />
                 </td>
-                <td className="sf-gap">{g >= 0 ? "+" : "−"}{Math.abs(g).toFixed(1)} pts<span>target {T[a] / 100}%</span></td>
+                <td className="sf-gap">{onTarget ? "" : `${g >= 0 ? "+" : "−"}${Math.abs(g).toFixed(1)} pts`}<span>target {T[a] / 100}%</span></td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      <p className="sf-legend"><i aria-hidden="true" />Shaded: the band, {RULES.driftBps / 100} points either side of the target, or a quarter of a small target. Once any asset leaves it, the agent brings all four back to target.</p>
       <div className="sf-controls">
         <div className="sf-slider">
           <label htmlFor="gold-move">Gold price since last rebalance</label>

@@ -12,8 +12,9 @@ export default async function LiveProof() {
   if (!last) return null;
   return (
     <p className="sf-live">
-      <span>Live on Celo mainnet: {last.count} {last.count === 1 ? "rebalance" : "rebalances"} so far, the latest on {when.format(last.at)} UTC.</span>{" "}
-      <a href={`https://celoscan.io/tx/${last.txHash}`}>View it on Celoscan</a>
+      <b>Live on Celo mainnet</b>
+      <span>{last.count} {last.count === 1 ? "rebalance" : "rebalances"} so far · latest {when.format(last.at)} UTC</span>
+      <a href={`https://celoscan.io/tx/${last.txHash}`}>View on Celoscan</a>
     </p>
   );
 }

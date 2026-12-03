@@ -49,10 +49,7 @@ export default function Home() {
         <div className="row start"><span className="eyebrow">[03]</span><span>Stop it and revoke access with one confirmation.</span></div>
         <div className="row start"><span className="eyebrow">[04]</span><span>Your passkey is the only key to this wallet. Keep it in a synced password manager (iCloud Keychain or Google Password Manager) so you can sign in on a new device.</span></div>
       </div>
-      <div className="banner">
-        <p className="micro" style={{ color: "#fff" }}>Note</p>
-        <p style={{ marginTop: 6 }}>No promised returns. Rebalancing keeps the risk level you chose; it does not guarantee profit.</p>
-      </div>
+      <p className="muted"><b style={{ color: "var(--fg)" }}>No promised returns.</b> Rebalancing keeps the risk level you chose; it does not guarantee profit. Steadyfolio is experimental and unaudited, so start small.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {wallet ? (
         <div className="stack tight">
@@ -64,7 +61,7 @@ export default function Home() {
       ) : (
         <div className="stack tight">
           <button className="btn" type="button" disabled={wallet === undefined || !!busy} onClick={create}>
-            <span>Create wallet with Face ID</span><span aria-hidden="true">→</span>
+            <span>Create wallet with your passkey</span><span aria-hidden="true">→</span>
           </button>
           <button className="lnk" type="button" disabled={!!busy} onClick={recover}>I already have a Steadyfolio wallet</button>
         </div>

@@ -32,15 +32,19 @@
 .sf-trust { list-style: none; margin-top: 40px !important; padding: 0; display: grid; gap: 12px; font-size: 15px; }
 .sf-trust li { display: flex; align-items: flex-start; gap: 12px; }
 .sf-trust li::before { content: ""; width: 10px; height: 10px; flex: none; margin-top: .5lh; translate: 0 -50%; background: var(--spot); }
-.sf-live { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); font: 400 13px/1.6 var(--mono); color: var(--muted); }
+.sf-live { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; width: fit-content; max-width: 100%; margin: 24px 0 0; padding: 10px 14px; border: 1px solid var(--fg); background: var(--card); font: 400 13px/1.5 var(--mono); }
+.sf-live b { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.sf-live b::before { content: ""; width: 8px; height: 8px; background: var(--spot); }
+.sf-live span { color: var(--muted); }
 .sf-live a { color: var(--fg); }
 
 /* Rebalance demo */
 .sf-demo { border: 1px solid var(--fg); background: var(--card); min-width: 0; scroll-margin-top: 16px; }
 .sf-demoHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-.sf-demoHead h2 { font-size: 17px; font-weight: 700; }
+.sf-demoHead h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 17px; font-weight: 700; }
+.sf-tag { padding: 3px 7px; border: 1px dashed var(--muted); font: 500 12px/1.2 var(--mono); color: var(--muted); }
 .sf-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
-.sf-seg button { appearance: none; border: 0; background: transparent; color: var(--fg); min-height: 40px; padding: 0 14px; cursor: pointer; font: 500 14px/1 var(--mono); }
+.sf-seg button { appearance: none; border: 0; background: transparent; color: var(--fg); min-height: 44px; padding: 0 14px; cursor: pointer; font: 500 14px/1 var(--mono); }
 .sf-seg button + button { border-left: 1px solid var(--line); }
 .sf-seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .sf-seg button:focus-visible { outline-offset: -4px; }
@@ -80,6 +84,8 @@
 .sf-out .sf-dot { background: var(--gold); outline: 2px solid var(--fg); }
 .sf-gap { font: 400 13px/1.3 var(--mono); color: var(--muted); text-align: right !important; }
 .sf-gap span { display: block; }
+.sf-legend { display: flex; gap: 10px; margin: 0 18px; padding: 10px 0 12px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--muted); }
+.sf-legend i { flex: none; width: 16px; height: 12px; margin-top: .5lh; translate: 0 -50%; background: color-mix(in srgb, var(--spot) 13%, transparent); border-inline: 1px solid color-mix(in srgb, var(--spot) 50%, transparent); }
 .sf-out .sf-gap { color: var(--fg); font-weight: 500; }
 
 .sf-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 22px; padding: 14px 18px 16px; border-top: 1px solid var(--line); }
@@ -88,8 +94,8 @@
 .sf-slider input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: var(--spot); cursor: pointer; }
 .sf-button { min-height: 44px; padding: 0 18px; border: 1px solid var(--fg); background: transparent; color: var(--fg); font: 700 15px var(--font-sans), sans-serif; cursor: pointer; }
 .sf-button:hover:not(:disabled) { background: var(--fg); color: var(--bg); }
-.sf-button:disabled { opacity: .45; cursor: default; }
-.sf-button[data-busy] { opacity: 1; border-style: dashed; color: var(--muted); }
+.sf-button:disabled { border-color: var(--line); color: var(--muted); cursor: default; }
+.sf-button[data-busy] { border-style: dashed; border-color: var(--muted); }
 .sf-status { margin: 0; padding: 14px 18px 16px; border-bottom: 1px solid var(--line); min-height: 76px; font-size: 15px; line-height: 1.5; }
 
 /* Sections */
@@ -169,12 +175,21 @@
 .sf-faq summary::after { content: "+"; font: 400 26px/1 var(--mono); transition: transform .25s var(--ease); }
 .sf-faq details[open] summary::after { transform: rotate(45deg); }
 .sf-faq p { margin: 0 0 22px; max-width: 40em; line-height: 1.6; color: var(--muted); }
+.sf-faq ul { display: grid; gap: 8px; max-width: 40em; margin: 0 0 22px; padding: 0; list-style: none; line-height: 1.6; color: var(--muted); }
+.sf-faq li b { color: var(--fg); font-weight: 600; }
 
 /* Closing band and footer */
 .sf-page > .sf-cta { max-width: none; margin: clamp(72px, 9vw, 128px) calc(-1 * var(--gutter)) 0; padding: 72px max(var(--gutter), calc((100% - 1400px) / 2 + var(--gutter))); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 28px; background: var(--fg); color: var(--bg); }
 .sf-cta h2 { font-size: clamp(38px, 5vw, 72px); line-height: 1; letter-spacing: -.04em; }
 .sf-cta p { margin-top: 14px; font-size: 18px; opacity: .8; }
 .sf-cta :focus-visible { outline-color: var(--bg); }
+@media (prefers-color-scheme: dark) {
+  /* A cream slab at the end of a dark page glares: keep the band in the page's own dark surface. */
+  .sf-page > .sf-cta { background: var(--surface); color: var(--fg); border-block: 1px solid var(--line); }
+  .sf-page > .sf-cta .sf-light { background: var(--spot); color: var(--on-spot); }
+  .sf-page > .sf-cta .sf-light:hover { background: var(--fg); color: var(--bg); }
+  .sf-cta :focus-visible { outline-color: var(--spot); }
+}
 .sf-page .sf-light { background: var(--bg); color: var(--fg); }
 .sf-page .sf-light:hover { background: var(--spot); color: var(--on-spot); }
 .sf-footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; gap: 24px 64px; padding: 36px 0 48px; }
@@ -204,6 +219,7 @@
   .sf-weights tr { grid-template-columns: 72px 44px minmax(0, 1fr) 64px; gap: 10px; }
   .sf-now { font-size: 18px; }
   .sf-gap span { display: none; }
+  .sf-status { min-height: calc(4lh + 30px); } /* room for the longest status, so the slider never moves under the thumb */
 }
 @media (prefers-reduced-motion: reduce) {
   .sf-plate, .sf-plate > *, .sf-dot, .sf-rail i, .sf-vig, .sf-coin, .sf-v3 i, .sf-v1 div { transition: none; }
