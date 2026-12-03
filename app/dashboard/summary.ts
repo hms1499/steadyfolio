@@ -48,8 +48,12 @@ export function resetText(now: number): string {
   return `in ${[h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ")} (00:00 UTC)`;
 }
 /** A date and time in the viewer's zone, with its offset (e.g. "Dec 30, 09:16 PM GMT+7"). */
-export const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "shortOffset" }) : "never";
+export function when(iso: string | null): string {
+  if (!iso) return "never";
+  const d = new Date(iso), o = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
+  // Safari before 15.4 throws on "shortOffset"; a throw here would blank the whole dashboard.
+  try { return d.toLocaleString("en-US", { ...o, timeZoneName: "shortOffset" }); } catch { return d.toLocaleString("en-US", o); }
+}
 /** The 5/25 drift band in words. */
 export const BAND_TEXT = `more than ${RULES.driftBps / 100} points from target, or a quarter of a small target`;
 

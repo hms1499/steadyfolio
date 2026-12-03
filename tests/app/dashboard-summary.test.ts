@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { allowanceText, checkStatus, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
@@ -142,6 +142,14 @@ describe("when", () => {
     expect(when("2026-12-30T14:16:00Z")).toMatch(/^Dec \d+, \d\d:\d\d [AP]M GMT/);
   });
   it("says never for no time", () => expect(when(null)).toBe("never"));
+  it("falls back to no zone when the browser rejects the zone option", () => {
+    const real = Date.prototype.toLocaleString;
+    const spy = vi.spyOn(Date.prototype, "toLocaleString").mockImplementation(function (this: Date, l?: Intl.LocalesArgument, o?: Intl.DateTimeFormatOptions) {
+      if (o?.timeZoneName) throw new RangeError("timeZoneName");
+      return real.call(this, l, o);
+    });
+    try { expect(when("2026-12-30T14:16:00Z")).toMatch(/^Dec \d+, \d\d:\d\d [AP]M$/); } finally { spy.mockRestore(); }
+  });
 });
 
 describe("resetText", () => {
