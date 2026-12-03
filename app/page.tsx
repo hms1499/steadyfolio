@@ -12,7 +12,8 @@ import HowItWorks from "./_landing/how-it-works";
 import PixelText from "./_landing/pixel-text";
 import "./_landing/landing.css";
 
-const GUARD_URL = "https://celoscan.io/address/0xa01083B339638006178696C7318ef9E540E2b5D1#code";
+const GUARD = "0xa01083B339638006178696C7318ef9E540E2b5D1";
+const GUARD_URL = `https://celoscan.io/address/${GUARD}#code`;
 const threshold = RULES.driftBps / 100;
 
 const celo = formatUnits(ONBOARDING_CELO, 18);
@@ -42,7 +43,7 @@ const faq: [string, ReactNode][] = [
   ["Is the gold real gold?", "No. XAUt0 tracks the world gold price; it is not physical gold. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge, and track the BTC and ETH prices."],
 ];
 
-const GUARD_SHORT = "0xa010…D5e1";
+const GUARD_SHORT = `${GUARD.slice(0, 6)}…${GUARD.slice(-4)}`;
 const presetNames: Record<PresetId, string> = { defensive: "Defensive", balanced: "Balanced", growth: "Growth" };
 const assetNames = { USDT: "USDT", XAUT0: "Gold", WBTC: "BTC", WETH: "ETH", CELO: "CELO" } as const;
 const ticker = ["Your passkey, your wallet", "The agent can only swap", "Daily limits you set", "Pause or revoke any time", "Live on Celo mainnet"];

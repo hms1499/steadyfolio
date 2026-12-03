@@ -1,37 +1,115 @@
-# Steadyfolio
+<p align="center">
+  <img src="public/steadyfolio-mark.png" alt="Steadyfolio" width="88">
+</p>
 
-> Set your mix. Stay steady.
+<h1 align="center">Steadyfolio</h1>
 
-Steadyfolio is an agent that keeps a USDT / gold (XAUt0) / BTC / ETH portfolio at the split you chose. It rebalances **inside your own Altana passkey wallet** on Celo mainnet. The agent holds only a scoped session key, and that key can call just one function: a non-custodial guard contract that swaps between your own assets.
+<p align="center">
+  <b>Pick your mix. Stay steady.</b><br>
+  An agent that keeps your USDT, gold, BTC and ETH at the split you chose, inside your own passkey wallet on Celo.
+</p>
 
-**For whom:** people who hold savings in dollar stablecoins and want some gold, BTC and ETH exposure. They don't want to watch prices or hand their funds to anyone. **Why it beats today:** the usual way is to rebalance by hand on an exchange, which is custodial, skipped in practice, and costly in time. With Steadyfolio, funds never leave the user's wallet and the chain enforces what the agent may do. Every trade is tagged and visible on Celoscan.
+<p align="center">
+  <a href="https://steadyfolio.vercel.app">Live app</a> ·
+  <a href="#how-to-use-steadyfolio">Try it</a> ·
+  <a href="https://celoscan.io/address/0xa01083B339638006178696C7318ef9E540E2b5D1#code">Guard contract</a> ·
+  <a href="#security-model">Security model</a> ·
+  <a href="#quick-start">Run it yourself</a> ·
+  <a href="docs/OPERATIONS.md">Operations</a>
+</p>
 
-XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical gold. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge. They track the BTC and ETH prices. Withdrawals from Steadyfolio pay out in USDT. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="https://celo.org"><img src="https://img.shields.io/badge/network-Celo%20mainnet-322e25.svg" alt="Celo mainnet"></a>
+  <a href="https://www.altana.network"><img src="https://img.shields.io/badge/wallet-Altana%20passkey-005aa8.svg" alt="Altana passkey wallet"></a>
+  <a href="https://steadyfolio.vercel.app/agent-registration.json"><img src="https://img.shields.io/badge/ERC--8004-agent%20%2310196-655d4f.svg" alt="ERC-8004 agent 10196"></a>
+</p>
 
-> **Status: pilot on Celo mainnet.** The guard contract has Foundry tests but **no third-party audit**. Use small amounts you can afford to lose.
+<p align="center"><img src="docs/images/home.jpg" alt="The Steadyfolio home page: the wordmark above a live rebalance simulation" width="880"></p>
 
-Built for [Agents Open for Business](https://www.loops.house/agents-open-for-business), track **Altana Smart Agentic Wallets**.
+> **Note for judges** ([Agents Open for Business](https://www.loops.house/agents-open-for-business), track **Altana Smart Agentic Wallets**). Everything runs on Celo mainnet. The agent acts from each user's own Altana wallet under a session key that may call one function, [`RebalanceGuard.rebalanceSwap`](https://celoscan.io/address/0xa01083B339638006178696C7318ef9E540E2b5D1#code), with per-token spend caps and a 30-day expiry. A revoke is one passkey confirmation: see the [revoke tx](https://celoscan.io/tx/0xd9cc857d8db81d5cf2888164ef02f2db9b1fe89ae9b112644379902458d17d8e), after which the agent on that session stopped. Every transaction the app causes carries the ERC-8021 tag `celo_400e6a5862d6` ([how to check](#verify-the-tags)). Status: pilot; the guard has Foundry tests but **no third-party audit**.
+
+## What is Steadyfolio?
+
+Many people keep their savings in dollar stablecoins and want some gold, BTC and ETH next to them. Keeping that split means watching prices and rebalancing by hand, usually on an exchange that holds your money. In practice it gets skipped.
+
+Steadyfolio does the rebalancing for you, without taking your money. You pick one of three mixes. An agent checks your wallet every 15 minutes and, when an asset drifts too far from its target, swaps it back. Your funds never leave your own Altana passkey wallet, and the chain enforces what the agent may do: it holds a session key that can only ask a guard contract for a swap between your own assets, within limits you set. You can see every trade on Celoscan and stop the agent from your dashboard at any time.
+
+XAUt0 tracks the world gold price (1 token ≈ 1 troy ounce). It is not physical gold. BTC and ETH here are WBTC and WETH, bridged to Celo by the Celo native bridge, and track the BTC and ETH prices. Withdrawals pay out in USDT. **No returns are promised**: rebalancing keeps the risk level you chose, and prices can go down.
+
+## What you can do
 
 | | |
-|---|---|
+| --- | --- |
+| **Create a wallet** | Face ID, Touch ID or Windows Hello creates an Altana wallet on Celo. No seed phrase, no browser extension. |
+| **Pick a mix** | Defensive 60/20/10/10, Balanced 40/25/20/15 or Growth 25/25/30/20 (USDT / gold / BTC / ETH). Change it later from the dashboard. |
+| **Let the agent rebalance** | Every 15 minutes the agent checks your wallet. It trades only when an asset drifts more than 5 points from its target, or a quarter of the target for a small holding, and at most once an hour. |
+| **Set the limits** | A daily USDT limit and swap count on the guard, and per-token spend caps on the session key. The chain rejects anything beyond them. |
+| **Watch it work** | The dashboard shows your mix against its targets, why the agent did or did not trade, and every trade with its Celoscan link. |
+| **Take money out** | Withdraw to USDT, or send funds out of your wallet, signed by your passkey. |
+| **Renew or stop** | Renew access before the 30 days run out (a calendar reminder is one click), or stop the agent: it revokes the session and removes the guard's approvals. |
+
+## How to use Steadyfolio
+
+Open [steadyfolio.vercel.app](https://steadyfolio.vercel.app) and choose **Set up your wallet**. There is no testnet mode: this is real money on Celo mainnet, so start small.
+
+**Create your wallet.** Confirm with your passkey. Keep the passkey in a synced password manager (iCloud Keychain, Google Password Manager) so you can sign in on a new device.
+
+**Deposit.** Send at least 30 USDT and 19 CELO to your new address, on the Celo network. Most of the CELO pays two one-time Altana registration fees (about 8.45 CELO each, one for your wallet, one for the agent's access). The agent never sells your first 10 CELO, so access can be renewed later; CELO above that is sold into your mix. The page shows your balance as it arrives.
+
+**Pick a portfolio.** Choose Defensive, Balanced or Growth.
+
+**Grant access.** Confirm twice with your passkey: once to grant the agent a 30-day session that may call only the guard's swap function, once to approve the guard for your tokens and set its daily limits. The app then checks on-chain that the guard is the only thing the session can call.
+
+**Let it run.** The first rebalance buys your target mix. After that the agent trades only when your mix drifts. Open the dashboard to see what it did and why.
+
+## A look inside
+
+<table>
+  <tr>
+    <td><img src="docs/images/start.jpg" alt="Step 1: create a passkey wallet, with what the agent can and cannot do" width="430"></td>
+    <td><img src="docs/images/deposit.jpg" alt="Step 2: the wallet address to fund with USDT and CELO on Celo (blurred here)" width="430"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Create wallet</b>: a passkey, no seed phrase</td>
+    <td align="center"><b>Deposit</b>: USDT and a little CELO, on Celo</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/plan.jpg" alt="Step 3: three presets with their target weights" width="430"></td>
+    <td><img src="docs/images/guard.jpg" alt="What the agent's session key may and may not do, as the guard enforces it" width="430"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Pick a portfolio</b>: three presets</td>
+    <td align="center"><b>The guard</b>: what the agent may do</td>
+  </tr>
+</table>
+
+| | |
+| --- | --- |
 | App | [steadyfolio.vercel.app](https://steadyfolio.vercel.app) |
-| Guard contract | v2 (USDT / XAUt0 / WBTC / WETH, CELO sell-only): [`0xa01083B339638006178696C7318ef9E540E2b5D1`](https://celoscan.io/address/0xa01083B339638006178696C7318ef9E540E2b5D1#code) (verified; arguments in `contracts/script/GuardV2Config.sol`) · v1 (USDT / XAUt0 / CELO): [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) (verified source: `contracts/src/RebalanceGuard.sol`) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
+| Guard contract | v2 (USDT / XAUt0 / WBTC / WETH, CELO sell-only): [`0xa01083B339638006178696C7318ef9E540E2b5D1`](https://celoscan.io/address/0xa01083B339638006178696C7318ef9E540E2b5D1#code) (verified; arguments in `contracts/script/GuardV2Config.sol`) · v1 (USDT / XAUt0 / CELO, retired): [`0x78316fE341703DFCE5028Bb58fE02903AeB80116`](https://celoscan.io/address/0x78316fE341703DFCE5028Bb58fE02903AeB80116#code) · guardian `0xA5caD7c4C919c68EbAaEcC1bA124363C10696150` (pause only) |
 | ERC-8004 agent | **#10196** in the Celo registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xd4825eee0fb679a420a81062befdb2c3469d16fafa753c110dcb6b8b6810d365), tagged; [registration file](https://steadyfolio.vercel.app/agent-registration.json)) |
 | Agent wallet / payout | `0x64ad61211c1b0b7f20b3e04b49661f30f152ae78` |
 | ERC-8021 attribution tag | `celo_400e6a5862d6` |
 
+## Quick start
+
+Prerequisites: Node.js 24 (tested on 24.21), Foundry (tested on forge 1.5.1), a Postgres database (Neon in production) and a Celo RPC URL.
+
+**There is no testnet mode.** A local app with a real `GUARD_ADDRESS` talks to Celo mainnet: a wallet onboarded on `localhost` holds real funds, and its passkey is bound to `localhost`. Keep `AGENT_PAUSED=true` unless you mean to trade. `npm test` needs none of this: it uses an in-memory Postgres and mocked chain calls; `tests/chain/reads.int.test.ts` reads mainnet only when `CELO_RPC_URL` is set.
+
+```sh
+npm install
+cp .env.example .env.local      # fill DATABASE_URL, SESSION_ENC_KEY, AUTH_SECRET, TICK_SECRET, GUARD_ADDRESS, …
+npx drizzle-kit migrate         # applies drizzle/*.sql to DATABASE_URL
+npm run dev                     # http://localhost:3000
+npm test                        # Vitest (logic, APIs against an in-memory Postgres, agent tick)
+cd contracts && forge build && forge test
+```
+
+`POST /api/tick` with `Authorization: Bearer $TICK_SECRET` runs one agent cycle. Production uses a cron-job.org job every 15 minutes; `.github/workflows/tick.yml` does the same once the `APP_URL` and `TICK_SECRET` repository secrets are set.
+
 ## How it works
-
-1. **Create a wallet**: an Altana passkey wallet (Face ID / Touch ID / Windows Hello, no seed phrase).
-2. **Deposit**: at least 30 USDT and 19 CELO, sent on the Celo network. Most of the CELO pays Altana's two KeyStore registrations (one for the wallet, one for the session key, about 8.45 CELO each, priced in USD). 10 CELO (enough for one session renewal) is always kept; CELO above that is sold into your mix.
-3. **Pick a preset** (USDT / gold / BTC / ETH): Defensive 60/20/10/10, Balanced 40/25/20/15, Growth 25/25/30/20.
-4. **Grant access** with two passkey confirmations:
-   - first, a session key is granted that may call **only** `RebalanceGuard.rebalanceSwap`, with per-token daily spend caps and a 30-day expiry (each renewal pays another ~8.45 CELO registration);
-   - then one tagged owner batch approves the guard for each token, sets the guard's daily limits and removes the any-selector permission the Altana SDK adds on its Orchestrator to every grant (`setCanExecute(..., false)`). Activation verifies on-chain that the guard entry is the only one left.
-5. **Every 15 minutes** the agent checks each portfolio. When any asset drifts more than 5 points from its target, or a quarter of its target for a small holding (the 5/25 rule; at most once an hour), it sells the overweight assets and buys the underweight ones. All of this goes out as one tagged Altana `execute` from the user's wallet.
-6. **Owner actions** are always available from the dashboard, signed by the user's passkey: change preset, withdraw to USDT, update limits, and stop the agent (pause, revoke the session, remove the guard approvals).
-
-## Architecture
 
 ```mermaid
 flowchart LR
@@ -74,6 +152,8 @@ flowchart LR
 
 ## Security model
 
+The agent is a server process that holds one session key per user. It never holds user funds or gas money, and the team never sends funds to user wallets.
+
 | Actor | Can | Cannot |
 |---|---|---|
 | Owner (passkey) | Deposit, withdraw, change preset, set limits, revoke | — |
@@ -113,45 +193,16 @@ Production has run since 2026-12-01; since 2026-12-02 cron-job.org calls the age
 
 Independent pilot users will be added here as they onboard. The team never funds their wallets.
 
-## Run it locally
+## Documentation
 
-Prerequisites: Node.js 24 (tested on 24.21), Foundry (tested on forge 1.5.1), a Postgres database (Neon in production) and a Celo RPC URL.
-
-**There is no testnet mode.** A local app with a real `GUARD_ADDRESS` talks to Celo mainnet: a wallet onboarded on `localhost` holds real funds, and its passkey is bound to `localhost`. Keep `AGENT_PAUSED=true` unless you mean to trade. `npm test` needs none of this: it uses an in-memory Postgres and mocked chain calls; `tests/chain/reads.int.test.ts` reads mainnet only when `CELO_RPC_URL` is set.
-
-```sh
-npm install
-cp .env.example .env.local      # fill DATABASE_URL, SESSION_ENC_KEY, AUTH_SECRET, TICK_SECRET, GUARD_ADDRESS, …
-npx drizzle-kit migrate         # applies drizzle/*.sql to DATABASE_URL
-npm run dev                     # http://localhost:3000
-npm test                        # Vitest (logic, APIs against an in-memory Postgres, agent tick)
-cd contracts && forge build && forge test
-```
-
-`POST /api/tick` with `Authorization: Bearer $TICK_SECRET` runs one agent cycle. Production uses a cron-job.org job every 15 minutes; `.github/workflows/tick.yml` does the same once the `APP_URL` and `TICK_SECRET` repository secrets are set.
-
-## Deploy and operate
-
-Every step below that broadcasts on mainnet is run by a person, after a dry run.
-
-1. **Guard** (immutable; rule changes mean a new guard). Arguments live in `contracts/script/GuardV2Config.sol`.
-   ```sh
-   cd contracts
-   GUARDIAN_ADDRESS=0x… forge script script/Deploy.s.sol --fork-url $CELO_RPC_URL                   # dry run
-   GUARDIAN_ADDRESS=0x… forge script script/Deploy.s.sol --fork-url $CELO_RPC_URL --broadcast --verify --account <deployer>
-   forge script script/PrepareOracles.s.sol --fork-url $CELO_RPC_URL [--broadcast --account <signer>]  # grow each pool's TWAP history to 2000 observations
-   ```
-2. **App** on Vercel: set the variables from `.env.example` except `AGENT_OWNER_KEY` and `GUARDIAN_KEY`, which stay on the operator's machine. Apply migrations with `npx drizzle-kit migrate`. Deploy from a clean export of tracked files (`git archive`), so no local key or dotenv file is uploaded. Any environment that shares the production database (Preview here) must keep `AGENT_PAUSED=true`, or its tick would trade real portfolios.
-3. **Agent identity** (ERC-8004, once): `node --env-file=.env.local --import tsx scripts/register-agent.mts https://<app>` is a dry run; add `--send` to broadcast. Then set `AGENT_ID` on Vercel.
-4. **Scheduler:** `POST /api/tick` with `Authorization: Bearer $TICK_SECRET` every 15 minutes (cron-job.org in production; `.github/workflows/tick.yml` as a fallback).
-
-**Monitoring.** The tick posts to a team Telegram chat (`TEAM_TELEGRAM_BOT_TOKEN`, `TEAM_TELEGRAM_CHAT_ID`) when a portfolio fails repeatedly, a tick throws, or a trade attempt is still unresolved and needs a manual receipt check. Each tick also logs an `agent_tick` summary in the Vercel logs.
-
-**Incident response.**
-- Stop the agent everywhere: set `AGENT_PAUSED=true` and redeploy. No new rebalances go out; user funds stay where they are.
-- Stop swaps on-chain, even from a leaked session key: the guardian (`GUARDIAN_KEY`) calls `pause()` on the guard; `unpause()` resumes. The guardian can do nothing else.
-- A single user stops their own agent from the dashboard (revoke session, remove approvals).
-- `SESSION_ENC_KEY` has no in-place rotation: secrets sealed with the old key cannot be opened with a new one, so changing it invalidates every session and each user must grant again.
+| | |
+| --- | --- |
+| [Design spec](docs/superpowers/specs/2026-11-27-celo-rebalance-agent-design.md) | Rules, presets, addresses and interfaces: every decided value |
+| [Implementation plan](docs/superpowers/plans/2026-11-27-celo-rebalance-agent.md) | The build, task by task |
+| [On-chain verification](docs/verification-results.md) | Measured facts: tokens, pools, decimals, fees, the Altana spike |
+| [Operations](docs/OPERATIONS.md) | Deploying the guard and the app, the scheduler, monitoring and incident response |
+| [Handoff](docs/HANDOFF.md) | Current state, decisions and what is next |
+| [Agent registration](https://steadyfolio.vercel.app/agent-registration.json) | The ERC-8004 registration file |
 
 ## Repository map
 
