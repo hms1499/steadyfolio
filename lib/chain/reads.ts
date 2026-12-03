@@ -78,7 +78,31 @@ export async function readGuardLimits(wallet: `0x${string}`) {
     remainingNotionalUsd: Number(maxN > usedN ? maxN - usedN : 0n) / 1e6,
     swapsLeft: Math.max(0, maxS - usedS),
     limitsSet: maxN > 0n,
+    dailyNotionalUsd: Number(maxN) / 1e6,
+    maxSwaps: maxS,
   };
+}
+
+/** Onboarding approves maxUint256; some tokens count it down on use, so "unlimited" is a threshold, not equality. */
+export const UNLIMITED = 2n ** 128n;
+export type Approval = { asset: AssetId; raw: string; unlimited: boolean };
+
+export function toApprovals(assets: AssetId[], results: { status: "success" | "failure"; result?: bigint }[]): Approval[] | null {
+  if (results.some((r) => r.status !== "success")) return null;
+  return assets.map((asset, i) => { const raw = results[i].result!; return { asset, raw: raw.toString(), unlimited: raw >= UNLIMITED }; });
+}
+
+/** What the guard may move for this wallet (the tokens a stop batch would clear); null when the read fails. */
+export async function readAllowances(wallet: `0x${string}`, guard: `0x${string}`, assets: AssetId[]): Promise<Approval[] | null> {
+  try {
+    const res = await publicClient.multicall({
+      allowFailure: true,
+      contracts: assets.map((a) => ({ address: TOKENS[a].address, abi: erc20Abi, functionName: "allowance", args: [wallet, guard] }) as const),
+    });
+    return toApprovals(assets, res);
+  } catch {
+    return null;
+  }
 }
 
 /** KeyStore keyId of a session: keccak256 of its 65-byte uncompressed (0x04...) public key, per the Altana SDK. */

@@ -10,7 +10,7 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   // $100 investable: 40 USDT, $30 gold, $30 CELO + the 1 CELO fee reserve.
   readHoldings: vi.fn(async () => ({ USDT: 40_000_000n, XAUT0: 10_000n, CELO: 61n * 10n ** 18n })),
   readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
-  readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true })),
+  readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 50, maxSwaps: 24 })),
   sizeByImpact: vi.fn(async (_p: string, amountIn: bigint, twapOut: (a: bigint) => bigint) => ({ amountIn, quote: twapOut(amountIn), withinLimit: true })),
 }));
 
@@ -64,7 +64,7 @@ describe("POST /api/withdraw-plan", () => {
   });
 
   it("409 when the sells exceed today's guard notional", async () => {
-    vi.mocked(readGuardLimits).mockResolvedValueOnce({ remainingNotionalUsd: 5, swapsLeft: 24, limitsSet: true });
+    vi.mocked(readGuardLimits).mockResolvedValueOnce({ remainingNotionalUsd: 5, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 5, maxSwaps: 24 });
     const res = await post({ usd: 70 });
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("daily_limit");

@@ -3,8 +3,9 @@ import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId, type Targets }
 import { ASSET_LABEL } from "../_components/data";
 import { portfolioFloorUsd, type Plan } from "@/lib/rebalance/plan";
 import { bandBps } from "@/lib/rebalance/weights";
+import type { Approval } from "@/lib/chain/reads";
 
-export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
+export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; amountIn: string; amountOut: string | null; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
 export type Notice = { id: string; body: string; createdAt: string };
 export type Portfolio = {
   wallet: string; // the signed-in wallet, lowercase
@@ -16,7 +17,7 @@ export type Portfolio = {
   trades: Trade[];
   notifications: Notice[];
   session: { address: string; publicKey: `0x${string}` | null; status: string; expiresAt: string | null } | null;
-  limits: { remainingNotionalUsd: number; swapsLeft: number; limitsSet: boolean };
+  limits: { remainingNotionalUsd: number; swapsLeft: number; limitsSet: boolean; dailyNotionalUsd: number; maxSwaps: number };
   needsLimitUpdate: boolean;
   /** What the agent's planner decides on its next check (from /api/portfolio). */
   next: Plan["reason"];
@@ -24,6 +25,12 @@ export type Portfolio = {
   /** Set up on guard v1 (no BTC/ETH): the agent no longer trades it until the owner moves to the current mix. */
   legacy: boolean;
   guard: `0x${string}` | null;
+  /** The guard's ERC-20 allowances on this wallet; null when they couldn't be read. */
+  approvals: Approval[] | null;
+  /** Network fees of all confirmed trades, USD. */
+  feesUsd: number;
+  /** When the agent next looks at this portfolio (the tick's own due time). */
+  nextCheckAt: string;
 };
 
 const DAY_MS = 86_400_000;

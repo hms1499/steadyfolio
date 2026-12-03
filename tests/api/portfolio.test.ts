@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { capsFor } from "@/lib/altana/client";
 import { capsToJson } from "@/lib/altana/session";
 import { issueAuthCookie } from "@/lib/auth";
-import { CELO_FEE_RESERVE, GUARD_V1, PRESETS } from "@/lib/config";
+import { CELO_FEE_RESERVE, GUARD_TOKENS, GUARD_V1, PRESETS } from "@/lib/config";
 import * as s from "@/lib/db/schema";
 import { freshDb } from "./pglite";
 
@@ -13,10 +13,11 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   ...(await orig<typeof import("@/lib/chain/reads")>()),
   readHoldings: vi.fn(),
   readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
-  readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true })),
+  readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 60, maxSwaps: 24 })),
+  readAllowances: vi.fn(async () => []),
 }));
 
-const { readHoldings, readGuardLimits } = await import("@/lib/chain/reads");
+const { readHoldings, readGuardLimits, readAllowances } = await import("@/lib/chain/reads");
 const portfolio = await import("@/app/api/portfolio/route");
 const holdingsRoute = await import("@/app/api/holdings/route");
 
@@ -65,7 +66,7 @@ describe("/api/portfolio", () => {
     expect(b.totalUsd).toBeCloseTo(100);
     expect(b.weights.USDT).toBeCloseTo(4000);
     expect(b.session).toMatchObject({ address: K, status: "active" });
-    expect(b.limits).toEqual({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true });
+    expect(b.limits).toEqual({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 60, maxSwaps: 24 });
     expect(b.trades).toEqual([]);
     expect(b.portfolio.lastCheckedAt).toBeNull();
     expect(b.needsLimitUpdate).toBe(false);
@@ -86,7 +87,7 @@ describe("/api/portfolio", () => {
 
   it("GET marks a wallet with no limits on the current guard as legacy (v1) and returns the v1 guard", async () => {
     vi.stubEnv("GUARD_ADDRESS", "0x3333333333333333333333333333333333333333");
-    vi.mocked(readGuardLimits).mockResolvedValueOnce({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false });
+    vi.mocked(readGuardLimits).mockResolvedValueOnce({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false, dailyNotionalUsd: 0, maxSwaps: 0 });
     const b = await (await get()).json();
     expect(b.legacy).toBe(true);
     expect(b.guard).toBe(GUARD_V1);
@@ -125,6 +126,45 @@ describe("/api/portfolio", () => {
     expect((await (await get()).json()).needsLimitUpdate).toBe(false);
     vi.mocked(readHoldings).mockResolvedValue({ ...AT_GRANT, USDT: 91_000_000n }); // $151
     expect((await (await get()).json()).needsLimitUpdate).toBe(true);
+  });
+
+  it("GET returns total fees of confirmed trades and the next check time", async () => {
+    const leg = (status: "ok" | "failed", feeUsd: number) =>
+      ({ portfolioId: pid, asset: "XAUT0", side: "buy" as const, amountIn: "1", usd: 1, feeUsd, reason: "drift", status });
+    await db.insert(s.trades).values([leg("ok", 0.004), leg("ok", 0.01), leg("failed", 0.5)]);
+    const b = await (await get()).json();
+    expect(b.feesUsd).toBeCloseTo(0.014);
+    expect(Date.parse(b.nextCheckAt)).not.toBeNaN();
+  });
+
+  it("GET reads approvals on the current guard", async () => {
+    const guard = "0x3333333333333333333333333333333333333333";
+    vi.stubEnv("GUARD_ADDRESS", guard);
+    const approvals = [{ asset: "USDT", raw: "5", unlimited: false }];
+    vi.mocked(readAllowances).mockResolvedValueOnce(approvals as never);
+    const b = await (await get()).json();
+    expect(vi.mocked(readAllowances)).toHaveBeenLastCalledWith(W.toLowerCase(), guard, GUARD_TOKENS);
+    expect(b.approvals).toEqual(approvals);
+  });
+
+  it("GET reads v1 approvals for a legacy wallet", async () => {
+    vi.stubEnv("GUARD_ADDRESS", "0x3333333333333333333333333333333333333333");
+    vi.mocked(readGuardLimits).mockResolvedValueOnce({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false, dailyNotionalUsd: 0, maxSwaps: 0 });
+    await get();
+    expect(vi.mocked(readAllowances)).toHaveBeenLastCalledWith(W.toLowerCase(), GUARD_V1, ["USDT", "XAUT0", "CELO"]);
+  });
+
+  it("GET still answers with approvals null when the allowance read fails", async () => {
+    vi.stubEnv("GUARD_ADDRESS", "0x3333333333333333333333333333333333333333");
+    vi.mocked(readAllowances).mockResolvedValueOnce(null);
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect((await res.json()).approvals).toBeNull();
+  });
+
+  it("GET returns approvals null when no guard is configured", async () => {
+    vi.stubEnv("GUARD_ADDRESS", "");
+    expect((await (await get()).json()).approvals).toBeNull();
   });
 
   it("PATCH an unknown preset → 400; a known one switches targets", async () => {

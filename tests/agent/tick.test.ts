@@ -51,7 +51,7 @@ function deps(over: { rows?: ReturnType<typeof row>[]; exec?: () => Promise<Exec
   const reads = {
     readHoldings: vi.fn<(w: string) => Promise<typeof HOLDINGS>>(async () => ({ ...HOLDINGS })),
     readTwapPrices: vi.fn(async () => ({ ...PRICES })),
-    readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 1000, swapsLeft: 24, limitsSet: true })),
+    readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 1000, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 1000, maxSwaps: 24 })),
     // Sells come back quartered (impact), buys as asked; quote = TWAP output (no impact).
     sizeByImpact: vi.fn(async (path: `0x${string}`, a: bigint, twapOut: (x: bigint) => bigint) => {
       const amountIn = path === SELL_XAUT ? a / 4n : a;
@@ -163,9 +163,9 @@ describe("runTick", () => {
   });
 
   it.each([
-    ["limits not set", { remainingNotionalUsd: 0, swapsLeft: 24, limitsSet: false }],
-    ["no notional left", { remainingNotionalUsd: 0, swapsLeft: 24, limitsSet: true }],
-    ["no swaps left", { remainingNotionalUsd: 100, swapsLeft: 0, limitsSet: true }],
+    ["limits not set", { remainingNotionalUsd: 0, swapsLeft: 24, limitsSet: false, dailyNotionalUsd: 0, maxSwaps: 24 }],
+    ["no notional left", { remainingNotionalUsd: 0, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 0, maxSwaps: 24 }],
+    ["no swaps left", { remainingNotionalUsd: 100, swapsLeft: 0, limitsSet: true, dailyNotionalUsd: 100, maxSwaps: 24 }],
   ])("%s → skipped, no exec", async (_n, limits) => {
     const t = deps();
     t.reads.readGuardLimits.mockResolvedValue(limits);
@@ -176,7 +176,7 @@ describe("runTick", () => {
 
   it("orders beyond swapsLeft are dropped, sells first", async () => {
     const t = deps();
-    t.reads.readGuardLimits.mockResolvedValue({ remainingNotionalUsd: 1000, swapsLeft: 1, limitsSet: true });
+    t.reads.readGuardLimits.mockResolvedValue({ remainingNotionalUsd: 1000, swapsLeft: 1, limitsSet: true, dailyNotionalUsd: 1000, maxSwaps: 24 });
     await runTick(t.d);
     expect((t.exec.mock.calls[0] as unknown as [{ calls: GuardCall[] }])[0].calls.map((c) => c.path)).toEqual([SELL_XAUT]);
   });
@@ -259,7 +259,7 @@ describe("runTick", () => {
 
   it("skips a v1 wallet (no limits on the current guard) quietly: no send, no alert, no retry", async () => {
     const t = deps();
-    t.reads.readGuardLimits.mockResolvedValueOnce({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false });
+    t.reads.readGuardLimits.mockResolvedValueOnce({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false, dailyNotionalUsd: 0, maxSwaps: 24 });
     expect(await runTick(t.d)).toEqual([{ portfolioId: "p1", outcome: "skipped", detail: "guard_limits" }]);
     expect(t.exec).not.toHaveBeenCalled();
     expect(t.alert).not.toHaveBeenCalled();

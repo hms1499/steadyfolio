@@ -4,7 +4,7 @@ import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
 const trade = (p: Partial<Trade>): Trade => ({
-  id: "t", txHash: "0xaa", asset: "XAUT0", side: "buy", usd: 8, feeUsd: null, reason: "initial", status: "ok", error: null,
+  id: "t", txHash: "0xaa", asset: "XAUT0", side: "buy", amountIn: "0", amountOut: null, usd: 8, feeUsd: null, reason: "initial", status: "ok", error: null,
   createdAt: "2026-12-01T13:37:00Z", ...p,
 });
 const base = (p: Partial<Portfolio> = {}): Portfolio => ({
@@ -14,7 +14,8 @@ const base = (p: Partial<Portfolio> = {}): Portfolio => ({
   totalUsd: 31.28, weights: { USDT: 4000, XAUT0: 3000, CELO: 3000 }, targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 },
   trades: [trade({})], notifications: [],
   session: { address: "0xs", publicKey: null, status: "active", expiresAt: "2026-12-31T13:53:31Z" },
-  limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true }, needsLimitUpdate: false, guard: null,
+  limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 16.18, maxSwaps: 24 }, needsLimitUpdate: false, guard: null,
+  approvals: null, feesUsd: 0, nextCheckAt: "2026-12-01T14:15:00Z",
   next: "in_band", minTradeUsd: 2, legacy: false, ...p,
 });
 const drifted = { USDT: 4701, XAUT0: 2639, CELO: 2660 };
@@ -24,7 +25,7 @@ describe("statusLine", () => {
     expect(statusLine(base(), NOW)).toEqual({ tone: "ok", text: "On target. The agent checks every 15 minutes and trades only when a holding leaves its band." });
   });
   it("explains a used daily limit instead of showing an error", () => {
-    const s = statusLine(base({ weights: drifted, next: "no_notional_left", limits: { remainingNotionalUsd: 0, swapsLeft: 22, limitsSet: true } }), NOW);
+    const s = statusLine(base({ weights: drifted, next: "no_notional_left", limits: { remainingNotionalUsd: 0, swapsLeft: 22, limitsSet: true, dailyNotionalUsd: 16.18, maxSwaps: 24 } }), NOW);
     expect(s.tone).toBe("ok");
     expect(s.text).toMatch(/^Today's trading limit is used\. The agent continues toward your Balanced mix after it resets at .+\.$/);
   });

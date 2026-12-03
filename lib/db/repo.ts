@@ -99,6 +99,13 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
       await db.update(s.portfolios).set(set).where(eq(s.portfolios.id, id));
     },
 
+    /** Network fees of every confirmed trade of this portfolio, in USD. */
+    async feesUsd(portfolioId: string): Promise<number> {
+      const [r] = await db.select({ sum: sql<number>`coalesce(sum(${s.trades.feeUsd}), 0)::float8` }).from(s.trades)
+        .where(and(eq(s.trades.portfolioId, portfolioId), eq(s.trades.status, "ok")));
+      return Number(r.sum);
+    },
+
     async recentTrades(portfolioId: string, limit = 50) {
       return db.select().from(s.trades).where(eq(s.trades.portfolioId, portfolioId)).orderBy(desc(s.trades.createdAt)).limit(limit);
     },

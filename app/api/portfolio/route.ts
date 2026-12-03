@@ -1,8 +1,9 @@
 import { valueAtGrantUsd } from "@/lib/altana/client";
 import { capsFromJson } from "@/lib/altana/session";
 import { readAuthWallet } from "@/lib/auth";
-import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
-import { ASSETS, GUARD_V1, minTradeUsd, PRESETS, type AssetId, type PresetId, type Targets } from "@/lib/config";
+import { dueAt } from "@/lib/agent/due";
+import { OracleUnavailableError, readAllowances, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
+import { ASSETS, GUARD_TOKENS, GUARD_V1, minTradeUsd, PRESETS, type AssetId, type PresetId, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { planRebalance } from "@/lib/rebalance/plan";
 import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
@@ -16,8 +17,8 @@ export async function GET(req: Request) {
   const repo = getRepo();
   const portfolio = (await repo.getLivePortfolio(wallet)) ?? (await repo.getLastPortfolio(wallet));
   if (!portfolio) return err("no portfolio", 404);
-  const [session, trades, notifications] = await Promise.all([
-    repo.getActiveSession(wallet), repo.recentTrades(portfolio.id), repo.recentNotifications(portfolio.userId),
+  const [session, trades, notifications, feesUsd] = await Promise.all([
+    repo.getActiveSession(wallet), repo.recentTrades(portfolio.id), repo.recentNotifications(portfolio.userId), repo.feesUsd(portfolio.id),
   ]);
 
   let holdings, prices, limits;
@@ -38,6 +39,9 @@ export async function GET(req: Request) {
   // Or a v1 portfolio whose session lapsed: its targets hold an asset outside the current mix (CELO).
   const legacy = (!!session && !limits.limitsSet) || Object.keys(portfolio.targets as Targets).some(a => !ASSETS.includes(a as AssetId));
   const atGrant = session ? valueAtGrantUsd(capsFromJson(session.caps)) : null;
+  const guard = (legacy ? GUARD_V1 : process.env.GUARD_ADDRESS || null) as `0x${string}` | null;
+  // The tokens a stop batch clears on that guard; read after `legacy` is known.
+  const approvals = guard ? await readAllowances(wallet, guard, legacy ? ["USDT", "XAUT0", "CELO"] : GUARD_TOKENS) : null;
 
   return Response.json({
     wallet, // the signed-in wallet: the dashboard checks it matches the passkey it signs with
@@ -56,7 +60,10 @@ export async function GET(req: Request) {
     next: plan.reason,
     minTradeUsd: minTrade,
     legacy,
-    guard: legacy ? GUARD_V1 : process.env.GUARD_ADDRESS ?? null, // owner batches (stop, withdraw, limits) target it
+    guard, // owner batches (stop, withdraw, limits) target it
+    approvals,
+    feesUsd,
+    nextCheckAt: new Date(dueAt(portfolio)).toISOString(),
   });
 }
 
