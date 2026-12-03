@@ -71,6 +71,7 @@ describe("/api/portfolio", () => {
     expect(b.needsLimitUpdate).toBe(false);
     expect(b.next).toBe("initial"); // the planner's verdict: no trade yet, and the v2 mix still lacks BTC and ETH
     expect(b.minTradeUsd).toBe(2);
+    expect(b.wallet).toBe(W.toLowerCase()); // the signed-in wallet, so the dashboard can match it to its signer
   });
 
   it("GET reports a too-small rebalance the same way the agent's planner does", async () => {

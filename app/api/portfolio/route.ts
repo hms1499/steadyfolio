@@ -40,6 +40,7 @@ export async function GET(req: Request) {
   const atGrant = session ? valueAtGrantUsd(capsFromJson(session.caps)) : null;
 
   return Response.json({
+    wallet, // the signed-in wallet: the dashboard checks it matches the passkey it signs with
     portfolio: { id: portfolio.id, preset: portfolio.preset, status: portfolio.status, lastRebalanceAt: portfolio.lastRebalanceAt, lastCheckedAt: portfolio.lastCheckedAt },
     holdings: Object.fromEntries(Object.entries(holdings).map(([a, v]) => [a, v.toString()])),
     prices,

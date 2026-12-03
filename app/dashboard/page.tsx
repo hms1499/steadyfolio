@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useWallet } from "@/lib/altana/browser";
+import { setupDestination } from "@/lib/altana/browser-setup";
 import { formatUnits } from "viem";
 import { ASSETS, TOKENS } from "@/lib/config";
 import { portfolioFloorUsd } from "@/lib/rebalance/plan";
 import { bandBps } from "@/lib/rebalance/weights";
 import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
-import { TopBar } from "../_components/shell";
+import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
 import { accessNotice, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, whyText, type Portfolio } from "./summary";
@@ -24,8 +26,11 @@ const TICKER: Record<string, string> = { XAUT0: "XAUt0", WBTC: "WBTC", WETH: "WE
 // 10.5 Dashboard. Phone: one section per bottom tab. Desktop: left = what is happening (status, mix, activity),
 // right = what the owner can do, in rising risk (money, agent access, stop).
 export default function Dashboard() {
+  const router = useRouter();
   const wallet = useWallet();
   const [data, setData] = useState<Portfolio | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const [now, setNow] = useState(0); // read when data arrives: render must not read the clock
   const [error, setError] = useState<{ status: number; text: string } | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -60,6 +65,18 @@ export default function Dashboard() {
   const renewOpens = expires ? when(new Date(Date.parse(expires) - 7 * DAY_MS).toISOString()) : null;
   const celoKept = data ? Number(formatUnits(BigInt(data.holdings.CELO ?? "0"), TOKENS.CELO.decimals)) : 0;
   const belowFloor = !!data && !stopped && data.totalUsd < portfolioFloorUsd(data.portfolio.lastRebalanceAt !== null);
+  // Signed in as one wallet while this browser signs with another: never mix one wallet's data with the other's passkey.
+  const other = !!data && !!wallet && data.wallet !== wallet.address.toLowerCase();
+  const openCurrent = async () => {
+    if (!wallet) return;
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      const to = await setupDestination(wallet.address);
+      if (to === "/dashboard") { setData(null); setNonce((n) => n + 1); } else router.push(to, { transitionTypes: FORWARD });
+    } catch (e) { setSwitchError(errorText(e)); }
+    finally { setSwitching(false); }
+  };
   const sec = (t: Tab) => `sec stack${tab === t ? " on" : ""}`;
   const actions = (part: "status" | "mix" | "money" | "agent") => wallet && data && (
     <OwnerActions part={part} wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
@@ -69,7 +86,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <TopBar right={wallet && <span className="chip" style={{ color: "var(--fg)", fontSize: 11 }}>{short(wallet.address)}</span>} />
+      <TopBar right={wallet && <Link href="/wallets" className="chip" style={{ color: "var(--fg)", fontSize: 11 }} transitionTypes={FORWARD} aria-label={`Wallet ${short(wallet.address)}: switch wallet`}>{short(wallet.address)} · Switch</Link>} />
       <main className="page wide stack dash-page">
         {error && (error.status === 401 || error.status === 404 ? (
           <div className="card pad stack tight">
@@ -78,7 +95,15 @@ export default function Dashboard() {
           </div>
         ) : <p className="error" role="alert">{error.text}</p>)}
         {!data && !error && <div className="card"><div className="loader" /><p className="pad muted">Reading your portfolio…</p></div>}
-        {data && line && status && (
+        {other && wallet && (
+          <div className="card pad stack tight">
+            <p>This page is signed in to {short(data.wallet)}, but the wallet selected on this browser is {short(wallet.address)}.</p>
+            <button className="btn" type="button" disabled={switching} onClick={openCurrent}><span>Open {short(wallet.address)}</span><span aria-hidden="true">→</span></button>
+            {switchError && <p className="error" role="alert">{switchError}</p>}
+            <Link href="/wallets" className="lnk" transitionTypes={FORWARD}>See all wallets</Link>
+          </div>
+        )}
+        {data && !other && line && status && (
           <div className="dash">
             <h1 className="sr">Your Steadyfolio portfolio</h1>
             <div className="stack">

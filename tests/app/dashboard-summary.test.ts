@@ -8,6 +8,7 @@ const trade = (p: Partial<Trade>): Trade => ({
   createdAt: "2026-12-01T13:37:00Z", ...p,
 });
 const base = (p: Partial<Portfolio> = {}): Portfolio => ({
+  wallet: "0x00000000000000000000000000000000000000a1",
   portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: "2026-12-01T13:37:00Z", lastCheckedAt: null },
   holdings: { USDT: "14705309", XAUT0: "2263", CELO: "141547831723340368251" },
   totalUsd: 31.28, weights: { USDT: 4000, XAUT0: 3000, CELO: 3000 }, targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 },

@@ -10,11 +10,28 @@ export type StoredWallet = { address: Hex; credential: PasskeyCredential };
 // agentIdentity: false — otherwise every user wallet registers as an ERC-8004 agent in an extra, untagged tx.
 export const altana = () => createClient({ chains: [CELO], attribution: false, agentIdentity: false });
 
-const WALLET_KEY = "steadyfolio.wallet";
+const WALLET_KEY = "steadyfolio.wallet"; // the current wallet
+const WALLETS_KEY = "steadyfolio.wallets"; // every wallet created or recovered on this browser
 const PRESET_KEY = "steadyfolio.preset";
 
+const same = (a: StoredWallet, b: StoredWallet) => a.address.toLowerCase() === b.address.toLowerCase();
+/** The list with `w` added at the end, or replacing its earlier entry in place. */
+export const withWallet = (list: StoredWallet[], w: StoredWallet) =>
+  list.some(x => same(x, w)) ? list.map(x => (same(x, w) ? w : x)) : [...list, w];
+/** The stored list, plus a current wallet saved before the list existed. */
+export const mergeWallets = (list: StoredWallet[] | null | undefined, current: StoredWallet | null | undefined) =>
+  current && !list?.some(x => same(x, current)) ? [...(list ?? []), current] : list ?? [];
+
 // Public data only (address + passkey public credential). Session secrets never reach the browser.
-export const saveWallet = (w: StoredWallet) => localStorage.setItem(WALLET_KEY, JSON.stringify(w));
+export function saveWallet(w: StoredWallet) {
+  let list: StoredWallet[] = [];
+  try { list = JSON.parse(localStorage.getItem(WALLETS_KEY) ?? "[]"); } catch { /* a corrupt list restarts from this wallet */ }
+  localStorage.setItem(WALLETS_KEY, JSON.stringify(withWallet(mergeWallets(list, readCurrent()), w)));
+  localStorage.setItem(WALLET_KEY, JSON.stringify(w));
+}
+function readCurrent(): StoredWallet | null {
+  try { return JSON.parse(localStorage.getItem(WALLET_KEY) ?? "null"); } catch { return null; }
+}
 export const savePreset = (p: PresetId) => localStorage.setItem(PRESET_KEY, p);
 /** Passkey sheet text once signing is done: the SDK still waits for Celo (up to a minute on a grant) before returning. */
 export const SIGNED_TEXT = "Confirmed. Waiting for Celo to record it, usually under a minute. Keep this page open.";
@@ -41,6 +58,11 @@ function useStored<T>(key: string): T | null | undefined {
   }, [raw]);
 }
 export const useWallet = () => useStored<StoredWallet>(WALLET_KEY);
+/** undefined before hydration, else every wallet this browser knows, in the order they were added. */
+export function useWallets(): StoredWallet[] | undefined {
+  const list = useStored<StoredWallet[]>(WALLETS_KEY), current = useWallet();
+  return useMemo(() => (list === undefined || current === undefined ? undefined : mergeWallets(list, current)), [list, current]);
+}
 export function usePreset(): PresetId | null | undefined {
   const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(PRESET_KEY), () => undefined);
   return raw === undefined ? undefined : (raw as PresetId | null);

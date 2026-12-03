@@ -7,6 +7,7 @@ import { bandBps } from "@/lib/rebalance/weights";
 export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
 export type Notice = { id: string; body: string; createdAt: string };
 export type Portfolio = {
+  wallet: string; // the signed-in wallet, lowercase
   portfolio: { id: string; preset: string; status: "active" | "paused" | "revoked"; lastRebalanceAt: string | null; lastCheckedAt: string | null };
   holdings: Partial<Record<AssetId, string>>;
   totalUsd: number;
