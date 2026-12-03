@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { teamAlert } from "@/lib/notify/alert";
-import { sessionInvalidMessage, tradeMessage } from "@/lib/notify/messages";
+import { feeText, sessionInvalidMessage, tradeMessage } from "@/lib/notify/messages";
 
 const TX = "0x" + "ab".repeat(32);
 
@@ -22,6 +22,12 @@ describe("tradeMessage", () => {
     const m = tradeMessage({ orders: [{ asset: "CELO", side: "buy", usd: 10 }], reason: "initial", txHash: TX, feeUsd: 0 });
     expect(m).toMatch(/initial/i);
     expect(m).not.toContain("%");
+  });
+  it("says a sub-cent fee is under $0.01 instead of rounding it to $0.00", () => {
+    expect(feeText(0.004)).toBe("under $0.01");
+    expect(feeText(0)).toBe("under $0.01");
+    expect(feeText(0.0123)).toBe("$0.01");
+    expect(tradeMessage({ orders: [{ asset: "USDT", side: "buy", usd: 5 }], reason: "drift", txHash: TX, feeUsd: 0.004 })).toContain("Network fee: under $0.01");
   });
   it("never promises returns", () => {
     for (const m of [msg, sessionInvalidMessage()]) expect(m).not.toMatch(/guarantee|profit|returns?\b/i);

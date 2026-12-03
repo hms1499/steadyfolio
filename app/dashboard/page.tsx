@@ -9,6 +9,7 @@ import { portfolioFloorUsd } from "@/lib/rebalance/plan";
 import { bandBps } from "@/lib/rebalance/weights";
 import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
 import { TopBar } from "../_components/shell";
+import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
 import { accessNotice, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, nextReset, presetName, statusLine, whyText, type Portfolio } from "./summary";
 
@@ -146,7 +147,7 @@ export default function Dashboard() {
                       {g.legs.map((t) => <span key={t.id}>{t.side === "sell" ? "Sold" : "Bought"} {usd(t.usd)} of {ASSET_LABEL[t.asset] ?? t.asset}</span>)}
                       <span className="muted" style={{ fontSize: 12 }}>
                         {g.status === "failed" ? `Nothing was traded.${g.error ? ` ${g.error}` : ""}` : whyText(g, data.targets)}
-                        {g.feeUsd != null ? ` Network fee ${usd(g.feeUsd)}.` : ""}
+                        {g.feeUsd != null ? ` Network fee ${feeText(g.feeUsd)}.` : ""}
                       </span>
                       {g.txHash && <a className="lnk" href={`https://celoscan.io/tx/${g.txHash}`} target="_blank" rel="noreferrer">View on Celoscan ↗</a>}
                     </div>
