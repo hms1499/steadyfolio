@@ -37,6 +37,10 @@ From an Impeccable critique (23/40; archive `.impeccable/critique/`, git-ignored
 
 Ghost and danger buttons lost their text on hover (the base `.btn:hover` color `--on-spot` outranked `.btn.ghost`); fixed, checked with computed styles in Chromium. Added hover borders on preset options and text links, and a 0.3 s fade-in on `.dash` (off under reduced motion). Dashboard edges now match its header at every width: both use `max(var(--gutter), (100% - 1400px) / 2)` like the landing page (was a centered 1200 px box, 120 px inside the logo at 1440). The `.top:has(+ .page.wide)` rule must stay its own rule: inside a selector list with `.page.wide` the build dropped it. Skipped on purpose: framer-motion, a command palette and animated counters (new dependency, five routes, no live-updating values).
 
+### Dashboard audit fixes (2026-12-03, `bc0265b`..`d5c83db`, not deployed)
+
+Impeccable audit scored 16/20 (archive `.impeccable/audit/`, git-ignored). Fixed: sub-cent fees read "under $0.01" (`feeText` in `lib/notify/messages.ts`, also in trade notices); each owner-action part keeps a visually hidden `role="status"` region mounted; PasskeySheet takes focus while open and returns it to its trigger (remembered on `focusin`, because the trigger is disabled in the same render and Chrome drops its focus first); address/amount errors use `aria-describedby`/`aria-invalid`; the Agent card's Renew button is phone-only (`.phone-only`); `.fine` replaces inline 12 px sizes; `--display` holds the Arial stack; `.lnk` is a text underline; STOPPED chip is neutral; polling skips hidden tabs. Checked on a local production build with mocked APIs at 1440/390 px (running, due, paused, stopped): no overflow, no console errors, detector 0 findings except the known stopped-desktop column-height warning. A local build without `NEXT_PUBLIC_ATTRIBUTION_CODE` refuses owner batches before the passkey sheet opens. 283 Vitest tests passed, lint clean, build passed.
+
 ## Status by plan task
 
 Plan checkboxes are not ticked; this table and `git log` are the source of truth.
