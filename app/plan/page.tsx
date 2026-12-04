@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { savePreset, usePreset, useWallet } from "@/lib/altana/browser";
 import { ASSETS, PRESETS, RULES, type PresetId } from "@/lib/config";
 import { ASSET_COLOR, ASSET_LABEL, useHoldings } from "../_components/data";
+import { TokenIcon } from "../_components/token-icon";
 import { Onboarding } from "../_components/shell";
 import { FirstRebalance } from "./preview";
 import { FORWARD } from "../_components/page-transition";
@@ -56,7 +57,7 @@ export default function Plan() {
                 {ASSETS.map((a) => <span key={a} style={{ width: `${pct(id, a)}%`, background: ASSET_COLOR[a] }} />)}
               </span>
               <span className="legend">
-                {ASSETS.map((a) => <span key={a}><i style={{ background: ASSET_COLOR[a] }} />{ASSET_LABEL[a]} <b>{pct(id, a)}%</b></span>)}
+                {ASSETS.map((a) => <span key={a}><TokenIcon asset={a} />{ASSET_LABEL[a]} <b>{pct(id, a)}%</b></span>)}
               </span>
               <span className="opt-foot"><span className="muted">Crypto share</span><b>{pct(id, "WBTC") + pct(id, "WETH")}%</b></span>
             </button>

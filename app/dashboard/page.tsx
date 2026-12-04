@@ -10,6 +10,7 @@ import { ASSETS, TOKENS } from "@/lib/config";
 import { portfolioFloorUsd } from "@/lib/rebalance/plan";
 import { bandBps } from "@/lib/rebalance/weights";
 import { ASSET_COLOR, ASSET_LABEL, short, usd } from "../_components/data";
+import { TokenIcon } from "../_components/token-icon";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
@@ -139,7 +140,7 @@ export default function Dashboard() {
                     return (
                       <div key={a} className="pad stack tight" style={{ borderTop: i ? "1px solid var(--line)" : 0 }}>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
-                          <span className="inline"><span className="swatch" style={{ background: ASSET_COLOR[a] }} aria-hidden="true" /><b style={{ fontWeight: 600 }}>{ASSET_LABEL[a]}{TICKER[a] ? ` · ${TICKER[a]}` : ""}</b></span>
+                          <span className="inline"><TokenIcon asset={a} /><b style={{ fontWeight: 600 }}>{ASSET_LABEL[a]}{TICKER[a] ? ` · ${TICKER[a]}` : ""}</b></span>
                           <span>{usd((data.totalUsd * w) / 10000)}</span>
                         </div>
                         <div className="meter" aria-hidden="true">
@@ -175,7 +176,7 @@ export default function Dashboard() {
                     <div key={g.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
                       <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(g.createdAt)}</span><span className={`chip ${TRADE_STATUS[g.status][0]}`}>{TRADE_STATUS[g.status][1]}</span></span>
                       <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
-                      {g.legs.map((t) => <span key={t.id}>{legText(t)}</span>)}
+                      {g.legs.map((t) => <span key={t.id} className="inline" style={{ flexWrap: "nowrap", alignItems: "baseline" }}><TokenIcon asset={t.asset} /><span>{legText(t)}</span></span>)}
                       <span className="muted fine">
                         {g.status === "failed" ? `Nothing was traded.${g.error ? ` ${g.error}` : ""}` : whyText(g, data.targets)}
                         {g.feeUsd != null ? ` Network fee ${feeText(g.feeUsd)}.` : ""}
@@ -201,7 +202,7 @@ export default function Dashboard() {
                     <div className="pad stack tight" style={{ borderTop: "1px solid var(--line)" }}>
                       <span className="fine">The guard can move these tokens, only through capped swaps:</span>
                       {granted.map((a) => (
-                        <span key={a.asset} style={{ display: "flex", justifyContent: "space-between" }}><span>{ASSET_LABEL[a.asset]}</span><span className="muted">{a.unlimited ? "unlimited" : formatUnits(BigInt(a.raw), TOKENS[a.asset].decimals)}</span></span>
+                        <span key={a.asset} style={{ display: "flex", justifyContent: "space-between" }}><span className="inline"><TokenIcon asset={a.asset} />{ASSET_LABEL[a.asset]}</span><span className="muted">{a.unlimited ? "unlimited" : formatUnits(BigInt(a.raw), TOKENS[a.asset].decimals)}</span></span>
                       ))}
                       {data.guard && <span className="muted fine">Spender: <a className="lnk" href={`https://celoscan.io/address/${data.guard}#code`} target="_blank" rel="noreferrer">guard {short(data.guard)} ↗</a></span>}
                     </div>

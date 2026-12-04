@@ -5,6 +5,7 @@ import { ASSETS, PRESETS, RULES, type AssetId, type PresetId } from "@/lib/confi
 import { afterSetup, previewRebalance } from "@/lib/rebalance/preview";
 import { weightsBps, type Holdings } from "@/lib/rebalance/weights";
 import { ASSET_COLOR, ASSET_LABEL, usd, type HoldingsResponse } from "../_components/data";
+import { TokenIcon } from "../_components/token-icon";
 
 const DAY = ["Today", "Tomorrow"];
 const dayName = (i: number) => DAY[i] ?? `Day ${i + 1}`;
@@ -57,7 +58,7 @@ export function FirstRebalance({ preset, name, data }: { preset: PresetId; name:
             <li key={i}>
               <span className="eyebrow pv-when"><span>{dayName(i)}</span><span>{i === 0 ? "within an hour of setup" : "after the daily limit resets"}</span></span>
               {d.orders.map((o) => (
-                <span key={o.asset + o.side} className="pv-line"><span>{o.side === "buy" ? "Buy" : "Sell"} {ASSET_LABEL[o.asset]}</span><b>{usd(o.usd)}</b></span>
+                <span key={o.asset + o.side} className="pv-line"><span className="inline" style={{ gap: 6 }}><TokenIcon asset={o.asset} />{o.side === "buy" ? "Buy" : "Sell"} {ASSET_LABEL[o.asset]}</span><b>{usd(o.usd)}</b></span>
               ))}
               <span className="pv-line muted">Uses {usd(d.orders.reduce((s, o) => s + o.usd, 0))} of the {usd(p.capUsd)} daily limit</span>
             </li>

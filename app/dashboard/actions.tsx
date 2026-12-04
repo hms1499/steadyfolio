@@ -9,6 +9,7 @@ import { buildSendCalls, buildStopCalls, buildWithdrawCalls } from "@/lib/altana
 import { onboard } from "@/lib/altana/onboard";
 import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type PresetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
+import { TokenIcon } from "../_components/token-icon";
 import { PasskeySheet, errorText } from "../_components/shell";
 import { floorCents, fmtToken, moveBlocker, TICKER, waitingLine } from "./summary";
 import { stopSteps } from "./stop";
@@ -274,7 +275,7 @@ export function OwnerActions(p: {
           ) : <b>Nothing can be withdrawn as USDT right now</b>)}
           {max && max.maxUsd < max.totalUsd && max.waiting.map((x, i) => (
             <p key={i} className="muted fine">
-              {waitingLine(x, p.now)}
+              {x.asset && <><TokenIcon asset={x.asset} />{" "}</>}{waitingLine(x, p.now)}
               {x.reason === "price_gap" && x.asset && <> <button className="lnk" type="button" onClick={() => sendAs(x.asset!)}>Send {TICKER[x.asset] ?? ASSET_LABEL[x.asset]} as it is</button></>}
             </p>
           ))}
@@ -297,7 +298,7 @@ export function OwnerActions(p: {
               <div className="card">
                 {plan.sells.map((c, i) => {
                   const a = pathAsset(c.path);
-                  return <div key={i} className="row"><span className="micro">Sell</span><span>{a ? `${fmtToken(c.amountIn, a)} ${ASSET_LABEL[a]}` : "via the guard"} · at least {fmtToken(c.minOut, "USDT")} USDT</span></div>;
+                  return <div key={i} className="row"><span className="micro">Sell</span><span className="inline" style={{ flexWrap: "nowrap" }}>{a && <TokenIcon asset={a} />}<span>{a ? `${fmtToken(c.amountIn, a)} ${ASSET_LABEL[a]}` : "via the guard"} · at least {fmtToken(c.minOut, "USDT")} USDT</span></span></div>;
                 })}
                 <div className="row"><span className="micro">You send</span><b>{usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT</b></div>
                 <div className="row"><span className="micro">To</span><span style={{ overflowWrap: "anywhere" }}>{to}</span></div>
@@ -316,9 +317,12 @@ export function OwnerActions(p: {
         <div className="pad stack tight">
           <p className="muted fine">Sends one token straight from your wallet, without selling. Works even after the agent is stopped.</p>
           <label className="micro" htmlFor="send-asset">Token</label>
+          <div className="inline" style={{ flexWrap: "nowrap" }}>
+          <TokenIcon asset={sendAsset} size={20} />
           <select ref={sendSelect} id="send-asset" className="field" value={sendAsset} onChange={(e) => { setSendAsset(e.target.value as AssetId); setSendAmount(""); setSendReview(false); }}>
             {SEND_ASSETS.map((a) => <option key={a} value={a}>{ASSET_LABEL[a]} · {formatUnits(balance(a), TOKENS[a].decimals)} in wallet</option>)}
           </select>
+          </div>
           <label className="micro" htmlFor="send-amt">Amount in {ASSET_LABEL[sendAsset]}</label>
           <div className="inline" style={{ flexWrap: "nowrap" }}>
             <input id="send-amt" className="field" type="number" inputMode="decimal" min="0" step="any" aria-invalid={sendRaw > balance(sendAsset)} aria-describedby={sendRaw > balance(sendAsset) ? "send-amt-err" : undefined} value={sendAmount} onChange={(e) => { setSendAmount(e.target.value); setSendReview(false); }} />

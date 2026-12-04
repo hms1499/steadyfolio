@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { formatUnits } from "viem";
 import { ASSETS, ONBOARDING_CELO, PRESETS, RULES, type PresetId } from "@/lib/config";
 import { STEPS } from "./_components/steps";
+import { TokenIcon } from "./_components/token-icon";
 import ThemeToggle from "./_components/theme-toggle";
 import { FORWARD } from "./_components/page-transition";
 import LiveProof from "./_landing/live-proof";
@@ -124,7 +125,7 @@ export default function Landing() {
             <PixelText text={`$${RULES.minPortfolioUsd}`} />
             <table className="sf-mixes">
               <caption className="sf-sr">Target weight of each asset in each mix</caption>
-              <thead><tr><th scope="col">Mix</th>{ASSETS.map(a => <th scope="col" key={a}>{assetNames[a]}</th>)}</tr></thead>
+              <thead><tr><th scope="col">Mix</th>{ASSETS.map(a => <th scope="col" key={a}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TokenIcon asset={a} />{assetNames[a]}</span></th>)}</tr></thead>
               <tbody>
                 {(Object.keys(PRESETS) as PresetId[]).map(id => (
                   <tr key={id}><th scope="row">{presetNames[id]}</th>{ASSETS.map(a => <td key={a}>{(PRESETS[id][a] ?? 0) / 100}%</td>)}</tr>

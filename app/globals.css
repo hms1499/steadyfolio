@@ -189,3 +189,4 @@ h2.micro { margin: 0; font-weight: 400; }
   ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
 }
 @media (max-width: 479px) { .wide-only { display: none; } }
+.token-icon { display: inline-block; flex: none; border-radius: 50%; vertical-align: -3px; object-fit: cover; }
