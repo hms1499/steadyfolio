@@ -191,5 +191,6 @@ export function waitingLine(w: Waiting, now: number): string {
     case "below_guard_min": return `${name} (${usd(w.usd)}) is under the guard's $1 minimum per sale.`;
     case "daily_limit": return `${usd(w.usd)} is over today's trade allowance. It resets ${resetText(now)}.`;
     case "no_swaps": return `No swaps left today. They reset ${resetText(now)}.`;
+    case "no_limits": return `${usd(w.usd)} can't be sold: the guard has no trade limits for this wallet. Renew access to set them.`;
   }
 }

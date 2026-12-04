@@ -262,7 +262,7 @@ export function OwnerActions(p: {
       </div>
 
       {!stopped && !p.legacy && (
-        <details className="tech" onToggle={(e) => { if (e.currentTarget.open && limit === null) void loadMax(); }}>
+        <details className="tech" onToggle={(e) => { if (e.currentTarget.open) void loadMax(); }}>
           <summary className="micro">Withdraw as USDT</summary>
           <div className="pad stack tight">
           <p className="muted fine">Sells what is needed for USDT and sends it to an address you choose, in one passkey confirmation. The agent keeps balancing what is left.</p>

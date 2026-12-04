@@ -158,6 +158,17 @@ describe("planWithdrawToUsdt", () => {
     expect(r.waiting.some((w) => w.reason === "daily_limit")).toBe(true);
     expect(r.maxUsd).toBeCloseTo(20 + 29.7 * 0.99, 4);
   });
+  it("no swaps left: one no_swaps line for all assets", () => {
+    const r = wd(drifted, "max", { swapsLeft: 0 });
+    expect(r.waiting).toEqual([{ usd: 80, reason: "no_swaps" }]);
+  });
+  it("allowance cuts several assets: one daily_limit line with the summed value", () => {
+    const r = wd(drifted, "max", { remainingNotionalUsd: 30 });
+    const lines = r.waiting.filter((w) => w.reason === "daily_limit");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].asset).toBeUndefined();
+    expect(lines[0].usd).toBeCloseTo(80 - 29.7, 6);
+  });
   it("one swap left: the rest waits as no_swaps", () => {
     const r = wd(drifted, "max", { swapsLeft: 1 });
     expect(r.sells).toHaveLength(1);

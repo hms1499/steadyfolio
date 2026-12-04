@@ -99,12 +99,22 @@ export function fundBuys(buys: Order[], usdtAvailableRaw: bigint, minTradeUsd = 
 }
 
 export type WithdrawSell = Order & { minOut: bigint };
-export type WaitingReason = "price_gap" | "below_guard_min" | "daily_limit" | "no_swaps";
+export type WaitingReason = "price_gap" | "below_guard_min" | "daily_limit" | "no_swaps" | "no_limits";
 export type Waiting = { asset?: Risk; usd: number; reason: WaitingReason };
 /** Live sell sizing per asset: the amount within the impact limit and its quote, or "price_gap" when none is. */
 export type Sellable = Partial<Record<Risk, { amountIn: bigint; quote: bigint } | "price_gap">>;
 
 const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
+
+/** One line per reason that doesn't name an asset: the allowance and swap limits hold back a sum, not a token. */
+export function mergeWaiting(waiting: Waiting[], into?: WaitingReason): Waiting[] {
+  const out = waiting.filter((w) => w.reason === "price_gap" || w.reason === "below_guard_min");
+  for (const reason of into ? [into] : (["daily_limit", "no_swaps"] as const)) {
+    const of = waiting.filter((w) => (into ? !out.includes(w) : w.reason === reason));
+    if (of.length) out.push({ usd: of.reduce((s, w) => s + w.usd, 0), reason });
+  }
+  return out;
+}
 
 /**
  * Withdraw to USDT within every guard rule: sells under GUARD_MIN_NOTIONAL_USDT are raised or dropped, quotes stay
@@ -158,8 +168,9 @@ export function planWithdrawToUsdt(i: {
 
   const max = walk(null);
   const maxUsd = Number(max.guaranteed) / 1e6;
-  if (i.usd === "max") return { sells: max.sells, transferUsdtRaw: max.guaranteed, maxUsd, waiting: max.waiting };
+  const waiting = mergeWaiting(max.waiting);
+  if (i.usd === "max") return { sells: max.sells, transferUsdtRaw: max.guaranteed, maxUsd, waiting };
   const requestedRaw = usdToRaw("USDT", i.usd, 1);
   const r = walk(requestedRaw - usdtHeld);
-  return { sells: r.sells, transferUsdtRaw: r.guaranteed < requestedRaw ? r.guaranteed : requestedRaw, maxUsd, waiting: max.waiting };
+  return { sells: r.sells, transferUsdtRaw: r.guaranteed < requestedRaw ? r.guaranteed : requestedRaw, maxUsd, waiting };
 }

@@ -4,7 +4,7 @@ import { encodePath } from "@/lib/chain/path";
 import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
 import { ROUTES, TOKENS, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
-import { planWithdrawToUsdt } from "@/lib/rebalance/plan";
+import { mergeWaiting, planWithdrawToUsdt, type Waiting } from "@/lib/rebalance/plan";
 import { investable, totalUsd } from "@/lib/rebalance/weights";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
@@ -26,7 +26,9 @@ async function load(req: Request) {
       holdings, prices, sellable, targets: portfolio.targets as Targets, swapsLeft: limits.swapsLeft,
       remainingNotionalUsd: limits.limitsSet ? limits.remainingNotionalUsd : 0,
     };
-    return { guard, base, totalUsd: totalUsd(holdings, prices) };
+    // No limits on the guard: nothing can be sold until access is renewed, so no "resets at 00:00" promise.
+    const why = (w: Waiting[]) => (limits.limitsSet ? w : mergeWaiting(w, "no_limits"));
+    return { guard, base, why, totalUsd: totalUsd(holdings, prices) };
   } catch (e) {
     if (e instanceof OracleUnavailableError) return err("price oracle unavailable, try again", 503);
     throw e;
@@ -38,7 +40,7 @@ export async function GET(req: Request) {
   const l = await load(req);
   if (l instanceof Response) return l;
   const { maxUsd, waiting } = planWithdrawToUsdt({ ...l.base, usd: "max" });
-  return Response.json({ maxUsd, totalUsd: l.totalUsd, waiting });
+  return Response.json({ maxUsd, totalUsd: l.totalUsd, waiting: l.why(waiting) });
 }
 
 /**
@@ -54,7 +56,7 @@ export async function POST(req: Request) {
   if (l instanceof Response) return l;
 
   const plan = planWithdrawToUsdt({ ...l.base, usd: max ? "max" : usd });
-  if (!max && usd > plan.maxUsd) return Response.json({ error: "over_max", maxUsd: plan.maxUsd, waiting: plan.waiting }, { status: 409 });
+  if (!max && usd > plan.maxUsd) return Response.json({ error: "over_max", maxUsd: plan.maxUsd, waiting: l.why(plan.waiting) }, { status: 409 });
   if (plan.transferUsdtRaw <= 0n) return err("nothing to withdraw", 400);
 
   const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SEC).toString();

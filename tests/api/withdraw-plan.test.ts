@@ -83,6 +83,13 @@ describe("POST /api/withdraw-plan", () => {
     expect(b.transferUsdtRaw).toBe("40000000");
   });
 
+  it("no guard limits set: one no_limits line, never a reset promise", async () => {
+    vi.mocked(readGuardLimits).mockResolvedValue({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false, dailyNotionalUsd: 0, maxSwaps: 0 });
+    const b = await (await get()).json();
+    expect(b.maxUsd).toBe(40);
+    expect(b.waiting).toEqual([{ usd: expect.closeTo(55.5, 2), reason: "no_limits" }]);
+  });
+
   it("POST { max: true } transfers maxUsd", async () => {
     const { maxUsd } = await (await get()).json();
     const b = await (await post({ max: true })).json();

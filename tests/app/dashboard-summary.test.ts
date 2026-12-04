@@ -234,5 +234,6 @@ describe("withdraw maximum copy", () => {
     expect(waitingLine({ asset: "CELO", usd: 0.25, reason: "below_guard_min" }, at)).toBe("CELO ($0.25) is under the guard's $1 minimum per sale.");
     expect(waitingLine({ asset: "XAUT0", usd: 7.5, reason: "daily_limit" }, at)).toBe("$7.50 is over today's trade allowance. It resets in 5 h 12 min (00:00 UTC).");
     expect(waitingLine({ asset: "WETH", usd: 5, reason: "no_swaps" }, at)).toBe("No swaps left today. They reset in 5 h 12 min (00:00 UTC).");
+    expect(waitingLine({ usd: 55.5, reason: "no_limits" }, at)).toBe("$55.50 can't be sold: the guard has no trade limits for this wallet. Renew access to set them.");
   });
 });
