@@ -107,6 +107,8 @@ npm test                        # Vitest (logic, APIs against an in-memory Postg
 cd contracts && forge build && forge test
 ```
 
+The contract tests fork Celo mainnet at a pinned block, so `forge test` needs network access but no secrets: it reads from the public `https://forno.celo.org` unless `CELO_RPC_URL` is set.
+
 `POST /api/tick` with `Authorization: Bearer $TICK_SECRET` runs one agent cycle. Production uses a cron-job.org job every 15 minutes; `.github/workflows/tick.yml` does the same once the `APP_URL` and `TICK_SECRET` repository secrets are set.
 
 ## How it works
