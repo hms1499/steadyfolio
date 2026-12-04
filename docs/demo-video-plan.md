@@ -22,7 +22,7 @@ length). Waits and passkey prompts are sped up in the edit; nothing is cut that 
 | Time | Segment | On screen | Criterion |
 |---|---|---|---|
 | 0:00–0:20 | 1. Problem, promise, mixes | Landing hero with the rebalance simulation, then the "At a glance" presets table and $30 minimum | Value proposition |
-| 0:20–1:00 | 2. Onboarding | `/start` → passkey wallet → `/plan` preset + first-rebalance preview → `/deposit` → `/approve` (two confirmations, session limits listed). Waits at 3–4× | Execution, Altana limits |
+| 0:20–1:00 | 2. Onboarding | `/start` → passkey wallet → `/deposit` → `/plan` preset + first-rebalance preview → `/approve` (two confirmations, session limits listed). Waits at 3–4× | Execution, Altana limits |
 | 1:00–1:30 | 3. The agent at work | Dashboard of `0x45a0…A686`: mix vs target, trade allowance today, Activity with real trades | Traction, named user |
 | 1:30–1:50 | 4. Proof onchain | A rebalance tx on Celoscan, zoomed on the `celo_400e6a5862d6` tag; the verified guard contract | Traction (tagged), execution |
 | 1:50–2:20 | 5. You stay in control | Withdraw: "You can withdraw up to $X today" + Max; Stop / Remove permissions (not confirmed); the revoke tx on Celoscan | Altana revoke, execution |
@@ -33,7 +33,7 @@ length). Waits and passkey prompts are sped up in the edit; nothing is cut that 
 1. "Portfolios drift, and handing a bot your keys is a risk. Steadyfolio is an agent that rebalances USDT, gold,
    Bitcoin and Ether inside your own Altana passkey wallet on Celo. Pick Defensive, Balanced or Growth, from 30 USDT.
    Gold is XAUt0, which tracks the world gold price, not physical gold. No returns are promised."
-2. "Create a passkey wallet, pick a mix and preview the first rebalance. Add USDT and a little CELO for fees. Two
+2. "Create a passkey wallet, add USDT and a little CELO for fees, then pick a mix and preview the first rebalance. Two
    confirmations give the agent a session key that can call only one function, the guard's rebalanceSwap, with a
    daily cap, 24 swaps a day, and a 30-day expiry."
 3. "This is a live wallet on Celo mainnet. The dashboard shows the mix against its target, today's trade allowance,
@@ -51,9 +51,9 @@ Check each number against the live screen on the day (cap, swaps, band) and corr
 
 ### 1. Decide the onboarding segment
 - [ ] 1.1 Pick one (user decision):
-  - **A, recommended: live onboarding of a second wallet you own.** Fund it yourself with ≥ 30 USDT and ~11 CELO
-    (10 CELO stays aside for fees). Most convincing for "quality of execution", adds a tagged batch, and the money
-    stays in your wallet. Costs the deposit plus a few cents of fees.
+  - **A, recommended: live onboarding of a second wallet you own.** Fund it yourself with ≥ 30 USDT and ≥ 19 CELO
+    (`/deposit` asks for it: about 17 CELO goes to the two Altana registration fees). Most convincing for "quality of execution", adds a tagged batch, and the money
+    stays in your wallet. Costs the deposit (it stays yours) plus about 17 CELO (~$1) of fees.
   - B: no new funds. Record `/start` → `/plan` → `/deposit` with a new passkey, then show `/approve` from the
     existing screenshot. `/approve` itself can't be reached unfunded (it sends you back to `/deposit`).
 - [ ] 1.2 Decide whether segment 6 does a real small withdrawal (e.g. $1 with your passkey) or only shows the form.
