@@ -148,7 +148,8 @@ a:hover { color: var(--fg); }
 /* Links inside a sentence keep the line's height (WCAG 2.5.8 exempts inline targets); standalone links stay 44 px tall. */
 p > .lnk, span > .lnk { display: inline; min-height: 0; padding: 0; }
 .top .chip { padding-block: 8px; } /* a 24 px+ tap target without flex, which would drop the space before "· Switch" */
-.row:has(> .lnk) { align-items: center; }
+.row.col { flex-direction: column; gap: 3px; }
+.row:not(.col):has(> .lnk) { align-items: center; } /* a column row would centre its content horizontally */
 .more summary { padding: 12px 0; }
 .dash .micro, .dash .chip { font-size: 11px; }
 .lead { font-size: 16px; line-height: 1.5; }

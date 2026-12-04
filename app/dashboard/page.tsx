@@ -167,12 +167,12 @@ export default function Dashboard() {
                   {groups.length === 0 && <p className="pad muted">No trades yet. The agent checks every 15 minutes; the first trade buys your target mix.</p>}
                   {/* shortcut: trade notices repeat the trade rows (they carry the tx link); add a kind column if more notice types appear */}
                   {activityFeed(data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")), groups).map((f) => f.kind === "notice" ? (
-                    <div key={f.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
+                    <div key={f.id} className="row col">
                       <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(f.createdAt)}</span><span className="chip">NOTICE</span></span>
                       <span style={{ whiteSpace: "pre-line" }}>{f.notice.body}</span>
                     </div>
                   ) : ((g) => (
-                    <div key={g.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
+                    <div key={g.id} className="row col">
                       <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(g.createdAt)}</span><span className={`chip ${TRADE_STATUS[g.status][0]}`}>{TRADE_STATUS[g.status][1]}</span></span>
                       <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
                       {g.legs.map((t) => <span key={t.id} className="inline" style={{ flexWrap: "nowrap", alignItems: "baseline" }}><TokenIcon asset={t.asset} /><span>{legText(t)}</span></span>)}
