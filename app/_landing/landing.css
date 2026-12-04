@@ -26,7 +26,7 @@
 /* Buttons */
 .sf-page .sf-primary { display: inline-flex; align-items: center; min-height: 52px; padding: 0 24px; background: var(--spot); color: var(--on-spot); font: 500 15px var(--mono); text-decoration: none; transition: transform .2s var(--ease), box-shadow .2s var(--ease); }
 .sf-page .sf-primary:hover { color: var(--on-spot); box-shadow: 4px 4px 0 var(--fg); transform: translate(-3px, -3px); }
-.sf-page .sf-sm { min-height: 44px; padding: 0 20px; }
+.sf-page .sf-sm { min-height: 44px; padding: 0 20px; white-space: nowrap; }
 
 /* Header */
 .sf-header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; min-height: 80px; border-bottom: 1px solid var(--line); }
@@ -214,6 +214,7 @@
 .sf-termBar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding: 14px 20px; border-bottom: 1px solid color-mix(in srgb, var(--paper) 25%, transparent); color: color-mix(in srgb, var(--paper) 72%, transparent); }
 .sf-termBar::before { content: ""; width: 34px; height: 10px; align-self: center; background: radial-gradient(circle, var(--sky) 4px, transparent 4.5px) 0 0 / 12px 10px repeat-x; opacity: .7; }
 .sf-termBar span { flex: 1; }
+.sf-termBar a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; }
 .sf-term table { width: 100%; border-collapse: collapse; }
 .sf-term :is(th, td) { padding: 16px 20px; text-align: left; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, var(--paper) 14%, transparent); font-weight: 400; }
 .sf-term thead th { padding-block: 12px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: color-mix(in srgb, var(--paper) 60%, transparent); }
