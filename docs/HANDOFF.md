@@ -15,7 +15,7 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
-### Withdraw maximum and token icons (2026-12-04, `8bf4513`..`c5236c3`, on `main`, not deployed, not pushed)
+### Withdraw maximum and token icons (2026-12-04, `8bf4513`..`13b4095`, on `main`, not deployed, not pushed)
 
 Specs `docs/superpowers/specs/2026-12-04-withdraw-max-design.md` and `2026-12-04-token-icons-design.md`; plan `docs/superpowers/plans/2026-12-04-withdraw-max-and-token-icons.md`, executed inline.
 
@@ -35,8 +35,15 @@ Specs `docs/superpowers/specs/2026-12-04-withdraw-max-design.md` and `2026-12-04
   - 345 Vitest pass, lint 0 errors (warnings only in `.playwright-mcp/` scratch), build pass.
   - Playwright on a production build with mocked API at 1440/390, light/dark: every form state, icons at every place, no overflow, no `/tokens/` 404.
   - Mainnet read-only (02:48 UTC): wallet max $30.76, sells WETH + XAUt0, every `minOut` ≥ 1 USDT, Σ quote $13.59 ≤ $20.26; WBTC `price_gap`, CELO `below_guard_min`.
+- **Final review** (fresh reviewer, fuzzed 20k random wallets, no guard-rule violation). Fixed in `13b4095`: one line per waiting reason; `no_limits` instead of a false "resets" line when the guard has no limits; the max reloads on every open.
+- **Deferred minors:**
+  - A cut sell's quote is scaled linearly. With high impact the real notional could pass the 1% headroom.
+  - `GUARD_MIN_NOTIONAL_USDT` sits between `CELO_KEEP` and its JSDoc.
+  - A tick between POST and the passkey can spend the allowance, and the batch then reverts.
+  - The 409 message shows in the success style.
+  - A halved asset's remainder is labelled `price_gap`.
 - **Not exercised:** a real withdrawal with a passkey.
-- **Next:** final review, then user OK to push/deploy.
+- **Next:** user OK to push and deploy; the owner adds `usdt.png` and fills `SOURCES.md`.
 
 ### Dashboard transparency, phase 1 (2026-12-03, `3fbc7ee`..`ad0d0cf`, deployed to production)
 
