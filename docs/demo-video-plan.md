@@ -50,12 +50,13 @@ Check each number against the live screen on the day (cap, swaps, band) and corr
 ## Tasks
 
 ### 1. Decide the onboarding segment
-- [ ] 1.1 Pick one (user decision):
-  - **A, recommended: live onboarding of a second wallet you own.** Fund it yourself with ≥ 30 USDT and ≥ 19 CELO
-    (`/deposit` asks for it: about 17 CELO goes to the two Altana registration fees). Most convincing for "quality of execution", adds a tagged batch, and the money
-    stays in your wallet. Costs the deposit (it stays yours) plus about 17 CELO (~$1) of fees.
-  - B: no new funds. Record `/start` → `/plan` → `/deposit` with a new passkey, then show `/approve` from the
-    existing screenshot. `/approve` itself can't be reached unfunded (it sends you back to `/deposit`).
+- [x] 1.1 Onboarding uses sample balances (user decision 2026-12-04): `scripts/demo/onboarding.mjs` plays
+  `/start` → `/deposit` → `/plan` → `/approve` on production with a sample wallet and live prices, and stops on
+  "Grant access" without clicking it. It aborts every non-GET, cross-origin and unmocked API request, so nothing can
+  be signed or sent. The edit cuts from "Grant access" to the real dashboard of `0x45a0…A686`, and shows the caption
+  "Sample balances" over the whole segment.
+  Run: `npx -y -p playwright-core@1.55.0 node scripts/demo/onboarding.mjs` (add `--manual` to click through
+  yourself). Opens the installed Chrome at 1440×900; record the window with `Cmd+Shift+5`.
 - [ ] 1.2 Decide whether segment 6 does a real small withdrawal (e.g. $1 with your passkey) or only shows the form.
   Never confirm Stop on `0x45a0…A686`: it ends the running agent and the traction.
 
