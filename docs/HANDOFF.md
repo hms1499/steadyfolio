@@ -30,7 +30,7 @@ Specs `docs/superpowers/specs/2026-12-04-withdraw-max-design.md` and `2026-12-04
 - **API:** `GET /api/withdraw-plan` returns `{ maxUsd, totalUsd, waiting }`. `POST` takes `{ usd }` or `{ max: true }`, returns `409 over_max` with the new max, and builds calls straight from the plan.
 - **Form:** when it opens it shows "You can withdraw up to $X today" with Max, one line per waiting reason (`waitingLine`), "Send WBTC as it is", an inline over-max fix and a refresh on 409. If the read fails, the form works as before.
 - **Mix card:** no "sells/buys next" while the portfolio is under the floor.
-- **Token icons:** `TokenIcon` (`app/_components/token-icon.tsx`) shows the owner's 64 px files in `public/tokens/` (xaut0/wbtc/weth .png, celo.jpg). **USDT has no logo yet** and shows a colour disc; add `usdt.png` and one line in `TOKEN_ICONS`. Owner to fill source and terms in `public/tokens/SOURCES.md`. README `docs/images/plan.jpg` refreshed.
+- **Token icons:** `TokenIcon` (`app/_components/token-icon.tsx`) shows the owner's 64 px files in `public/tokens/` (xaut0/wbtc/weth .png, celo.jpg). USDT logo added the same day (`usdt.png`), so every asset has one and `TOKEN_ICONS` is a full `Record<AssetId, string>`. Owner to fill source and terms in `public/tokens/SOURCES.md`. README `docs/images/plan.jpg` refreshed.
 - **Checks:**
   - 345 Vitest pass, lint 0 errors (warnings only in `.playwright-mcp/` scratch), build pass.
   - Playwright on a production build with mocked API at 1440/390, light/dark: every form state, icons at every place, no overflow, no `/tokens/` 404.
@@ -43,7 +43,7 @@ Specs `docs/superpowers/specs/2026-12-04-withdraw-max-design.md` and `2026-12-04
   - The 409 message shows in the success style.
   - A halved asset's remainder is labelled `price_gap`.
 - **Not exercised:** a real withdrawal with a passkey.
-- **Next:** user OK to push and deploy; the owner adds `usdt.png` and fills `SOURCES.md`.
+- **Next:** user OK to push and deploy; the owner fills `SOURCES.md`.
 
 ### Dashboard transparency, phase 1 (2026-12-03, `3fbc7ee`..`ad0d0cf`, deployed to production)
 
