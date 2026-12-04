@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { allowanceText, checkStatus, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -218,5 +218,21 @@ describe("legText", () => {
   });
   it("keeps the USD wording when the amount out is unknown", () => {
     expect(legText(trade({ side: "sell", asset: "XAUT0", amountIn: "470", amountOut: null, usd: 1.8 }))).toBe("Sold $1.80 of Gold");
+  });
+});
+
+describe("withdraw maximum copy", () => {
+  const at = Date.parse("2026-12-04T18:48:00Z");
+  it("floorCents never rounds up past the maximum", () => {
+    expect(floorCents(30.8199)).toBe(30.81);
+    expect(floorCents(30.81)).toBe(30.81);
+    expect(floorCents(0)).toBe(0);
+  });
+  it("waitingLine explains each reason", () => {
+    expect(waitingLine({ asset: "WBTC", usd: 6.86, reason: "price_gap" }, at)).toBe(
+      "Bitcoin ($6.86) can't be sold right now: its pool price is more than 0.5% below the market price. Try again later, or send it as WBTC.");
+    expect(waitingLine({ asset: "CELO", usd: 0.25, reason: "below_guard_min" }, at)).toBe("CELO ($0.25) is under the guard's $1 minimum per sale.");
+    expect(waitingLine({ asset: "XAUT0", usd: 7.5, reason: "daily_limit" }, at)).toBe("$7.50 is over today's trade allowance. It resets in 5 h 12 min (00:00 UTC).");
+    expect(waitingLine({ asset: "WETH", usd: 5, reason: "no_swaps" }, at)).toBe("No swaps left today. They reset in 5 h 12 min (00:00 UTC).");
   });
 });

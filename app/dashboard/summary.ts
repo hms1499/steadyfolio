@@ -1,7 +1,7 @@
 import { formatUnits } from "viem";
 import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
-import { portfolioFloorUsd, type Plan } from "@/lib/rebalance/plan";
+import { portfolioFloorUsd, type Plan, type Waiting } from "@/lib/rebalance/plan";
 import { bandBps } from "@/lib/rebalance/weights";
 import type { Approval } from "@/lib/chain/reads";
 
@@ -178,4 +178,18 @@ export function legText(t: Trade): string {
   return t.side === "sell"
     ? `Sold ${fmtToken(t.amountIn, t.asset)} ${name} for ${fmtToken(t.amountOut, "USDT")} USDT`
     : `Bought ${fmtToken(t.amountOut, t.asset)} ${name} for ${fmtToken(t.amountIn, "USDT")} USDT`;
+}
+
+/** Cents, rounded down: a maximum shown as "$30.82" when it is $30.8150 would be refused on Review. */
+export const floorCents = (n: number) => Math.floor(n * 100 + 1e-9) / 100;
+
+/** Why part of the portfolio can't be withdrawn as USDT today, one line per reason (withdraw form). */
+export function waitingLine(w: Waiting, now: number): string {
+  const name = w.asset ? ASSET_LABEL[w.asset] : "";
+  switch (w.reason) {
+    case "price_gap": return `${name} (${usd(w.usd)}) can't be sold right now: its pool price is more than 0.5% below the market price. Try again later, or send it as ${w.asset ? TICKER[w.asset] ?? name : name}.`;
+    case "below_guard_min": return `${name} (${usd(w.usd)}) is under the guard's $1 minimum per sale.`;
+    case "daily_limit": return `${usd(w.usd)} is over today's trade allowance. It resets ${resetText(now)}.`;
+    case "no_swaps": return `No swaps left today. They reset ${resetText(now)}.`;
+  }
 }

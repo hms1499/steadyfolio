@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
 import { altana, SIGNED_TEXT, signerOf, type StoredWallet } from "@/lib/altana/browser";
 import { buildSendCalls, buildStopCalls, buildWithdrawCalls } from "@/lib/altana/client";
@@ -10,14 +10,16 @@ import { onboard } from "@/lib/altana/onboard";
 import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type PresetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { PasskeySheet, errorText } from "../_components/shell";
-import { fmtToken, moveBlocker } from "./summary";
+import { floorCents, fmtToken, moveBlocker, TICKER, waitingLine } from "./summary";
 import { stopSteps } from "./stop";
 import { pathAsset } from "@/lib/chain/path";
 import type { Approval } from "@/lib/chain/reads";
+import type { Waiting } from "@/lib/rebalance/plan";
 import { FORWARD } from "../_components/page-transition";
 
 type Hex = `0x${string}`;
 type WithdrawPlan = { guard: Hex; usdt: Hex; transferUsdtRaw: string; sells: { path: Hex; amountIn: string; minOut: string; deadline: string }[] };
+type WithdrawMax = { maxUsd: number; totalUsd: number; waiting: Waiting[] };
 
 const api = async (url: string, body: unknown, method = "POST") => {
   const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {
@@ -30,10 +32,6 @@ const must = async (p: ReturnType<typeof api>) => {
   if (r.status !== 200) throw new Error(String(r.json.error ?? `HTTP ${r.status}`));
   return r.json;
 };
-const WITHDRAW_ERRORS: Record<string, string> = {
-  daily_limit: "That is more than the guard's daily limit allows today. Try a smaller amount or wait until tomorrow.",
-  too_large: "Selling that much at once would move the price too far. Try a smaller amount.",
-};
 const SEND_ASSETS: AssetId[] = [...ASSETS, "CELO"];
 const validAddress = (a: string) => isAddress(a, { strict: false }) && (() => { try { getAddress(a); return true; } catch { return false; } })();
 const tokenAmount = (s: string, a: AssetId) => { try { return parseUnits(s, TOKENS[a].decimals); } catch { return 0n; } };
@@ -44,7 +42,7 @@ const mixText = (id: PresetId) => ASSETS.map((a) => `${(PRESETS[id][a] ?? 0) / 1
 export function OwnerActions(p: {
   part: "status" | "mix" | "money" | "agent"; wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked";
   sessionActive: boolean; sessionPublicKey: Hex | null; reload: () => void; legacy: boolean; holdings: Partial<Record<AssetId, string>>;
-  totalUsd: number; renewDue: boolean; renewOpens: string | null; approvals: Approval[] | null;
+  totalUsd: number; renewDue: boolean; renewOpens: string | null; approvals: Approval[] | null; now: number;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,6 +52,10 @@ export function OwnerActions(p: {
   const [amount, setAmount] = useState("");
   const [to, setTo] = useState("");
   const [plan, setPlan] = useState<WithdrawPlan | null>(null);
+  const [limit, setLimit] = useState<WithdrawMax | "loading" | null>(null); // null: not read yet, or the read failed
+  const [useMax, setUseMax] = useState(false);
+  const sendBox = useRef<HTMLDetailsElement>(null);
+  const sendSelect = useRef<HTMLSelectElement>(null);
   const [sendAsset, setSendAsset] = useState<AssetId>("USDT");
   const [sendAmount, setSendAmount] = useState("");
   const [sendTo, setSendTo] = useState("");
@@ -96,10 +98,31 @@ export function OwnerActions(p: {
     return msg;
   });
 
+  // Today's maximum: read when the withdraw form opens and after a withdrawal. A failed read leaves the form as before.
+  const loadMax = async () => {
+    setLimit("loading");
+    try {
+      const r = await fetch("/api/withdraw-plan");
+      setLimit(r.ok ? await r.json() : null);
+    } catch { setLimit(null); }
+  };
+  const max = typeof limit === "object" ? limit : null;
+  const maxShown = max ? floorCents(max.maxUsd) : 0;
+  const overMax = !!max && !useMax && Number(amount) > max.maxUsd;
+  const fillMax = () => { setAmount(String(maxShown)); setUseMax(true); setPlan(null); };
+  const sendAs = (a: AssetId) => {
+    setSendAsset(a); setSendAmount(""); setSendReview(false);
+    if (sendBox.current) sendBox.current.open = true;
+    sendSelect.current?.focus();
+  };
   const review = () => run(async () => {
     setPlan(null);
-    const r = await api("/api/withdraw-plan", { usd: Number(amount) });
-    if (r.status !== 200) throw new Error(WITHDRAW_ERRORS[String(r.json.error)] ?? String(r.json.error ?? `HTTP ${r.status}`));
+    const r = await api("/api/withdraw-plan", useMax ? { max: true } : { usd: Number(amount) });
+    if (r.status === 409 && r.json.error === "over_max") {
+      setLimit({ maxUsd: r.json.maxUsd, totalUsd: max?.totalUsd ?? p.totalUsd, waiting: r.json.waiting });
+      return `Prices moved since you opened this. You can now withdraw up to ${usd(floorCents(r.json.maxUsd))}.`;
+    }
+    if (r.status !== 200) throw new Error(String(r.json.error ?? `HTTP ${r.status}`));
     setPlan(r.json as WithdrawPlan);
   });
   const withdraw = () => run(async () => {
@@ -111,7 +134,8 @@ export function OwnerActions(p: {
       sells: plan.sells.map((c) => ({ path: c.path, amountIn: BigInt(c.amountIn), minOut: BigInt(c.minOut), deadline: BigInt(c.deadline) })),
     });
     const tx = confirmed(await client.execute({ wallet: w, signer, calls }));
-    setPlan(null); setAmount("");
+    setPlan(null); setAmount(""); setUseMax(false);
+    void loadMax();
     return `Sent ${usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT. Transaction ${tx}.`;
   });
 
@@ -237,17 +261,37 @@ export function OwnerActions(p: {
       </div>
 
       {!stopped && !p.legacy && (
-        <details className="tech">
+        <details className="tech" onToggle={(e) => { if (e.currentTarget.open && limit === null) void loadMax(); }}>
           <summary className="micro">Withdraw as USDT</summary>
           <div className="pad stack tight">
           <p className="muted fine">Sells what is needed for USDT and sends it to an address you choose, in one passkey confirmation. The agent keeps balancing what is left.</p>
-          <label className="micro" htmlFor="amt">Amount in USD (up to about {usd(p.totalUsd)})</label>
-          <input id="amt" className="field" type="number" inputMode="decimal" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setPlan(null); }} />
+          {limit === "loading" && <div className="stack tight"><div className="loader" /><span className="muted fine">Checking what you can withdraw today…</span></div>}
+          {max && (max.maxUsd > 0 ? (
+            <div className="inline" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+              <b>You can withdraw up to {usd(maxShown)} today</b>
+              <button className="btn ghost compact" type="button" style={{ width: "auto" }} disabled={!!busy} onClick={fillMax}><span>Max</span></button>
+            </div>
+          ) : <b>Nothing can be withdrawn as USDT right now</b>)}
+          {max && max.maxUsd < max.totalUsd && max.waiting.map((x, i) => (
+            <p key={i} className="muted fine">
+              {waitingLine(x, p.now)}
+              {x.reason === "price_gap" && x.asset && <> <button className="lnk" type="button" onClick={() => sendAs(x.asset!)}>Send {TICKER[x.asset] ?? ASSET_LABEL[x.asset]} as it is</button></>}
+            </p>
+          ))}
+          {max && max.maxUsd === 0 && <button className="lnk" type="button" onClick={() => sendAs(sendAsset)}>Send a token as it is</button>}
+          {max && max.maxUsd > 0 && <p className="muted fine">Up to 1% of what is sold is kept back as price protection and stays in your wallet as USDT.</p>}
+          {!(max && max.maxUsd === 0) && <>
+          <label className="micro" htmlFor="amt">{max ? "Amount in USD" : `Amount in USD (up to about ${usd(p.totalUsd)})`}</label>
+          <input id="amt" className="field" type="number" inputMode="decimal" min="0" step="any" aria-invalid={overMax} aria-describedby={overMax ? "amt-err" : undefined} value={amount} onChange={(e) => { setAmount(e.target.value); setUseMax(false); setPlan(null); }} />
+          {overMax && <>
+            <span id="amt-err" className="fine" style={{ color: "var(--danger)" }}>More than you can withdraw today.</span>
+            <button className="lnk" type="button" onClick={fillMax}>Withdraw {usd(maxShown)} instead</button>
+          </>}
           <label className="micro" htmlFor="to">Recipient address (Celo network)</label>
           <input id="to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!to && !validAddress(to)} aria-describedby={to && !validAddress(to) ? "to-err" : undefined} value={to} onChange={(e) => { setTo(e.target.value.trim()); setPlan(null); }} />
           {to && !validAddress(to) && <span id="to-err" className="fine" style={{ color: "var(--danger)" }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
           {!plan ? (
-            <button className="btn ghost compact" type="button" disabled={!validAddress(to) || !(Number(amount) > 0) || !!busy} onClick={review}><span>Review</span><span aria-hidden="true">→</span></button>
+            <button className="btn ghost compact" type="button" disabled={!validAddress(to) || !(Number(amount) > 0) || overMax || !!busy} onClick={review}><span>Review</span><span aria-hidden="true">→</span></button>
           ) : (
             <>
               <div className="card">
@@ -262,16 +306,17 @@ export function OwnerActions(p: {
               {go("Confirm withdrawal", withdraw)}
             </>
           )}
+          </>}
           </div>
         </details>
       )}
 
-      <details className="tech" open={stopped || p.legacy}>
+      <details ref={sendBox} className="tech" open={stopped || p.legacy}>
         <summary className="micro">{stopped || p.legacy ? "Send a token" : "Send a token as it is"}</summary>
         <div className="pad stack tight">
           <p className="muted fine">Sends one token straight from your wallet, without selling. Works even after the agent is stopped.</p>
           <label className="micro" htmlFor="send-asset">Token</label>
-          <select id="send-asset" className="field" value={sendAsset} onChange={(e) => { setSendAsset(e.target.value as AssetId); setSendAmount(""); setSendReview(false); }}>
+          <select ref={sendSelect} id="send-asset" className="field" value={sendAsset} onChange={(e) => { setSendAsset(e.target.value as AssetId); setSendAmount(""); setSendReview(false); }}>
             {SEND_ASSETS.map((a) => <option key={a} value={a}>{ASSET_LABEL[a]} · {formatUnits(balance(a), TOKENS[a].decimals)} in wallet</option>)}
           </select>
           <label className="micro" htmlFor="send-amt">Amount in {ASSET_LABEL[sendAsset]}</label>

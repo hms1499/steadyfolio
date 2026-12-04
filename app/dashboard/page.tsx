@@ -82,7 +82,7 @@ export default function Dashboard() {
   const actions = (part: "status" | "mix" | "money" | "agent") => wallet && data && (
     <OwnerActions part={part} wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
       sessionActive={data.session?.status === "active"} sessionPublicKey={data.session?.publicKey ?? null} reload={() => setNonce((n) => n + 1)}
-      legacy={data.legacy} holdings={data.holdings} totalUsd={data.totalUsd} renewDue={renewDue} renewOpens={renewOpens} approvals={data.approvals} />
+      legacy={data.legacy} holdings={data.holdings} totalUsd={data.totalUsd} renewDue={renewDue} renewOpens={renewOpens} approvals={data.approvals} now={now} />
   );
 
   return (
