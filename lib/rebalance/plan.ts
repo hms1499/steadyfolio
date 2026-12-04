@@ -1,5 +1,5 @@
 import { parseUnits } from "viem";
-import { RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
+import { GUARD_MIN_NOTIONAL_USDT, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
 import { outOfBand, totalUsd, valuesUsd, weightsBps, type Holdings, type Prices } from "./weights";
 
 export type Order = { asset: Exclude<AssetId, "USDT">; side: "buy" | "sell"; amountIn: bigint; usd: number };
@@ -98,34 +98,68 @@ export function fundBuys(buys: Order[], usdtAvailableRaw: bigint, minTradeUsd = 
     .filter((o) => o.amountIn > 0n && o.usd >= minTradeUsd);
 }
 
-// One owner batch: sells, then a fixed USDT.transfer. Sells are sized to cover the request after the
-// slippage haircut, and the transfer is capped at what USDT we are guaranteed to hold afterwards (R16).
-export function planWithdrawToUsdt(i: { holdings: Holdings; prices: Prices; targets: Targets; usd: number }): { sells: Order[]; transferUsdtRaw: bigint } {
-  const { holdings, prices, targets } = i;
-  const values = valuesUsd(holdings, prices);
-  const usdtHeld = holdings.USDT ?? 0n;
-  const total = totalUsd(holdings, prices);
-  const all = i.usd >= total;
-  const requestedRaw = usdToRaw("USDT", Math.min(i.usd, total), 1);
+export type WithdrawSell = Order & { minOut: bigint };
+export type WaitingReason = "price_gap" | "below_guard_min" | "daily_limit" | "no_swaps";
+export type Waiting = { asset?: Risk; usd: number; reason: WaitingReason };
+/** Live sell sizing per asset: the amount within the impact limit and its quote, or "price_gap" when none is. */
+export type Sellable = Partial<Record<Risk, { amountIn: bigint; quote: bigint } | "price_gap">>;
 
-  let needRaw = all ? BigInt(Number.MAX_SAFE_INTEGER) * 10n ** 12n : requestedRaw - usdtHeld;
-  const keep = 1 - RULES.slippageBps / 10000;
-  const sells: Order[] = [];
-  let proceeds = 0n;
+const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
+
+/**
+ * Withdraw to USDT within every guard rule: sells under GUARD_MIN_NOTIONAL_USDT are raised or dropped, quotes stay
+ * within the remaining allowance minus the slippage headroom, at most swapsLeft sells, assets with a price gap wait.
+ * maxUsd and waiting always describe the "max" plan. The transfer is capped at the USDT guaranteed afterwards (R16).
+ */
+export function planWithdrawToUsdt(i: {
+  holdings: Holdings; prices: Prices; targets: Targets; usd: number | "max";
+  sellable: Sellable; remainingNotionalUsd: number; swapsLeft: number;
+}): { sells: WithdrawSell[]; transferUsdtRaw: bigint; maxUsd: number; waiting: Waiting[] } {
+  const { holdings, prices, targets, sellable } = i;
+  const values = valuesUsd(holdings, prices);
+  const total = totalUsd(holdings, prices);
+  const usdtHeld = holdings.USDT ?? 0n;
+  const keep = BigInt(10000 - RULES.slippageBps);
+  const minQuote = ceilDiv(GUARD_MIN_NOTIONAL_USDT * 10000n, keep); // smallest quote whose minOut clears the guard
   // Most overweight vs target first.
   const over = (a: Risk) => (values[a] ?? 0) - ((targets[a] ?? 0) / 10000) * total;
-  for (const a of risky(holdings as Targets).sort((x, y) => over(y) - over(x))) {
-    if (needRaw <= 0n) break;
-    const v = values[a] ?? 0;
-    if (v <= 0) continue;
-    const o = sellOrder(a, Math.min(Number(needRaw) / 1e6 / keep, v), holdings, prices);
-    if (o.amountIn === 0n) continue;
-    const got = (usdToRaw("USDT", o.usd, 1) * BigInt(10000 - RULES.slippageBps)) / 10000n;
-    sells.push(o);
-    proceeds += got;
-    needRaw -= got;
-  }
+  const order = risky(holdings as Targets).filter((a) => (holdings[a] ?? 0n) > 0n).sort((x, y) => over(y) - over(x));
 
-  const guaranteed = usdtHeld + proceeds;
-  return { sells, transferUsdtRaw: all || guaranteed < requestedRaw ? guaranteed : requestedRaw };
+  const walk = (need: bigint | null) => {
+    let capLeft = (BigInt(Math.round(Math.max(0, i.remainingNotionalUsd) * 1e6)) * keep) / 10000n;
+    let slots = i.swapsLeft, proceeds = 0n;
+    const sells: WithdrawSell[] = [], waiting: Waiting[] = [];
+    const part = (a: Risk, raw: bigint) => ((values[a] ?? 0) * Number(raw)) / Number(holdings[a]!);
+    for (const a of order) {
+      if (need !== null && need <= 0n) break;
+      const held = holdings[a]!, s = sellable[a];
+      if (!s || s === "price_gap") { waiting.push({ asset: a, usd: values[a] ?? 0, reason: "price_gap" }); continue; }
+      if (held > s.amountIn) waiting.push({ asset: a, usd: part(a, held - s.amountIn), reason: "price_gap" });
+      if (slots <= 0) { waiting.push({ asset: a, usd: part(a, s.amountIn), reason: "no_swaps" }); continue; }
+      let want = s.quote < capLeft ? s.quote : capLeft;
+      if (need !== null) { const needed = ceilDiv(need * 10000n, keep); if (needed < want) want = needed; }
+      if (want < minQuote) {
+        if (minQuote <= s.quote && minQuote <= capLeft) want = minQuote;
+        else { waiting.push({ asset: a, usd: part(a, s.amountIn), reason: s.quote < minQuote ? "below_guard_min" : "daily_limit" }); continue; }
+      }
+      const quoteFor = (amt: bigint) => (s.quote * amt) / s.amountIn;
+      let amountIn = want >= s.quote ? s.amountIn : ceilDiv(s.amountIn * want, s.quote);
+      if (amountIn > s.amountIn) amountIn = s.amountIn;
+      if (quoteFor(amountIn) > capLeft) amountIn -= 1n; // ceil overshot the allowance by one unit
+      const quote = quoteFor(amountIn), minOut = (quote * keep) / 10000n;
+      if (minOut < GUARD_MIN_NOTIONAL_USDT) { waiting.push({ asset: a, usd: part(a, s.amountIn), reason: "daily_limit" }); continue; }
+      sells.push({ asset: a, side: "sell", amountIn, usd: valuesUsd({ [a]: amountIn }, prices)[a]!, minOut });
+      if (amountIn < s.amountIn) waiting.push({ asset: a, usd: part(a, s.amountIn - amountIn), reason: "daily_limit" });
+      slots--; capLeft -= quote; proceeds += minOut;
+      if (need !== null) need -= minOut;
+    }
+    return { sells, waiting, guaranteed: usdtHeld + proceeds };
+  };
+
+  const max = walk(null);
+  const maxUsd = Number(max.guaranteed) / 1e6;
+  if (i.usd === "max") return { sells: max.sells, transferUsdtRaw: max.guaranteed, maxUsd, waiting: max.waiting };
+  const requestedRaw = usdToRaw("USDT", i.usd, 1);
+  const r = walk(requestedRaw - usdtHeld);
+  return { sells: r.sells, transferUsdtRaw: r.guaranteed < requestedRaw ? r.guaranteed : requestedRaw, maxUsd, waiting: max.waiting };
 }

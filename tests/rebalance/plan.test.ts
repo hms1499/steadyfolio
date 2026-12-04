@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseUnits } from "viem";
-import { investable, type Holdings } from "@/lib/rebalance/weights";
-import { PRESETS, RULES } from "@/lib/config";
-import { planRebalance, fundBuys, planWithdrawToUsdt, type Order } from "@/lib/rebalance/plan";
+import { investable, valuesUsd, type Holdings, type Prices } from "@/lib/rebalance/weights";
+import { GUARD_MIN_NOTIONAL_USDT, PRESETS, RULES } from "@/lib/config";
+import { planRebalance, fundBuys, planWithdrawToUsdt, type Order, type Sellable } from "@/lib/rebalance/plan";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
 const balanced = { USDT: 4000, XAUT0: 3000, CELO: 3000 };
@@ -84,36 +84,84 @@ describe("fundBuys", () => {
   it("unchanged when enough", () => expect(fundBuys(buys, 100_000000n)).toEqual(buys));
 });
 
+// Sellable at the TWAP value for every held risk asset (quote = value in USDT raw).
+const atQuote = (h: Holdings, p: Prices): Sellable => Object.fromEntries(Object.entries(valuesUsd(h, p))
+  .filter(([a]) => a !== "USDT" && (h[a as keyof Holdings] ?? 0n) > 0n)
+  .map(([a, v]) => [a, { amountIn: h[a as keyof Holdings]!, quote: BigInt(Math.round(v! * 1e6)) }]));
+const wd = (h: Holdings, usd: number | "max", o: Partial<Parameters<typeof planWithdrawToUsdt>[0]> = {}) =>
+  planWithdrawToUsdt({ holdings: h, prices, targets: balanced, usd, sellable: atQuote(h, prices), remainingNotionalUsd: 1000, swapsLeft: 24, ...o });
+
+// Wallet 0x45a0…a686 as measured on mainnet 2026-12-04 02:23 UTC (spec 2026-12-04-withdraw-max-design.md).
+const wallet = { USDT: 17_304958n, XAUT0: 2163n, WBTC: 12968n, WETH: 3514556732750712n, CELO: 4543655491126390229n };
+const wPrices = { USDT: 1, XAUT0: 3718.5495, WBTC: 52926.35, WETH: 1603.4834, CELO: 0.0553238 };
+const wSell: Sellable = { XAUT0: { amountIn: 2163n, quote: 8_011000n }, WETH: { amountIn: 3514556732750712n, quote: 5_633000n },
+  WBTC: "price_gap", CELO: { amountIn: 4543655491126390229n, quote: 251000n } };
+const wBase = { holdings: wallet, prices: wPrices, targets: PRESETS.balanced, sellable: wSell, remainingNotionalUsd: 20.467268, swapsLeft: 24 };
+
 describe("planWithdrawToUsdt", () => {
   it("sells overweight CELO first", () => {
     // $100: USDT 30, XAUT0 $30, CELO $40 (overweight)
     const h = { USDT: 30_000000n, XAUT0: 7500n, CELO: celo("80") };
-    const r = planWithdrawToUsdt({ holdings: h, prices, targets: balanced, usd: 50 });
+    const r = wd(h, 50);
     expect(r.sells.map((s) => s.asset)).toEqual(["CELO"]);
     expect(r.sells[0].usd).toBeCloseTo(20.20202, 4); // 20 / (1 - 1%)
     expect(r.transferUsdtRaw).toBeLessThanOrEqual(50_000000n);
     expect(r.transferUsdtRaw).toBeGreaterThan(49_999000n);
   });
-  it("no sells when USDT covers", () => {
-    const r = planWithdrawToUsdt({ holdings: drifted, prices, targets: balanced, usd: 10 });
+  it("USDT covers it: no sells", () => {
+    const r = wd(drifted, 10);
     expect(r.sells).toEqual([]);
     expect(r.transferUsdtRaw).toBe(10_000000n);
   });
-  it("amount > total sells everything and transfers all", () => {
-    const r = planWithdrawToUsdt({ holdings: drifted, prices, targets: balanced, usd: 1000 });
+  it("no limits in the way: max is everything sellable", () => {
+    const r = wd(drifted, "max");
+    expect(r.maxUsd).toBeCloseTo(20 + 80 * 0.99, 6);
     expect(r.sells.find((s) => s.asset === "XAUT0")!.amountIn).toBe(12500n);
     expect(r.sells.find((s) => s.asset === "CELO")!.amountIn).toBe(celo("60"));
-    expect(r.transferUsdtRaw).toBe(99_200000n); // 20 USDT + (50 + 30) * 99%: haircut applies
+    expect(r.transferUsdtRaw).toBe(99_200000n);
+    expect(r.waiting).toEqual([]);
   });
-  it("floors XAUT0 at 6 dec and transfer is capped by the slippage haircut", () => {
-    const r = planWithdrawToUsdt({ holdings: { USDT: 0n, XAUT0: 12500n }, prices, targets: balanced, usd: 10 });
-    expect(r.sells[0].amountIn).toBe(2525n); // 10/0.99/4000 = 0.0025252.. -> 0.002525
-    expect(r.transferUsdtRaw).toBe(9_999000n); // 2525 * 4000 * 99% < 10 USDT requested
+  it("rounds a partial sell up so the request is covered after the haircut", () => {
+    const r = wd({ USDT: 0n, XAUT0: 12500n }, 10);
+    expect(r.sells[0].amountIn).toBe(2526n); // 10/0.99/4000 = 0.0025252.. -> 0.002526
+    expect(r.transferUsdtRaw).toBe(10_000000n);
   });
   it("never exceeds holdings", () => {
-    const r = planWithdrawToUsdt({ holdings: drifted, prices, targets: balanced, usd: 60 });
+    const r = wd(drifted, 60);
     for (const s of r.sells) expect(s.amountIn).toBeLessThanOrEqual((drifted as Holdings)[s.asset]!);
     expect(r.transferUsdtRaw).toBeLessThanOrEqual(100_000000n);
+  });
+  it("measured wallet: max $30.81, WBTC and CELO wait", () => {
+    const r = planWithdrawToUsdt({ ...wBase, usd: "max" });
+    expect(r.maxUsd).toBeCloseTo(30.8125, 3);
+    expect(r.sells.map((s) => s.asset).sort()).toEqual(["WETH", "XAUT0"]);
+    const wbtc = r.waiting.find((w) => w.asset === "WBTC")!, cel = r.waiting.find((w) => w.asset === "CELO")!;
+    expect(wbtc.reason).toBe("price_gap");
+    expect(wbtc.usd).toBeCloseTo(6.86, 2);
+    expect(cel.reason).toBe("below_guard_min");
+    expect(cel.usd).toBeCloseTo(0.25, 2);
+  });
+  it("every sell clears the guard minimum", () => {
+    for (const usd of [18, 20, 25, "max"] as const)
+      for (const s of planWithdrawToUsdt({ ...wBase, usd }).sells) expect(s.minOut).toBeGreaterThanOrEqual(GUARD_MIN_NOTIONAL_USDT);
+  });
+  it("raises a small sell to the guard minimum", () => {
+    const r = planWithdrawToUsdt({ ...wBase, usd: 18 });
+    expect(r.sells).toHaveLength(1);
+    expect(r.sells[0].minOut).toBeGreaterThanOrEqual(1_000_000n);
+    expect(r.transferUsdtRaw).toBe(18_000000n);
+  });
+  it("cuts the last sell at the allowance, Σ quote never exceeds remaining × 0.99", () => {
+    const r = wd(drifted, "max", { remainingNotionalUsd: 30 });
+    const quotes = r.sells.reduce((s, o) => s + (o.minOut * 10000n) / 9900n, 0n);
+    expect(quotes).toBeLessThanOrEqual(29_700000n);
+    expect(r.waiting.some((w) => w.reason === "daily_limit")).toBe(true);
+    expect(r.maxUsd).toBeCloseTo(20 + 29.7 * 0.99, 4);
+  });
+  it("one swap left: the rest waits as no_swaps", () => {
+    const r = wd(drifted, "max", { swapsLeft: 1 });
+    expect(r.sells).toHaveLength(1);
+    expect(r.waiting).toEqual([expect.objectContaining({ reason: "no_swaps" })]);
   });
 });
 
@@ -163,7 +211,7 @@ describe("kept CELO", () => {
     expect(sold).toBeLessThanOrEqual(raw.CELO - 10n * 10n ** 18n);
   });
   it("withdraw never sells into the reserve", () => {
-    const r = planWithdrawToUsdt({ holdings: investable(raw), prices, targets: balanced, usd: 1000 });
+    const r = wd(investable(raw), "max");
     const sold = r.sells.filter((o) => o.asset === "CELO").reduce((s, o) => s + o.amountIn, 0n);
     expect(sold).toBe(raw.CELO - 10n * 10n ** 18n);
   });

@@ -24,6 +24,8 @@ export const TOKENS: Record<AssetId | "USDC", { address: Addr; decimals: number 
 };
 
 /** CELO the agent never sells: enough for one session renewal (~8.5 CELO fee, ~9.5 needed at send time). */
+// RebalanceGuard v2 minNotional (GuardV2Config.sol): a sell whose USDT output is below it reverts the whole batch.
+export const GUARD_MIN_NOTIONAL_USDT = 1_000_000n;
 export const CELO_KEEP = 10n * 10n ** 18n;
 /** Estimated CELO fee of one session grant (measured ~8.5 CELO); only used to preview the wallet after setup. */
 export const GRANT_FEE_CELO = 85n * 10n ** 17n;
