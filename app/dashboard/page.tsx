@@ -148,7 +148,7 @@ export default function Dashboard() {
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between" }} className="muted fine">
                           <span>{(w / 100).toFixed(1)}%{stopped ? " of value" : ` · target ${t / 100}%`}</span>
-                          {!stopped && <span className={`chip plain ${running && Math.abs(w - t) > bandBps(t) ? "ok" : ""}`}>{running && Math.abs(w - t) > bandBps(t) ? `${(Math.abs(w - t) / 100).toFixed(1)}% ${w > t ? "over · sells" : "under · buys"} next` : driftText(w - t, t)}</span>}
+                          {!stopped && <span className={`chip plain ${running && !belowFloor && Math.abs(w - t) > bandBps(t) ? "ok" : ""}`}>{running && !belowFloor && Math.abs(w - t) > bandBps(t) ? `${(Math.abs(w - t) / 100).toFixed(1)}% ${w > t ? "over · sells" : "under · buys"} next` : driftText(w - t, t)}</span>}
                         </div>
                       </div>
                     );
