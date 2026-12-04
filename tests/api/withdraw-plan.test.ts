@@ -14,7 +14,8 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   sizeByImpact: vi.fn(async (_p: string, amountIn: bigint, twapOut: (a: bigint) => bigint) => ({ amountIn, quote: twapOut(amountIn), withinLimit: true })),
 }));
 
-const { readGuardLimits, sizeByImpact } = await import("@/lib/chain/reads");
+const { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact, OracleUnavailableError } = await import("@/lib/chain/reads");
+const { pathAsset } = await import("@/lib/chain/path");
 const route = await import("@/app/api/withdraw-plan/route");
 const W = "0x1111111111111111111111111111111111111111" as const;
 const GUARD = "0x00000000000000000000000000000000000000aa";
@@ -26,8 +27,9 @@ beforeEach(async () => {
   vi.stubEnv("GUARD_ADDRESS", GUARD);
   await repo.createPortfolio(await repo.ensureUser(W), "balanced", PRESETS.balanced);
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); for (const f of [readHoldings, readGuardLimits, sizeByImpact]) vi.mocked(f).mockReset(); });
 
+const get = (auth = true) => route.GET(new Request("http://x/api/withdraw-plan", { headers: auth ? { cookie: issueAuthCookie(W).split(";")[0] } : {} }));
 const post = (body: unknown, auth = true) => route.POST(new Request("http://x/api/withdraw-plan", {
   method: "POST", headers: auth ? { cookie: issueAuthCookie(W).split(";")[0] } : {}, body: JSON.stringify(body),
 }));
@@ -56,17 +58,59 @@ describe("POST /api/withdraw-plan", () => {
     expect(BigInt(b.transferUsdtRaw)).toBeGreaterThan(65_000_000n);
   });
 
-  it("409 when a sell would have to shrink for price impact", async () => {
-    vi.mocked(sizeByImpact).mockImplementationOnce(async (_p, a) => ({ amountIn: a / 2n, quote: 1n, withinLimit: true }));
-    const res = await post({ usd: 70 });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe("too_large");
+  it("GET 401 without auth, 200 with maxUsd, totalUsd, waiting", async () => {
+    expect((await get(false)).status).toBe(401);
+    const res = await get();
+    expect(res.status).toBe(200);
+    const b = await res.json();
+    // USDT 40 + XAUT0 $30 + 51 investable CELO ($25.50); $50 allowance → quotes capped at 49.5.
+    expect(b.totalUsd).toBeCloseTo(95.5, 2);
+    expect(b.maxUsd).toBeCloseTo(40 + 49.5 * 0.99, 2);
+    expect(b.waiting).toEqual([expect.objectContaining({ reason: "daily_limit" })]);
   });
 
-  it("409 when the sells exceed today's guard notional", async () => {
-    vi.mocked(readGuardLimits).mockResolvedValueOnce({ remainingNotionalUsd: 5, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 5, maxSwaps: 24 });
+  it("GET 503 when the oracle is down", async () => {
+    vi.mocked(readTwapPrices).mockRejectedValueOnce(new OracleUnavailableError("down"));
+    expect((await get()).status).toBe(503);
+  });
+
+  it("USDT-only wallet with no limits", async () => {
+    vi.mocked(readHoldings).mockResolvedValue({ USDT: 40_000000n });
+    vi.mocked(readGuardLimits).mockResolvedValue({ remainingNotionalUsd: 0, swapsLeft: 0, limitsSet: false, dailyNotionalUsd: 0, maxSwaps: 0 });
+    expect((await (await get()).json()).maxUsd).toBe(40);
+    const b = await (await post({ max: true })).json();
+    expect(b.sells).toEqual([]);
+    expect(b.transferUsdtRaw).toBe("40000000");
+  });
+
+  it("POST { max: true } transfers maxUsd", async () => {
+    const { maxUsd } = await (await get()).json();
+    const b = await (await post({ max: true })).json();
+    expect(Math.abs(Number(BigInt(b.transferUsdtRaw)) - Math.round(maxUsd * 1e6))).toBeLessThanOrEqual(1);
+  });
+
+  it("POST over the maximum → 409 over_max with the new max", async () => {
+    vi.mocked(readGuardLimits).mockResolvedValue({ remainingNotionalUsd: 5, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 5, maxSwaps: 24 });
     const res = await post({ usd: 70 });
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe("daily_limit");
+    const b = await res.json();
+    expect(b.error).toBe("over_max");
+    expect(b.maxUsd).toBeLessThan(70);
+    expect(b.waiting.length).toBeGreaterThan(0);
+  });
+
+  it("an asset over the impact limit is left out and waits", async () => {
+    vi.mocked(sizeByImpact).mockImplementation(async (p: `0x${string}`, amountIn: bigint, twapOut: (a: bigint) => bigint) =>
+      ({ amountIn, quote: twapOut(amountIn), withinLimit: pathAsset(p) !== "XAUT0" }));
+    expect((await (await get()).json()).waiting).toContainEqual(expect.objectContaining({ asset: "XAUT0", reason: "price_gap" }));
+    const b = await (await post({ max: true })).json();
+    expect(b.sells.map((c: { path: `0x${string}` }) => pathAsset(c.path))).not.toContain("XAUT0");
+  });
+
+  it("never returns a sell under the guard minimum", async () => {
+    for (const body of [{ usd: 41 }, { usd: 45 }, { max: true }]) {
+      const b = await (await post(body)).json();
+      for (const c of b.sells) expect(BigInt(c.minOut)).toBeGreaterThanOrEqual(1_000_000n);
+    }
   });
 });

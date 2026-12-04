@@ -2,8 +2,8 @@ import type { GuardCall } from "@/lib/altana/server";
 import { encodePath } from "@/lib/chain/path";
 import type { sizeByImpact } from "@/lib/chain/reads";
 import { ROUTES, RULES, TOKENS, type AssetId } from "@/lib/config";
-import type { Order } from "@/lib/rebalance/plan";
-import type { Prices } from "@/lib/rebalance/weights";
+import type { Order, Sellable } from "@/lib/rebalance/plan";
+import type { Holdings, Prices } from "@/lib/rebalance/weights";
 
 type Risk = Exclude<AssetId, "USDT">;
 const PRICE_SCALE = 10n ** 12n;
@@ -30,4 +30,15 @@ export async function sizeOrder(o: Order, a: { prices: Prices; deadline: bigint;
   if (!s.withinLimit || s.quote === 0n || usd < a.minTradeUsd) return null; // R19: remainder next tick
   const minOut = (s.quote * BigInt(10000 - RULES.slippageBps)) / 10000n;
   return { order: { ...o, amountIn: s.amountIn, usd }, call: { path, amountIn: s.amountIn, minOut, deadline: a.deadline } };
+}
+
+/** Sells each held risk asset at once (withdraw): the amount within the impact limit and its quote, or "price_gap". */
+export async function sellQuotes(holdings: Holdings, prices: Prices, size: typeof sizeByImpact): Promise<Sellable> {
+  const assets = (Object.keys(holdings) as AssetId[]).filter((a): a is Risk => a !== "USDT" && (holdings[a] ?? 0n) > 0n);
+  const out = await Promise.all(assets.map(async (a) => {
+    const r = ROUTES[a].sell;
+    const s = await size(encodePath(r.tokens, r.fees), holdings[a]!, twapOut(a, "sell", prices[a]!));
+    return [a, s.withinLimit && s.quote > 0n ? { amountIn: s.amountIn, quote: s.quote } : "price_gap"] as const;
+  }));
+  return Object.fromEntries(out);
 }

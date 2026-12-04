@@ -1,57 +1,68 @@
-import { sizeOrder } from "@/lib/agent/size";
-import type { GuardCall } from "@/lib/altana/server";
+import { sellQuotes } from "@/lib/agent/size";
 import { readAuthWallet } from "@/lib/auth";
+import { encodePath } from "@/lib/chain/path";
 import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
-import { TOKENS, type Targets } from "@/lib/config";
+import { ROUTES, TOKENS, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { planWithdrawToUsdt } from "@/lib/rebalance/plan";
-import { investable } from "@/lib/rebalance/weights";
+import { investable, totalUsd } from "@/lib/rebalance/weights";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
 const DEADLINE_SEC = 600;
 
-/**
- * 10.6 Withdraw to USDT: sized guard sells + the USDT amount the owner batch may transfer. The browser signs
- * buildWithdrawCalls with it. The CELO_KEEP reserve (10 CELO) is never sold.
- */
-export async function POST(req: Request) {
+/** Everything both handlers plan from: investable holdings, prices, live sell quotes and the guard's allowance today. */
+async function load(req: Request) {
   const wallet = readAuthWallet(req);
   if (!wallet) return err("unauthorized", 401);
   const guard = process.env.GUARD_ADDRESS;
   if (!guard) return err("server misconfigured", 500);
-  const body = await req.json().catch(() => null);
-  const usd = body?.usd;
-  if (typeof usd !== "number" || !Number.isFinite(usd) || usd <= 0) return err("invalid amount", 400);
-
   const portfolio = await getRepo().getLivePortfolio(wallet);
   if (!portfolio) return err("no portfolio", 404);
-  let held, prices, limits;
   try {
-    [held, prices, limits] = await Promise.all([readHoldings(wallet), readTwapPrices(), readGuardLimits(wallet)]);
+    const [held, prices, limits] = await Promise.all([readHoldings(wallet), readTwapPrices(), readGuardLimits(wallet)]);
+    const holdings = investable(held);
+    const sellable = await sellQuotes(holdings, prices, sizeByImpact);
+    const base = {
+      holdings, prices, sellable, targets: portfolio.targets as Targets, swapsLeft: limits.swapsLeft,
+      remainingNotionalUsd: limits.limitsSet ? limits.remainingNotionalUsd : 0,
+    };
+    return { guard, base, totalUsd: totalUsd(holdings, prices) };
   } catch (e) {
     if (e instanceof OracleUnavailableError) return err("price oracle unavailable, try again", 503);
     throw e;
   }
-  const holdings = investable(held);
-  const plan = planWithdrawToUsdt({ holdings, prices, targets: portfolio.targets as Targets, usd });
-  const sellUsd = plan.sells.reduce((s, o) => s + o.usd, 0);
-  if (plan.sells.length && (!limits.limitsSet || sellUsd > limits.remainingNotionalUsd || plan.sells.length > limits.swapsLeft))
-    return err("daily_limit", 409);
+}
 
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SEC);
-  const calls: GuardCall[] = [];
-  for (const o of plan.sells) {
-    const s = await sizeOrder(o, { prices, deadline, minTradeUsd: 0, sizeByImpact });
-    if (!s || s.call.amountIn !== o.amountIn) return err("too_large", 409); // impact too high for one step
-    calls.push(s.call);
-  }
-  // The batch is atomic: transfer at most what the sells are guaranteed to leave us (quote-based minOut).
-  const guaranteed = (holdings.USDT ?? 0n) + calls.reduce((s, c) => s + c.minOut, 0n);
-  const transfer = plan.transferUsdtRaw < guaranteed ? plan.transferUsdtRaw : guaranteed;
-  if (transfer <= 0n) return err("nothing to withdraw", 400);
+/** Today's withdraw maximum and what has to wait, for the form to show before the user types an amount. */
+export async function GET(req: Request) {
+  const l = await load(req);
+  if (l instanceof Response) return l;
+  const { maxUsd, waiting } = planWithdrawToUsdt({ ...l.base, usd: "max" });
+  return Response.json({ maxUsd, totalUsd: l.totalUsd, waiting });
+}
 
+/**
+ * 10.6 Withdraw to USDT: guard sells planned within every guard rule + the USDT amount the owner batch may transfer.
+ * The browser signs buildWithdrawCalls with it. The CELO_KEEP reserve (10 CELO) is never sold.
+ */
+export async function POST(req: Request) {
+  const body = await req.clone().json().catch(() => null);
+  const max = body?.max === true;
+  const usd = body?.usd;
+  if (!max && (typeof usd !== "number" || !Number.isFinite(usd) || usd <= 0)) return err("invalid amount", 400);
+  const l = await load(req);
+  if (l instanceof Response) return l;
+
+  const plan = planWithdrawToUsdt({ ...l.base, usd: max ? "max" : usd });
+  if (!max && usd > plan.maxUsd) return Response.json({ error: "over_max", maxUsd: plan.maxUsd, waiting: plan.waiting }, { status: 409 });
+  if (plan.transferUsdtRaw <= 0n) return err("nothing to withdraw", 400);
+
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SEC).toString();
   return Response.json({
-    guard, usdt: TOKENS.USDT.address, transferUsdtRaw: transfer.toString(),
-    sells: calls.map((c) => ({ path: c.path, amountIn: c.amountIn.toString(), minOut: c.minOut.toString(), deadline: c.deadline.toString() })),
+    guard: l.guard, usdt: TOKENS.USDT.address, transferUsdtRaw: plan.transferUsdtRaw.toString(),
+    sells: plan.sells.map((o) => {
+      const r = ROUTES[o.asset].sell;
+      return { path: encodePath(r.tokens, r.fees), amountIn: o.amountIn.toString(), minOut: o.minOut.toString(), deadline };
+    }),
   });
 }
