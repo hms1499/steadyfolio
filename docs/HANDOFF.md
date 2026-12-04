@@ -15,9 +15,28 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
-### Withdraw maximum (2026-12-04, spec only, not implemented)
+### Withdraw maximum and token icons (2026-12-04, `8bf4513`..`c5236c3`, on `main`, not deployed, not pushed)
 
-Spec `docs/superpowers/specs/2026-12-04-withdraw-max-design.md`: the withdraw form shows today's maximum, a Max button and why the rest waits. Measured on mainnet wallet `0x45a0…a686` (read-only): the current withdraw works only up to the USDT on hand ($17.30). Any sale fails on-chain, because the planner includes sells under the guard's 1 USDT `minNotional` (here $0.25 of CELO, sold first on Balanced), which the API does not check. WBTC's sell quote sat 72 bps under TWAP at every size, so `too_large` ("try a smaller amount") was misleading. Spec approved by the user 2026-12-04. Also token icons: `docs/superpowers/specs/2026-12-04-token-icons-design.md` (official logos stored locally in `public/tokens/`, one `TokenIcon` component). Next: user review of the icons spec, then one plan for both, TDD.
+Specs `docs/superpowers/specs/2026-12-04-withdraw-max-design.md` and `2026-12-04-token-icons-design.md`; plan `docs/superpowers/plans/2026-12-04-withdraw-max-and-token-icons.md`, executed inline.
+
+- **Why:** measured on mainnet wallet `0x45a0…a686` (read-only), the old withdraw only worked up to the USDT on hand. Any sale failed on-chain, because the planner sold sub-$1 amounts (CELO $0.25, first on Balanced) that the guard's 1 USDT `minNotional` reverts. WBTC's sell quote sat 72 bps under TWAP at every size, so `too_large` ("try a smaller amount") was wrong advice.
+- **Planner:** `planWithdrawToUsdt` (`lib/rebalance/plan.ts`) plans around every guard rule:
+  - sells under `GUARD_MIN_NOTIONAL_USDT` are raised to the minimum or dropped;
+  - quotes stay within the remaining allowance × 0.99;
+  - at most `swapsLeft` sells;
+  - assets over the impact limit (`sellQuotes` in `lib/agent/size.ts`) wait.
+
+  It returns `maxUsd` and `waiting` (reasons `price_gap`, `below_guard_min`, `daily_limit`, `no_swaps`). Partial sells round up so the user gets the requested amount.
+- **API:** `GET /api/withdraw-plan` returns `{ maxUsd, totalUsd, waiting }`. `POST` takes `{ usd }` or `{ max: true }`, returns `409 over_max` with the new max, and builds calls straight from the plan.
+- **Form:** when it opens it shows "You can withdraw up to $X today" with Max, one line per waiting reason (`waitingLine`), "Send WBTC as it is", an inline over-max fix and a refresh on 409. If the read fails, the form works as before.
+- **Mix card:** no "sells/buys next" while the portfolio is under the floor.
+- **Token icons:** `TokenIcon` (`app/_components/token-icon.tsx`) shows the owner's 64 px files in `public/tokens/` (xaut0/wbtc/weth .png, celo.jpg). **USDT has no logo yet** and shows a colour disc; add `usdt.png` and one line in `TOKEN_ICONS`. Owner to fill source and terms in `public/tokens/SOURCES.md`. README `docs/images/plan.jpg` refreshed.
+- **Checks:**
+  - 345 Vitest pass, lint 0 errors (warnings only in `.playwright-mcp/` scratch), build pass.
+  - Playwright on a production build with mocked API at 1440/390, light/dark: every form state, icons at every place, no overflow, no `/tokens/` 404.
+  - Mainnet read-only (02:48 UTC): wallet max $30.76, sells WETH + XAUt0, every `minOut` ≥ 1 USDT, Σ quote $13.59 ≤ $20.26; WBTC `price_gap`, CELO `below_guard_min`.
+- **Not exercised:** a real withdrawal with a passkey.
+- **Next:** final review, then user OK to push/deploy.
 
 ### Dashboard transparency, phase 1 (2026-12-03, `3fbc7ee`..`ad0d0cf`, deployed to production)
 
