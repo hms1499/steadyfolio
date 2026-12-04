@@ -15,6 +15,11 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
+### Wallet `0x45a0…A686` on Growth (2026-12-04)
+
+The user switched the portfolio from Balanced to Growth on the dashboard at about 11:11 GMT+7 (deliberate). The agent
+moves toward it on its next checks within the $20.47 daily limit; WBTC may wait while its pool price gap exceeds 0.5%.
+
 ### Daily limit in the `/plan` preview (2026-12-04, deployed with `dde5ba1`)
 
 The first-rebalance preview showed the daily limit after the grant fee ($25.04 on a $50 + 20 CELO wallet) while
