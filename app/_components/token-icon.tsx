@@ -1,6 +1,6 @@
 import type { AssetId } from "@/lib/config";
 
-/** Local logo per asset (public/tokens, sources in SOURCES.md). A new asset needs its logo here. */
+/** Local logo per asset (public/tokens). A new asset needs its logo here. */
 export const TOKEN_ICONS: Record<AssetId, string> = {
   USDT: "/tokens/usdt.png", XAUT0: "/tokens/xaut0.png", WBTC: "/tokens/wbtc.png", WETH: "/tokens/weth.png", CELO: "/tokens/celo.jpg",
 };
