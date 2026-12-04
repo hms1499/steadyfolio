@@ -14,7 +14,7 @@ import { TokenIcon } from "../_components/token-icon";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
-import { accessNotice, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
+import { accessNotice, activityFeed, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
 const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["agent", "Agent"]] as const;
@@ -166,24 +166,23 @@ export default function Dashboard() {
                   <div className="bar"><h2><b>&gt;_</b> activity</h2><span className="micro">{groups.length} {groups.length === 1 ? "rebalance" : "rebalances"}{data.feesUsd > 0 ? ` · fees ${feeText(data.feesUsd)}` : ""}</span></div>
                   {groups.length === 0 && <p className="pad muted">No trades yet. The agent checks every 15 minutes; the first trade buys your target mix.</p>}
                   {/* shortcut: trade notices repeat the trade rows (they carry the tx link); add a kind column if more notice types appear */}
-                  {data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")).map((n) => (
-                    <div key={n.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
-                      <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(n.createdAt)}</span><span className="chip">NOTICE</span></span>
-                      <span style={{ whiteSpace: "pre-line" }}>{n.body}</span>
+                  {activityFeed(data.notifications.filter((n) => !n.body.includes("celoscan.io/tx/")), groups).map((f) => f.kind === "notice" ? (
+                    <div key={f.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
+                      <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(f.createdAt)}</span><span className="chip">NOTICE</span></span>
+                      <span style={{ whiteSpace: "pre-line" }}>{f.notice.body}</span>
                     </div>
-                  ))}
-                  {groups.map((g) => (
+                  ) : ((g) => (
                     <div key={g.id} className="row" style={{ flexDirection: "column", gap: 3 }}>
                       <span style={{ display: "flex", justifyContent: "space-between" }}><span className="micro">{when(g.createdAt)}</span><span className={`chip ${TRADE_STATUS[g.status][0]}`}>{TRADE_STATUS[g.status][1]}</span></span>
                       <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
                       {g.legs.map((t) => <span key={t.id} className="inline" style={{ flexWrap: "nowrap", alignItems: "baseline" }}><TokenIcon asset={t.asset} /><span>{legText(t)}</span></span>)}
                       <span className="muted fine">
-                        {g.status === "failed" ? `Nothing was traded.${g.error ? ` ${g.error}` : ""}` : whyText(g, data.targets)}
+                        {g.status === "failed" ? `Nothing was traded${g.error ? ` (${g.error})` : ""}.` : whyText(g, data.targets)}
                         {g.feeUsd != null ? ` Network fee ${feeText(g.feeUsd)}.` : ""}
                       </span>
                       {g.txHash && <a className="lnk" href={`https://celoscan.io/tx/${g.txHash}`} target="_blank" rel="noreferrer">View on Celoscan ↗</a>}
                     </div>
-                  ))}
+                  ))(f.group))}
                   {groups.length > 0 && <p className="pad muted fine">Network fees are paid in USDT from your wallet. Each access grant also paid Altana about 8.5 CELO, not included here.</p>}
                 </div>
               </section>

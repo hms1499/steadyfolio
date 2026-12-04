@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -235,5 +235,19 @@ describe("withdraw maximum copy", () => {
     expect(waitingLine({ asset: "XAUT0", usd: 7.5, reason: "daily_limit" }, at)).toBe("$7.50 is over today's trade allowance. It resets in 5 h 12 min (00:00 UTC).");
     expect(waitingLine({ asset: "WETH", usd: 5, reason: "no_swaps" }, at)).toBe("No swaps left today. They reset in 5 h 12 min (00:00 UTC).");
     expect(waitingLine({ usd: 55.5, reason: "no_limits" }, at)).toBe("$55.50 can't be sold: the guard has no trade limits for this wallet. Renew access to set them.");
+  });
+});
+
+describe("activity feed", () => {
+  it("failed and confirming legs never say a trade happened", () => {
+    expect(legText(trade({ side: "buy", asset: "XAUT0", amountIn: "8000000", amountOut: null, usd: 8, status: "failed" }))).toBe("Tried to buy $8.00 of Gold");
+    expect(legText(trade({ side: "sell", asset: "WBTC", amountIn: "720", amountOut: "1800000", usd: 1.8, status: "failed" }))).toBe("Tried to sell $1.80 of Bitcoin");
+    expect(legText(trade({ side: "buy", asset: "WETH", amountIn: "4800000", amountOut: null, usd: 4.8, status: "pending" }))).toBe("Buying $4.80 of Ether");
+  });
+  it("notices and rebalances are listed newest first", () => {
+    const groups = groupTrades([trade({ id: "new", txHash: "0x1", createdAt: "2026-12-04T03:00:00Z" }), trade({ id: "old", txHash: "0x2", createdAt: "2026-12-01T03:00:00Z" })]);
+    const feed = activityFeed([{ id: "n", body: "hi", createdAt: "2026-12-02T03:00:00Z" }], groups);
+    expect(feed.map((f) => f.id)).toEqual(["new", "n", "old"]);
+    expect(feed[1].kind).toBe("notice");
   });
 });

@@ -104,6 +104,13 @@ export function groupTrades(trades: Trade[]): TradeGroup[] {
   return groups;
 }
 
+/** Notices and rebalances in one list, newest first. */
+export function activityFeed(notices: Notice[], groups: TradeGroup[]) {
+  return [...notices.map((n) => ({ kind: "notice" as const, id: n.id, createdAt: n.createdAt, notice: n })),
+    ...groups.map((g) => ({ kind: "trade" as const, id: g.id, createdAt: g.createdAt, group: g }))]
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
 /** Why a rebalance traded: the holdings it sold were over target, the ones it bought under. */
 export function whyText(g: TradeGroup, targets: Targets): string {
   if (g.initial) return "Bought your target mix.";
@@ -174,6 +181,8 @@ export function fmtToken(raw: bigint | string, asset: AssetId): string {
 /** One trade leg: what it gave and got once settled, else its USD size. Orders never have USDT as the asset. */
 export function legText(t: Trade): string {
   const name = `${ASSET_LABEL[t.asset]}${TICKER[t.asset] ? ` (${TICKER[t.asset]})` : ""}`;
+  if (t.status === "failed") return `Tried to ${t.side} ${usd(t.usd)} of ${ASSET_LABEL[t.asset]}`;
+  if (t.status === "pending") return `${t.side === "sell" ? "Selling" : "Buying"} ${usd(t.usd)} of ${ASSET_LABEL[t.asset]}`;
   if (t.amountOut == null || t.amountIn == null) return `${t.side === "sell" ? "Sold" : "Bought"} ${usd(t.usd)} of ${ASSET_LABEL[t.asset]}`;
   return t.side === "sell"
     ? `Sold ${fmtToken(t.amountIn, t.asset)} ${name} for ${fmtToken(t.amountOut, "USDT")} USDT`
