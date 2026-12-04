@@ -15,6 +15,26 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
+### UI/UX audit (2026-12-04, `7884ffe`, `a30ea6b`, on `main`, not deployed, not pushed)
+
+Playwright on a production build with mocked APIs:
+- every page at 1440 / 768 / 390 px, light and dark;
+- dashboard states running, paused, stopped, renewal due, below floor, first allocation, and the 401/404/500 errors;
+- the four phone tabs.
+
+The scripted checks covered overflow, elements outside the viewport, clipped text, tap targets under 24 px, nameless controls, broken images and console errors. Screenshots were reviewed by eye.
+
+Fixed:
+- Activity listed notices above newer trades: `activityFeed` sorts them newest first.
+- A failed trade read "Bought $8.00 of Gold"; it now reads "Tried to buy…", and a pending trade "Buying…" (`legText`). The error now shows as "Nothing was traded (reason)."
+- `.lnk` links inside sentences forced a 44 px line, which pushed the status card's "+" and the "Verify guard" line apart. They are now inline; standalone links keep 44 px. Rows that hold a link centre it.
+- Collapsible `.tech` sections (Withdraw, Send, Change mix, Technical details) had no expand marker. They now show + / −.
+- On phones, Money and Agent sat 16 px lower than Home and Activity because the empty grid column still took a gap.
+- The landing's "Open app" wrapped to two lines at 390 px.
+- Tap targets under 24 px: the header wallet chip (now 35 px), "How rebalancing works" on `/plan`, and "Read the contract" on the landing.
+
+Remaining flags are acceptable: inline "Verify guard" (WCAG 2.5.8 inline exception), and controls inside closed `<details>` showing as nameless.
+
 ### Withdraw maximum and token icons (2026-12-04, `8bf4513`..`b252d65`, deployed to production)
 
 Specs `docs/superpowers/specs/2026-12-04-withdraw-max-design.md` and `2026-12-04-token-icons-design.md`; plan `docs/superpowers/plans/2026-12-04-withdraw-max-and-token-icons.md`, executed inline.
