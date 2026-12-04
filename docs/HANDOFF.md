@@ -17,7 +17,7 @@ The preset preview draws its target weights from application configuration. Its 
 
 ### Withdraw maximum (2026-12-04, spec only, not implemented)
 
-Spec `docs/superpowers/specs/2026-12-04-withdraw-max-design.md`: the withdraw form shows today's maximum, a Max button and why the rest waits. Measured on mainnet wallet `0x45a0…a686` (read-only): the current withdraw works only up to the USDT on hand ($17.30). Any sale fails on-chain, because the planner includes sells under the guard's 1 USDT `minNotional` (here $0.25 of CELO, sold first on Balanced), which the API does not check. WBTC's sell quote sat 72 bps under TWAP at every size, so `too_large` ("try a smaller amount") was misleading. Next: user review of the spec, then a plan and TDD.
+Spec `docs/superpowers/specs/2026-12-04-withdraw-max-design.md`: the withdraw form shows today's maximum, a Max button and why the rest waits. Measured on mainnet wallet `0x45a0…a686` (read-only): the current withdraw works only up to the USDT on hand ($17.30). Any sale fails on-chain, because the planner includes sells under the guard's 1 USDT `minNotional` (here $0.25 of CELO, sold first on Balanced), which the API does not check. WBTC's sell quote sat 72 bps under TWAP at every size, so `too_large` ("try a smaller amount") was misleading. Spec approved by the user 2026-12-04. Also token icons: `docs/superpowers/specs/2026-12-04-token-icons-design.md` (official logos stored locally in `public/tokens/`, one `TokenIcon` component). Next: user review of the icons spec, then one plan for both, TDD.
 
 ### Dashboard transparency, phase 1 (2026-12-03, `3fbc7ee`..`ad0d0cf`, deployed to production)
 
