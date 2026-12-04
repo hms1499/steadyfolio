@@ -25,8 +25,9 @@ function Bar({ label, w }: { label: string; w: Partial<Record<AssetId, number>> 
 export function FirstRebalance({ preset, name, data }: { preset: PresetId; name: string; data: HoldingsResponse }) {
   const holdings = useMemo(() => afterSetup(Object.fromEntries(Object.entries(data.holdings).map(([a, v]) => [a, BigInt(v!)])) as Holdings), [data.holdings]);
   const p = useMemo(
-    () => previewRebalance({ holdings, prices: data.prices, targets: PRESETS[preset], minTradeUsd: data.minTradeUsd ?? RULES.minTradeUsdFloor }),
-    [holdings, data.prices, data.minTradeUsd, preset],
+    () => previewRebalance({ holdings, prices: data.prices, targets: PRESETS[preset], minTradeUsd: data.minTradeUsd ?? RULES.minTradeUsdFloor,
+      capUsd: (data.totalUsd * RULES.capShareBps) / 10000 }),
+    [holdings, data.prices, data.minTradeUsd, data.totalUsd, preset],
   );
   if (p.totalUsd < RULES.minPortfolioUsd) return null;
   const min = usd(data.minTradeUsd ?? RULES.minTradeUsdFloor);

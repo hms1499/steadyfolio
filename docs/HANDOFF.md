@@ -15,6 +15,15 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
+### Demo video prep (2026-12-04, not deployed)
+
+- `docs/demo-video-plan.md`: 2:30 story mapped to the four judging criteria, voiceover, recording tasks. The rules set
+  no video length. Onboarding is shown with sample balances (user decision): `scripts/demo/onboarding.mjs` plays
+  `/start` → `/approve` on production with mocked holdings/recovery and aborts every request that could sign or send.
+- Fix: the `/plan` first-rebalance preview showed the daily limit after the grant fee ($25.04 on a $50 + 20 CELO
+  wallet) while `/approve` and the server (`app/api/session-key/route.ts`) set it from the wallet before the fee
+  ($25.28). `previewRebalance` takes `capUsd`; the preview passes 50% of `totalUsd`. Needs a deploy before recording.
+
 ### UI/UX audit (2026-12-04, `7884ffe`, `a30ea6b`, deployed with `ffb966b`)
 
 Playwright on a production build with mocked APIs:

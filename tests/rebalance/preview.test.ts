@@ -16,6 +16,11 @@ describe("previewRebalance", () => {
     expect(p.poolFeesUsd).toBeCloseTo(12.5 * 0.003 + 10 * 0.003 + 7.5 * 0.0001, 4);
     expect(p.days[1].weights.WETH).toBeCloseTo(1500, 0);
   });
+  it("uses the daily limit the setup sets, which is fixed before the grant fee leaves the wallet", () => {
+    const p = previewRebalance({ holdings: { USDT: usdt(50) }, prices, targets: PRESETS.balanced, minTradeUsd: 2, capUsd: 26 });
+    expect(p.capUsd).toBe(26);
+    expect(shape(p)[0]).toEqual([["XAUT0", "buy", 12.5], ["WBTC", "buy", 10], ["WETH", "buy", 3.5]]);
+  });
   it("Defensive fits in one day", () => {
     const p = previewRebalance({ holdings: { USDT: usdt(50) }, prices, targets: PRESETS.defensive, minTradeUsd: 2 });
     expect(p.days).toHaveLength(1);

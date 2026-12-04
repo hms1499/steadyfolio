@@ -19,10 +19,11 @@ export function afterSetup(h: Holdings): Holdings {
  * Runs the real planner day by day (hourly runs, the daily limit fixed at setup) to show what the agent will trade
  * before the user grants access. Prices are held still and fees are not deducted, so amounts are estimates.
  */
-export function previewRebalance(i: { holdings: Holdings; prices: Prices; targets: Targets; minTradeUsd: number }): Preview {
+export function previewRebalance(i: { holdings: Holdings; prices: Prices; targets: Targets; minTradeUsd: number; capUsd?: number }): Preview {
   const h: Holdings = { ...i.holdings };
   const total = totalUsd(h, i.prices);
-  const capUsd = (total * RULES.capShareBps) / 10000;
+  // capUsd: the limit the setup writes, from the wallet before the grant fee (app/api/session-key/route.ts).
+  const capUsd = i.capUsd ?? (total * RULES.capShareBps) / 10000;
   const out: Preview = { totalUsd: total, capUsd, days: [], settled: false, poolFeesUsd: 0 };
   if (total < RULES.minPortfolioUsd) return out;
 
