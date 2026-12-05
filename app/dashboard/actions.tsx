@@ -13,6 +13,7 @@ import { TokenIcon } from "../_components/token-icon";
 import { PasskeySheet, errorText } from "../_components/shell";
 import { floorCents, fmtToken, moveBlocker, TICKER, waitingLine } from "./summary";
 import { stopSteps } from "./stop";
+import { exclusive } from "./exclusive";
 import { pathAsset } from "@/lib/chain/path";
 import type { Approval } from "@/lib/chain/reads";
 import type { Waiting } from "@/lib/rebalance/plan";
@@ -47,6 +48,7 @@ export function OwnerActions(p: {
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [preset, setPreset] = useState(p.preset);
@@ -67,11 +69,12 @@ export function OwnerActions(p: {
   const stopped = p.status === "revoked";
   const w = { address: p.wallet.address };
   const celoRaw = BigInt(p.holdings.CELO ?? "0");
-  const run = async (fn: () => Promise<string | void>) => {
-    setError(null); setDone(null);
+  const run = (fn: () => Promise<string | void>) => exclusive(async () => {
+    setError(null); setDone(null); setPending(true);
     // Reload after a failure too: steps before a cancelled prompt (Stop's revoke) may already have changed the portfolio.
-    try { const msg = await fn(); if (msg) setDone(msg); } catch (e) { setError(errorText(e)); } finally { setBusy(null); p.reload(); }
-  };
+    try { const msg = await fn(); if (msg) setDone(msg); } catch (e) { setError(errorText(e)); } finally { setBusy(null); setPending(false); p.reload(); }
+  });
+  const locked = !!busy || pending; // this card's action is running; other cards are held off by exclusive()
   const confirmed = (r: { status: string; transactionHash?: Hex }) => {
     if (r.status !== "CONFIRMED") throw new Error(`Transaction ${r.status.toLowerCase()}${r.transactionHash ? ` (${r.transactionHash})` : ""}`);
     return r.transactionHash;
@@ -202,7 +205,7 @@ export function OwnerActions(p: {
   // Always mounted, so screen readers announce the message when it changes (an inserted live region is often missed).
   const announce = <p className="sr" role="status">{done ?? ""}</p>;
   const go = (label: string, onClick: () => void, kind = "") => (
-    <button className={`btn compact ${kind}`} type="button" disabled={!!busy} onClick={onClick}><span>{label}</span><span aria-hidden="true">→</span></button>
+    <button className={`btn compact ${kind}`} type="button" disabled={locked} onClick={onClick}><span>{label}</span><span aria-hidden="true">→</span></button>
   );
 
   // The one next step for this portfolio's state, shown under the status sentence.
@@ -244,7 +247,7 @@ export function OwnerActions(p: {
         </select>
         <p className="muted fine">{mixText(preset as PresetId)}</p>
         {preset !== p.preset && <p className="muted fine">The agent moves to the new mix step by step, within your daily limit. Each rebalance pays a small network fee.</p>}
-        <button className="btn ghost compact" type="button" disabled={preset === p.preset || !!busy} onClick={changePreset}><span>Save new mix</span><span aria-hidden="true">→</span></button>
+        <button className="btn ghost compact" type="button" disabled={preset === p.preset || locked} onClick={changePreset}><span>Save new mix</span><span aria-hidden="true">→</span></button>
       </div>
     </details></>
   );
@@ -270,7 +273,7 @@ export function OwnerActions(p: {
           {max && (max.maxUsd > 0 ? (
             <div className="inline" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
               <b>You can withdraw up to {usd(maxShown)} today</b>
-              <button className="btn ghost compact" type="button" style={{ width: "auto" }} disabled={!!busy} onClick={fillMax}><span>Max</span></button>
+              <button className="btn ghost compact" type="button" style={{ width: "auto" }} disabled={locked} onClick={fillMax}><span>Max</span></button>
             </div>
           ) : <b>Nothing can be withdrawn as USDT right now</b>)}
           {max && max.maxUsd < max.totalUsd && max.waiting.map((x, i) => (
@@ -292,7 +295,7 @@ export function OwnerActions(p: {
           <input id="to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!to && !validAddress(to)} aria-describedby={to && !validAddress(to) ? "to-err" : undefined} value={to} onChange={(e) => { setTo(e.target.value.trim()); setPlan(null); }} />
           {to && !validAddress(to) && <span id="to-err" className="fine" style={{ color: "var(--danger)" }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
           {!plan ? (
-            <button className="btn ghost compact" type="button" disabled={!validAddress(to) || !(Number(amount) > 0) || overMax || !!busy} onClick={review}><span>Review</span><span aria-hidden="true">→</span></button>
+            <button className="btn ghost compact" type="button" disabled={!validAddress(to) || !(Number(amount) > 0) || overMax || locked} onClick={review}><span>Review</span><span aria-hidden="true">→</span></button>
           ) : (
             <>
               <div className="card">
@@ -334,7 +337,7 @@ export function OwnerActions(p: {
           <input id="send-to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!sendTo && !validAddress(sendTo)} aria-describedby={sendTo && !validAddress(sendTo) ? "send-to-err" : undefined} value={sendTo} onChange={(e) => { setSendTo(e.target.value.trim()); setSendReview(false); }} />
           {sendTo && !validAddress(sendTo) && <span id="send-to-err" className="fine" style={{ color: "var(--danger)" }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
           {!sendReview ? (
-            <button className="btn ghost compact" type="button" disabled={!sendOk || !!busy} onClick={() => setSendReview(true)}><span>Review</span><span aria-hidden="true">→</span></button>
+            <button className="btn ghost compact" type="button" disabled={!sendOk || locked} onClick={() => setSendReview(true)}><span>Review</span><span aria-hidden="true">→</span></button>
           ) : (
             <>
               <div className="card">
@@ -373,10 +376,10 @@ export function OwnerActions(p: {
         <p className="fine">Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later costs about 8.5 CELO.</p>
         {p.status === "active" && p.sessionActive && !confirmStop && go("Pause instead", () => setStatus("paused", "Agent paused. It makes no trades until you resume it."), "ghost")}
         {!confirmStop ? (
-          <button className="btn danger compact" type="button" disabled={!!busy} onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>
+          <button className="btn danger compact" type="button" disabled={locked} onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>
         ) : (
           <div className="inline">
-            <button className="btn danger compact" type="button" disabled={!!busy} onClick={stop} style={{ width: "auto" }}><span>Yes, stop it</span></button>
+            <button className="btn danger compact" type="button" disabled={locked} onClick={stop} style={{ width: "auto" }}><span>Yes, stop it</span></button>
             <button className="lnk" type="button" onClick={() => setConfirmStop(false)}>Cancel</button>
           </div>
         )}
