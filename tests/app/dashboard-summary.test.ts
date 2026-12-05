@@ -15,7 +15,7 @@ const base = (p: Partial<Portfolio> = {}): Portfolio => ({
   session: { address: "0xs", publicKey: null, status: "active", expiresAt: "2026-12-31T13:53:31Z" },
   limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 16.18, maxSwaps: 24 }, needsLimitUpdate: false, guard: null,
   approvals: null, feesUsd: 0, nextCheckAt: "2026-12-01T14:15:00Z",
-  next: "in_band", minTradeUsd: 2, legacy: false, ...p,
+  next: "in_band", minTradeUsd: 2, gaps: [], legacy: false, ...p,
 });
 const drifted = { USDT: 4701, XAUT0: 2639, CELO: 2660 };
 

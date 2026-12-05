@@ -83,6 +83,9 @@ describe("/api/portfolio", () => {
     const b = await (await get()).json();
     expect(b.next).toBe("orders_too_small");
     expect(b.minTradeUsd).toBe(50);
+    // What each holding needs (the planner's diff), so the dashboard can say why nothing trades.
+    expect(b.gaps.map((g: { asset: string; side: string; usd: number }) => [g.asset, g.side, Math.round(g.usd)]))
+      .toEqual([["CELO", "sell", 30], ["WBTC", "buy", 20], ["WETH", "buy", 15], ["XAUT0", "sell", 11]]);
   });
 
   it("GET marks a wallet with no limits on the current guard as legacy (v1) and returns the v1 guard", async () => {

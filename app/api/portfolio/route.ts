@@ -6,7 +6,7 @@ import { OracleUnavailableError, readAllowances, readGuardLimits, readHoldings, 
 import { ASSETS, GUARD_TOKENS, GUARD_V1, minTradeUsd, PRESETS, type AssetId, type PresetId, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { mixChangedMessage } from "@/lib/notify/messages";
-import { planRebalance } from "@/lib/rebalance/plan";
+import { gapOrders, planRebalance } from "@/lib/rebalance/plan";
 import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
@@ -59,6 +59,8 @@ export async function GET(req: Request) {
     limits,
     needsLimitUpdate: atGrant !== null && total > LIMIT_UPDATE_RATIO * atGrant,
     next: plan.reason,
+    // Each holding's gap to target, largest first: the dashboard explains the next check (and a skip) with it.
+    gaps: gapOrders(inv, prices, portfolio.targets as Targets).map(({ asset, side, usd }) => ({ asset, side, usd })).sort((a, b) => b.usd - a.usd),
     minTradeUsd: minTrade,
     legacy,
     guard, // owner batches (stop, withdraw, limits) target it

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseUnits } from "viem";
 import { investable, valuesUsd, type Holdings, type Prices } from "@/lib/rebalance/weights";
 import { GUARD_MIN_NOTIONAL_USDT, PRESETS, RULES } from "@/lib/config";
-import { planRebalance, fundBuys, planWithdrawToUsdt, type Order, type Sellable } from "@/lib/rebalance/plan";
+import { gapOrders, planRebalance, fundBuys, planWithdrawToUsdt, type Order, type Sellable } from "@/lib/rebalance/plan";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
 const balanced = { USDT: 4000, XAUT0: 3000, CELO: 3000 };
@@ -68,6 +68,15 @@ describe("planRebalance", () => {
   });
   it("no_notional_left", () => {
     expect(planRebalance({ ...base, holdings: { USDT: 100_000000n }, lastRebalanceAt: null, remainingNotionalUsd: 0 })).toEqual({ action: "skip", reason: "no_notional_left" });
+  });
+});
+
+describe("gapOrders", () => {
+  it("is the planner's diff before the minimum, the daily limit and sizing: what each holding needs, largest first", () => {
+    // $100: $20 USDT, $50 gold, $30 CELO against 40/30/30.
+    expect(gapOrders(drifted, prices, balanced).map((o) => [o.asset, o.side, Math.round(o.usd * 100) / 100])).toEqual([["XAUT0", "sell", 20]]);
+    const many = gapOrders({ USDT: 70_000000n, XAUT0: 2500n, CELO: celo("40") }, prices, balanced); // $70 / $10 / $20
+    expect(many.map((o) => [o.asset, o.side, Math.round(o.usd)])).toEqual([["XAUT0", "buy", 20], ["CELO", "buy", 10]]);
   });
 });
 

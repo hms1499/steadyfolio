@@ -53,6 +53,20 @@ function fillCap(orders: Order[], cap: number, minTradeUsd: number): Order[] {
   return orders.flatMap((o) => (picked.has(o) ? [picked.get(o)!] : [])); // keep sells-then-buys order
 }
 
+/** What each holding needs to reach its target (sells, then buys): the planner's diff before the minimum, the daily limit and sizing. */
+export function gapOrders(holdings: Holdings, prices: Prices, targets: Targets): Order[] {
+  const total = totalUsd(holdings, prices);
+  const values = valuesUsd(holdings, prices);
+  const sells: Order[] = [];
+  const buys: Order[] = [];
+  for (const a of tradable(targets, holdings)) {
+    const diff = (values[a] ?? 0) - ((targets[a] ?? 0) / 10000) * total;
+    if (diff > 0) sells.push(sellOrder(a, diff, holdings, prices));
+    else if (diff < 0) buys.push({ asset: a, side: "buy", amountIn: usdToRaw("USDT", -diff, 1), usd: -diff });
+  }
+  return [...sells, ...buys];
+}
+
 export function planRebalance(i: {
   holdings: Holdings; prices: Prices; targets: Targets; lastRebalanceAt: Date | null; now: Date;
   remainingNotionalUsd: number; minTradeUsd: number;
@@ -68,16 +82,7 @@ export function planRebalance(i: {
     if ((i.now.getTime() - i.lastRebalanceAt!.getTime()) / 1000 < RULES.cooldownSec) return { action: "skip", reason: "cooldown" };
   }
 
-  const values = valuesUsd(holdings, prices);
-  const sells: Order[] = [];
-  const buys: Order[] = [];
-  for (const a of tradable(targets, holdings)) {
-    const diff = (values[a] ?? 0) - ((targets[a] ?? 0) / 10000) * total;
-    if (diff > 0) sells.push(sellOrder(a, diff, holdings, prices));
-    else if (diff < 0) buys.push({ asset: a, side: "buy", amountIn: usdToRaw("USDT", -diff, 1), usd: -diff });
-  }
-
-  let orders = [...sells, ...buys].filter((o) => o.usd >= i.minTradeUsd);
+  let orders = gapOrders(holdings, prices, targets).filter((o) => o.usd >= i.minTradeUsd);
   if (orders.length === 0) return { action: "skip", reason: "orders_too_small" };
 
   if (i.remainingNotionalUsd <= 0) return { action: "skip", reason: "no_notional_left" };

@@ -22,6 +22,8 @@ export type Portfolio = {
   /** What the agent's planner decides on its next check (from /api/portfolio). */
   next: Plan["reason"];
   minTradeUsd: number;
+  /** Each holding's gap to its target before the minimum, the daily limit and sizing, largest first. */
+  gaps: { asset: Exclude<AssetId, "USDT">; side: "buy" | "sell"; usd: number }[];
   /** Set up on guard v1 (no BTC/ETH): the agent no longer trades it until the owner moves to the current mix. */
   legacy: boolean;
   guard: `0x${string}` | null;
