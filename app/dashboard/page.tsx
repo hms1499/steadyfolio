@@ -14,7 +14,7 @@ import { TokenIcon } from "../_components/token-icon";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
-import { accessNotice, activityFeed, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, groupTrades, holdingChip, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
+import { accessNotice, activityFeed, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, groupTrades, holdingChip, isRunning, nextCheck, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
 const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["agent", "Agent"]] as const;
@@ -67,6 +67,7 @@ export default function Dashboard() {
   const renewOpens = expires ? when(new Date(Date.parse(expires) - 7 * DAY_MS).toISOString()) : null;
   const celoKept = data ? Number(formatUnits(BigInt(data.holdings.CELO ?? "0"), TOKENS.CELO.decimals)) : 0;
   const belowFloor = !!data && !stopped && data.totalUsd < portfolioFloorUsd(data.portfolio.lastRebalanceAt !== null);
+  const upcoming = data && !belowFloor ? nextCheck(data, now) : null;
   // Signed in as one wallet while this browser signs with another: never mix one wallet's data with the other's passkey.
   const other = !!data && !!wallet && data.wallet !== wallet.address.toLowerCase();
   const openCurrent = async () => {
@@ -118,6 +119,22 @@ export default function Dashboard() {
                     <span className="money">{usd(data.totalUsd)}</span>
                     <span className="muted fine">{presetName(data.portfolio.preset)} mix · {stopped ? `plus ${celoKept.toFixed(1)} CELO` : celoKept > 10 ? `plus 10 CELO kept for fees; the other ${(celoKept - 10).toFixed(1)} CELO is counted and sold into your mix` : `plus ${celoKept.toFixed(1)} CELO kept for fees, not counted`}</span>
                   </div>
+                  {upcoming && (
+                    <div className="row col" aria-label="Next check">
+                      <span className="micro">{upcoming.when}</span>
+                      {upcoming.orders.map((o) => (
+                        <span key={o.asset + o.side} className="pv-line">
+                          <span className="inline" style={{ gap: 6 }}><TokenIcon asset={o.asset} />{o.side === "buy" ? "Buy" : "Sell"} {ASSET_LABEL[o.asset]}</span>
+                          <span className={o.waits ? "muted" : ""}>{o.waits ? `${usd(o.usd)} · waits` : `about ${usd(o.usd)}`}</span>
+                        </span>
+                      ))}
+                      {upcoming.meter ? <>
+                        <div className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (upcoming.meter.largest / upcoming.meter.min) * 100)}%`, background: "var(--spot)" }} /></div>
+                        <span className="muted fine">Largest gap {usd(upcoming.meter.largest)} of the {usd(upcoming.meter.min)} a trade needs. Price moves or a deposit grow the gaps; smaller trades would lose too much to fees.</span>
+                      </> : upcoming.orders.some((o) => o.waits) && <span className="muted fine">Gaps under {usd(data.minTradeUsd)} wait: fees would eat too much of them.</span>}
+                      <span className="muted fine">Estimates at current prices; the daily limit and price checks can make trades smaller.</span>
+                    </div>
+                  )}
                   {data.session && !stopped ? <>
                     <div className="row start"><span style={{ color: "var(--spot)" }}>+</span>
                       <span>Swap-only access{data.limits.limitsSet ? ` · ${usd(data.limits.remainingNotionalUsd)} left today` : ""} · ends in {daysLeft(expires, now)} days

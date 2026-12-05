@@ -226,3 +226,21 @@ export function parseAmount(s: string, decimals: number): bigint | null {
   if (!/^\d*\.?\d*$/.test(s) || !/\d/.test(s) || (s.split(".")[1] ?? "").length > decimals) return null;
   return parseUnits(s, decimals);
 }
+
+export type NextCheck = {
+  when: string;
+  orders: (Portfolio["gaps"][number] & { waits: boolean })[];
+  /** On a skip: the largest gap against the size a trade needs. */
+  meter: { largest: number; min: number } | null;
+};
+
+/** What the agent's next check does with each gap, or why it does nothing; null when there is nothing to explain. */
+export function nextCheck(d: Portfolio, now: number): NextCheck | null {
+  if (!isRunning(d) || d.legacy || !d.gaps.length || d.trades.some((t) => t.status === "pending")) return null;
+  const orders = d.gaps.map((g) => ({ ...g, waits: g.usd < d.minTradeUsd }));
+  if (d.next === "orders_too_small") return { when: "No trade on the next check", orders, meter: { largest: d.gaps[0].usd, min: d.minTradeUsd } };
+  const when = d.next === "drift" || d.next === "initial" ? "On the next check"
+    : d.next === "cooldown" ? "After the 1-hour pause between rebalances"
+    : d.next === "no_notional_left" ? `After the daily limit resets ${resetText(now)}` : null;
+  return when ? { when, orders, meter: null } : null;
+}

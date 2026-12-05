@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, parseAmount, reviewExpired, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, nextCheck, parseAmount, reviewExpired, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
 const trade = (p: Partial<Trade>): Trade => ({
@@ -292,5 +292,29 @@ describe("parseAmount", () => {
   it("rejects what parseUnits would round or misread, so the amount shown is the amount sent", () => {
     for (const bad of ["", ".", "-1", "1e-7", "1,5", "abc"]) expect(parseAmount(bad, 6)).toBeNull();
     expect(parseAmount("0.0000005", 6)).toBeNull(); // 7 decimals on a 6-decimal token
+  });
+});
+
+describe("nextCheck", () => {
+  const gaps = [{ asset: "WBTC" as const, side: "buy" as const, usd: 4.6 }, { asset: "WETH" as const, side: "buy" as const, usd: 2.4 }, { asset: "XAUT0" as const, side: "buy" as const, usd: 0.7 }];
+  const small = gaps.map((g) => ({ ...g, usd: g.usd / 4 }));
+  it("explains a skip: every gap, and the largest against the size a trade needs", () => {
+    expect(nextCheck(base({ next: "orders_too_small", gaps: small }), NOW)).toEqual({
+      when: "No trade on the next check",
+      orders: small.map((g) => ({ ...g, waits: true })),
+      meter: { largest: 1.15, min: 2 },
+    });
+  });
+  it("lists what the next check trades, and which gaps wait under the minimum", () => {
+    const n = nextCheck(base({ next: "drift", gaps }), NOW)!;
+    expect([n.when, n.meter, n.orders.map((o) => o.waits)]).toEqual(["On the next check", null, [false, false, true]]);
+    expect(nextCheck(base({ next: "cooldown", gaps }), NOW)!.when).toBe("After the 1-hour pause between rebalances");
+    expect(nextCheck(base({ next: "no_notional_left", gaps }), NOW)!.when).toMatch(/^After the daily limit resets /);
+  });
+  it("says nothing on target, when not running, or while a trade confirms", () => {
+    expect(nextCheck(base({ next: "in_band", gaps }), NOW)).toBeNull();
+    expect(nextCheck(base({ next: "drift", gaps: [] }), NOW)).toBeNull();
+    expect(nextCheck(base({ next: "drift", gaps, session: null }), NOW)).toBeNull();
+    expect(nextCheck(base({ next: "drift", gaps, trades: [trade({ status: "pending" })] }), NOW)).toBeNull();
   });
 });
