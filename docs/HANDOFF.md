@@ -34,6 +34,19 @@ percentage); a mix change left no record (PATCH adds a "Mix changed from X to Y"
 during an in-flight tick lets that tick trade on the old targets; repeated switching is bounded only by the cooldown and
 the daily limit. Local `.env.local` `GUARD_ADDRESS` still points at guard v1, so local scripts read the wrong limits.
 
+### Dashboard next-step visuals, P0 (2026-12-05, `e6390ec`..HEAD; not deployed)
+
+Spec: `docs/superpowers/specs/2026-12-05-dashboard-next-step-visuals-design.md` (research: Rabby/Tenderly
+simulation, Trading 212 "unbalanced", Betterment/Vanguard thresholds, Safe allowances, Revoke.cash value at risk).
+`gapOrders()` (the planner's diff, extracted from `planRebalance`) feeds `gaps` in `GET /api/portfolio`; the status
+card's "Next check" block (`nextCheck` in `summary.ts`) lists each gap with what the next check does, or on a skip a
+meter of the largest gap against `minTradeUsd`. Change mix previews the new mix with `previewRebalance({ running:
+true })` (band check and running floor from the first run) in `app/dashboard/mix-preview.tsx`, reusing `Bar` from
+`/plan`. Drift chips read "5.4 pts over ($1.90)". Checked on a local production build with Playwright and mocked APIs
+(`.playwright-mcp/qa-p0.js`) at 1440/390: skip, drift, cooldown, in band, Growth → Defensive preview (sell BTC $6.00,
+ETH $3.11, one day); no overflow, no console errors. P1 (access timeline, can/can't summary, running costs) and P2
+(before/after per trade, value chart from snapshots) are not started.
+
 ### Dashboard owner actions QA (2026-12-05, `c7d6d3a`..`21442c4`; deployed with `5e834ed`)
 
 Spec: `docs/superpowers/specs/2026-12-05-dashboard-actions-qa-design.md`. Fixed: the tick's claim also requires the
