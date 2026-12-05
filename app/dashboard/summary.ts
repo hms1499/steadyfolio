@@ -60,8 +60,11 @@ export const BAND_TEXT = `more than ${RULES.driftBps / 100} points from target, 
 /** One plain sentence: what the agent is doing now and what happens next. */
 export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "stop"; text: string } {
   const mix = presetName(d.portfolio.preset);
-  if (!isRunning(d) && d.portfolio.status !== "paused")
+  if (d.portfolio.status === "revoked")
     return { tone: "stop", text: "Stopped. The agent has no access to your wallet and is not trading. Your funds stay in your wallet." };
+  // Expired or invalid session on a live portfolio: the guard keeps its approvals until the owner stops it.
+  if (d.session?.status !== "active" && !d.legacy)
+    return { tone: "stop", text: "Access ended, so the agent is not trading. Grant access again to resume, or stop for good to remove the guard's permissions." };
   const pending = d.trades.some(t => t.status === "pending");
   if (d.legacy && !pending) return { tone: "wait", text: "A new mix with BTC and ETH is available. Move to it to keep the agent trading." };
   if (d.portfolio.status === "paused") {

@@ -367,21 +367,20 @@ export function OwnerActions(p: {
           </> : <p className="muted fine">Renewal opens {p.renewOpens ?? "7 days before access ends"}. It costs about 8.5 CELO, so keep about 9.5 CELO in your wallet.</p>}
         </div>
       )}
-      {(p.sessionActive || p.status === "paused") && (
-        <div className="card pad stack tight" style={{ borderColor: "var(--danger)" }}>
-          <h2 className="micro" style={{ color: "var(--danger)" }}>Stop for good</h2>
-          <p className="fine">Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later costs about 8.5 CELO.</p>
-          {p.status === "active" && p.sessionActive && !confirmStop && go("Pause instead", () => setStatus("paused", "Agent paused. It makes no trades until you resume it."), "ghost")}
-          {!confirmStop ? (
-            <button className="btn danger compact" type="button" disabled={!!busy} onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>
-          ) : (
-            <div className="inline">
-              <button className="btn danger compact" type="button" disabled={!!busy} onClick={stop} style={{ width: "auto" }}><span>Yes, stop it</span></button>
-              <button className="lnk" type="button" onClick={() => setConfirmStop(false)}>Cancel</button>
-            </div>
-          )}
-        </div>
-      )}
+      {/* Also without a session (expired, invalid): Stop is then the only free way to clear the guard's approvals. */}
+      <div className="card pad stack tight" style={{ borderColor: "var(--danger)" }}>
+        <h2 className="micro" style={{ color: "var(--danger)" }}>Stop for good</h2>
+        <p className="fine">Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later costs about 8.5 CELO.</p>
+        {p.status === "active" && p.sessionActive && !confirmStop && go("Pause instead", () => setStatus("paused", "Agent paused. It makes no trades until you resume it."), "ghost")}
+        {!confirmStop ? (
+          <button className="btn danger compact" type="button" disabled={!!busy} onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>
+        ) : (
+          <div className="inline">
+            <button className="btn danger compact" type="button" disabled={!!busy} onClick={stop} style={{ width: "auto" }}><span>Yes, stop it</span></button>
+            <button className="lnk" type="button" onClick={() => setConfirmStop(false)}>Cancel</button>
+          </div>
+        )}
+      </div>
       <PasskeySheet text={busy} />
     </>
   );

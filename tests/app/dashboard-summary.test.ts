@@ -58,7 +58,14 @@ describe("statusLine", () => {
     expect(statusLine(base({ totalUsd: 12, weights: drifted }), NOW).text).toMatch(/^Waiting for funds\. .*at least \$20/);
     expect(statusLine(base({ portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null, lastCheckedAt: null } }), NOW))
       .toEqual({ tone: "wait", text: expect.stringMatching(/^Paused\./) });
-    expect(statusLine(base({ session: null }), NOW)).toEqual({ tone: "stop", text: expect.stringMatching(/^Stopped\. .*funds stay in your wallet\.$/) });
+    const revoked = { id: "p", preset: "balanced", status: "revoked" as const, lastRebalanceAt: null, lastCheckedAt: null };
+    expect(statusLine(base({ session: null, portfolio: revoked }), NOW)).toEqual({ tone: "stop", text: expect.stringMatching(/^Stopped\. .*funds stay in your wallet\.$/) });
+  });
+  it("an ended session on a live portfolio is not a stop: the guard still holds its permissions", () => {
+    const ended = { tone: "stop", text: "Access ended, so the agent is not trading. Grant access again to resume, or stop for good to remove the guard's permissions." };
+    expect(statusLine(base({ session: null }), NOW)).toEqual(ended);
+    expect(statusLine(base({ session: null, portfolio: { id: "p", preset: "balanced", status: "paused", lastRebalanceAt: null, lastCheckedAt: null } }), NOW)).toEqual(ended);
+    expect(statusLine(base({ session: null, legacy: true }), NOW).text).toMatch(/^A new mix/); // only Move helps a v1 wallet
   });
 });
 
@@ -184,9 +191,6 @@ describe("statusLine when paused", () => {
   const paused = (p: Partial<Portfolio> = {}) => base({ portfolio: { ...base().portfolio, status: "paused" }, ...p });
   it("says access keeps running out while paused", () => {
     expect(statusLine(paused(), NOW).text).toBe("Paused. The agent is not trading until you resume it. Access still ends on Dec 31; pausing doesn't extend it.");
-  });
-  it("says only that it is paused without a session", () => {
-    expect(statusLine(paused({ session: null }), NOW).text).toBe("Paused. The agent is not trading until you resume it.");
   });
 });
 
