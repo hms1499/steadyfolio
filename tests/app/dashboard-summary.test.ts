@@ -9,7 +9,7 @@ const trade = (p: Partial<Trade>): Trade => ({
 const base = (p: Partial<Portfolio> = {}): Portfolio => ({
   wallet: "0x00000000000000000000000000000000000000a1",
   portfolio: { id: "p", preset: "balanced", status: "active", lastRebalanceAt: "2026-12-01T13:37:00Z", lastCheckedAt: null },
-  holdings: { USDT: "14705309", XAUT0: "2263", CELO: "141547831723340368251" },
+  holdings: { USDT: "14705309", XAUT0: "2263", CELO: "141547831723340368251" }, prices: { USDT: 1, XAUT0: 4000, CELO: 0.3 },
   totalUsd: 31.28, weights: { USDT: 4000, XAUT0: 3000, CELO: 3000 }, targets: { USDT: 4000, XAUT0: 3000, CELO: 3000 },
   trades: [trade({})], notifications: [],
   session: { address: "0xs", publicKey: null, status: "active", expiresAt: "2026-12-31T13:53:31Z" },

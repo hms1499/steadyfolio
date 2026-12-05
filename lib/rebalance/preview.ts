@@ -1,5 +1,5 @@
 import { GRANT_FEE_CELO, ROUTES, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
-import { planRebalance } from "./plan";
+import { planRebalance, portfolioFloorUsd } from "./plan";
 import { investable, outOfBand, totalUsd, weightsBps, type Holdings, type Prices } from "./weights";
 
 export type PreviewOrder = { asset: Exclude<AssetId, "USDT">; side: "buy" | "sell"; usd: number };
@@ -19,15 +19,16 @@ export function afterSetup(h: Holdings): Holdings {
  * Runs the real planner day by day (hourly runs, the daily limit fixed at setup) to show what the agent will trade
  * before the user grants access. Prices are held still and fees are not deducted, so amounts are estimates.
  */
-export function previewRebalance(i: { holdings: Holdings; prices: Prices; targets: Targets; minTradeUsd: number; capUsd?: number }): Preview {
+// running: the portfolio has traded before (a mix change), so the band check and the running floor apply from the first run.
+export function previewRebalance(i: { holdings: Holdings; prices: Prices; targets: Targets; minTradeUsd: number; capUsd?: number; running?: boolean }): Preview {
   const h: Holdings = { ...i.holdings };
   const total = totalUsd(h, i.prices);
   // capUsd: the limit the setup writes, from the wallet before the grant fee (app/api/session-key/route.ts).
   const capUsd = i.capUsd ?? (total * RULES.capShareBps) / 10000;
   const out: Preview = { totalUsd: total, capUsd, days: [], settled: false, poolFeesUsd: 0 };
-  if (total < RULES.minPortfolioUsd) return out;
+  if (total < portfolioFloorUsd(!!i.running)) return out;
 
-  let last: Date | null = null;
+  let last: Date | null = i.running ? new Date(-DAY_MS) : null; // a past rebalance, outside the cooldown
   let done = false;
   for (let d = 0; d < MAX_DAYS && !done; d++) {
     let left = capUsd;

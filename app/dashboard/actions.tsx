@@ -14,6 +14,8 @@ import { PasskeySheet, errorText } from "../_components/shell";
 import { floorCents, fmtToken, moveBlocker, parseAmount, reviewExpired, TICKER, waitingLine } from "./summary";
 import { stopSteps } from "./stop";
 import { exclusive } from "./exclusive";
+import { MixPreview } from "./mix-preview";
+import type { Prices } from "@/lib/rebalance/weights";
 import { pathAsset } from "@/lib/chain/path";
 import type { Approval } from "@/lib/chain/reads";
 import type { Waiting } from "@/lib/rebalance/plan";
@@ -43,6 +45,7 @@ const mixText = (id: PresetId) => ASSETS.map((a) => `${(PRESETS[id][a] ?? 0) / 1
 export function OwnerActions(p: {
   part: "status" | "mix" | "money" | "agent"; wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked";
   sessionActive: boolean; sessionPublicKey: Hex | null; reload: () => void; legacy: boolean; holdings: Partial<Record<AssetId, string>>;
+  prices: Prices; minTradeUsd: number; dailyLimitUsd: number;
   totalUsd: number; renewDue: boolean; renewOpens: string | null; approvals: Approval[] | null; now: number;
 }) {
   const router = useRouter();
@@ -255,7 +258,7 @@ export function OwnerActions(p: {
           {(Object.keys(PRESETS) as PresetId[]).map((id) => <option key={id} value={id}>{id[0].toUpperCase() + id.slice(1)}</option>)}
         </select>
         <p className="muted fine">{mixText(preset as PresetId)}</p>
-        {preset !== p.preset && <p className="muted fine">The agent moves to the new mix step by step, within your daily limit. Each rebalance pays a small network fee.</p>}
+        {preset !== p.preset && <MixPreview preset={preset as PresetId} holdings={p.holdings} prices={p.prices} minTradeUsd={p.minTradeUsd} capUsd={p.dailyLimitUsd} />}
         <button className="btn ghost compact" type="button" disabled={preset === p.preset || locked} onClick={changePreset}><span>Save new mix</span><span aria-hidden="true">→</span></button>
       </div>
     </details></>

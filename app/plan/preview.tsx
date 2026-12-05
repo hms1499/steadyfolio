@@ -10,7 +10,7 @@ import { TokenIcon } from "../_components/token-icon";
 const DAY = ["Today", "Tomorrow"];
 const dayName = (i: number) => DAY[i] ?? `Day ${i + 1}`;
 
-function Bar({ label, w }: { label: string; w: Partial<Record<AssetId, number>> }) {
+export function Bar({ label, w }: { label: string; w: Partial<Record<AssetId, number>> }) {
   return (
     <div className="pv-row">
       <span className="muted">{label}</span>

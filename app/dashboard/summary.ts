@@ -2,7 +2,7 @@ import { formatUnits, parseUnits } from "viem";
 import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { portfolioFloorUsd, type Plan, type Waiting } from "@/lib/rebalance/plan";
-import { bandBps } from "@/lib/rebalance/weights";
+import { bandBps, type Prices } from "@/lib/rebalance/weights";
 import type { Approval } from "@/lib/chain/reads";
 
 export type Trade = { id: string; txHash: string | null; asset: AssetId; side: "buy" | "sell"; amountIn: string; amountOut: string | null; usd: number; feeUsd: number | null; reason: string; status: "pending" | "ok" | "failed"; error: string | null; createdAt: string };
@@ -11,6 +11,7 @@ export type Portfolio = {
   wallet: string; // the signed-in wallet, lowercase
   portfolio: { id: string; preset: string; status: "active" | "paused" | "revoked"; lastRebalanceAt: string | null; lastCheckedAt: string | null };
   holdings: Partial<Record<AssetId, string>>;
+  prices: Prices;
   totalUsd: number;
   weights: Partial<Record<AssetId, number>>;
   targets: Partial<Record<AssetId, number>>;
