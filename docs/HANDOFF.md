@@ -34,6 +34,20 @@ percentage); a mix change left no record (PATCH adds a "Mix changed from X to Y"
 during an in-flight tick lets that tick trade on the old targets; repeated switching is bounded only by the cooldown and
 the daily limit. Local `.env.local` `GUARD_ADDRESS` still points at guard v1, so local scripts read the wrong limits.
 
+### Dashboard owner actions QA (2026-12-05, `c7d6d3a`..`21442c4`; not deployed)
+
+Spec: `docs/superpowers/specs/2026-12-05-dashboard-actions-qa-design.md`. Fixed: the tick's claim also requires the
+preset it planned with (a pause was already refused there, a mix change was not); a live portfolio whose session
+ended reads "Access ended…" instead of "Stopped." and keeps Stop for good (one confirmation, clears approvals);
+`exclusive()` allows one owner action at a time across cards and each card disables its buttons while its action
+runs; a withdraw review within 30 s of its sells' deadline is refused before the passkey; Send rejects input more
+precise than the token and shows `formatUnits(raw)`; Stop's result stays in the agent column; Copy resets after 2 s
+and reports a clipboard failure. Checked on a local production build with Playwright and mocked APIs (script
+`.playwright-mcp/qa-actions*.js`, gitignored): one PATCH per double click and none from another card meanwhile, the
+expired-session layout at 1440/390 px, no overflow, no console errors. A local build has no
+`NEXT_PUBLIC_ATTRIBUTION_CODE`, so owner batches there fail with "attribution code not set" (expected). Not exercised
+with a real passkey: Stop without a session, the withdraw expiry, Send.
+
 ### Daily limit in the `/plan` preview (2026-12-04, deployed with `dde5ba1`)
 
 The first-rebalance preview showed the daily limit after the grant fee ($25.04 on a $50 + 20 CELO wallet) while
