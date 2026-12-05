@@ -91,17 +91,20 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
   return { tone: "ok", text: `Off target. The agent rebalances on its next check, within ${CHECK_MINUTES} minutes.` };
 }
 
+// Percentage points of the portfolio ("pts", not a percent of the target) and the dollars they are worth.
+const gapText = (bps: number) => `${(Math.abs(bps) / 100).toFixed(1)} pts ${bps > 0 ? "over" : "under"}`;
+const gapUsd = (bps: number, totalUsd: number) => usd((Math.abs(bps) / 10000) * totalUsd);
+
 /** Drift in plain words: "within range" inside the agent's own 5/25 band, so it never contradicts "On target". */
-export const driftText = (bps: number, targetBps: number) =>
-  Math.abs(bps) <= bandBps(targetBps) ? "within range" : `${(Math.abs(bps) / 100).toFixed(1)}% ${bps > 0 ? "over" : "under"} target`;
+export const driftText = (bps: number, targetBps: number, totalUsd: number) =>
+  Math.abs(bps) <= bandBps(targetBps) ? "within range" : `${gapText(bps)} target (${gapUsd(bps, totalUsd)})`;
 
 /** A holding's chip: what the next check does to it, or its drift when the agent won't trade (all orders under the minimum). */
-export function holdingChip(a: AssetId, w: number, t: number, acting: boolean, next: Portfolio["next"]): { text: string; next: boolean } {
-  const off = Math.abs(w - t);
-  if (!acting || off <= bandBps(t) || next === "orders_too_small") return { text: driftText(w - t, t), next: false };
+export function holdingChip(a: AssetId, w: number, t: number, totalUsd: number, acting: boolean, next: Portfolio["next"]): { text: string; next: boolean } {
+  if (!acting || Math.abs(w - t) <= bandBps(t) || next === "orders_too_small") return { text: driftText(w - t, t, totalUsd), next: false };
   // USDT is never sold: buys spend it, sells refill it.
   const verb = a === "USDT" ? (w > t ? "spends" : "refills") : w > t ? "sells" : "buys";
-  return { text: `${(off / 100).toFixed(1)}% ${w > t ? "over" : "under"} · ${verb} next`, next: true };
+  return { text: `${gapText(w - t)} (${gapUsd(w - t, totalUsd)}) · ${verb} next`, next: true };
 }
 
 export type TradeGroup = { id: string; txHash: string | null; createdAt: string; legs: Trade[]; feeUsd: number | null; status: Trade["status"]; initial: boolean; error: string | null };

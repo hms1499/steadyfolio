@@ -153,7 +153,7 @@ export default function Dashboard() {
                 <div className="card">
                   <div className="bar"><h2><b>&gt;_</b> {stopped ? "holdings" : "your mix"}</h2><span className="micro">{stopped ? "share of value" : "now / target · allowed range"}</span></div>
                   {ASSETS.map((a, i) => {
-                    const w = data.weights[a] ?? 0, t = data.targets[a] ?? 0, chip = holdingChip(a, w, t, running && !belowFloor, data.next);
+                    const w = data.weights[a] ?? 0, t = data.targets[a] ?? 0, chip = holdingChip(a, w, t, data.totalUsd, running && !belowFloor, data.next);
                     return (
                       <div key={a} className="pad stack tight" style={{ borderTop: i ? "1px solid var(--line)" : 0 }}>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
