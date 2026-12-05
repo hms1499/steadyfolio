@@ -1,4 +1,4 @@
-import { formatUnits } from "viem";
+import { formatUnits, parseUnits } from "viem";
 import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { portfolioFloorUsd, type Plan, type Waiting } from "@/lib/rebalance/plan";
@@ -214,4 +214,13 @@ export function waitingLine(w: Waiting, now: number): string {
     case "no_swaps": return `No swaps left today. They reset ${resetText(now)}.`;
     case "no_limits": return `${usd(w.usd)} can't be sold: the guard has no trade limits for this wallet. Renew access to set them.`;
   }
+}
+
+/** A reviewed withdrawal is signed only while every sell's deadline is at least 30 s away: the guard rejects later ones. */
+export const reviewExpired = (deadlines: string[], nowMs: number) => deadlines.some((d) => Number(d) * 1000 - nowMs < 30_000);
+
+/** A typed token amount in raw units; null when empty, malformed, negative or more precise than the token (never rounded). */
+export function parseAmount(s: string, decimals: number): bigint | null {
+  if (!/^\d*\.?\d*$/.test(s) || !/\d/.test(s) || (s.split(".")[1] ?? "").length > decimals) return null;
+  return parseUnits(s, decimals);
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
+import { formatUnits, getAddress, isAddress } from "viem";
 import { altana, SIGNED_TEXT, signerOf, type StoredWallet } from "@/lib/altana/browser";
 import { buildSendCalls, buildStopCalls, buildWithdrawCalls } from "@/lib/altana/client";
 import { onboard } from "@/lib/altana/onboard";
@@ -11,7 +11,7 @@ import { ASSETS, GUARD_TOKENS, PRESETS, TOKENS, V1_TOKENS, type AssetId, type Pr
 import { ASSET_LABEL, usd } from "../_components/data";
 import { TokenIcon } from "../_components/token-icon";
 import { PasskeySheet, errorText } from "../_components/shell";
-import { floorCents, fmtToken, moveBlocker, TICKER, waitingLine } from "./summary";
+import { floorCents, fmtToken, moveBlocker, parseAmount, reviewExpired, TICKER, waitingLine } from "./summary";
 import { stopSteps } from "./stop";
 import { exclusive } from "./exclusive";
 import { pathAsset } from "@/lib/chain/path";
@@ -36,7 +36,6 @@ const must = async (p: ReturnType<typeof api>) => {
 };
 const SEND_ASSETS: AssetId[] = [...ASSETS, "CELO"];
 const validAddress = (a: string) => isAddress(a, { strict: false }) && (() => { try { getAddress(a); return true; } catch { return false; } })();
-const tokenAmount = (s: string, a: AssetId) => { try { return parseUnits(s, TOKENS[a].decimals); } catch { return 0n; } };
 
 const mixText = (id: PresetId) => ASSETS.map((a) => `${(PRESETS[id][a] ?? 0) / 100}% ${ASSET_LABEL[a]}`).join(" · ");
 
@@ -131,6 +130,10 @@ export function OwnerActions(p: {
   });
   const withdraw = () => run(async () => {
     if (!plan) return;
+    if (reviewExpired(plan.sells.map((c) => c.deadline), Date.now())) {
+      setPlan(null); // no passkey prompt for a batch the guard would reject
+      throw new Error("This review is out of date. Review again for current prices.");
+    }
     const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
     setBusy("Sell to USDT and send it to the address you entered.");
     const calls = buildWithdrawCalls({
@@ -144,14 +147,17 @@ export function OwnerActions(p: {
   });
 
   const balance = (a: AssetId) => BigInt(p.holdings[a] ?? "0");
-  const sendRaw = tokenAmount(sendAmount, sendAsset);
+  const sendDecimals = TOKENS[sendAsset].decimals;
+  const sendRaw = parseAmount(sendAmount, sendDecimals) ?? 0n;
+  const tooPrecise = (sendAmount.split(".")[1] ?? "").length > sendDecimals;
+  const sendShown = formatUnits(sendRaw, sendDecimals); // the amount actually sent, as Review and the result show it
   const sendOk = validAddress(sendTo) && sendRaw > 0n && sendRaw <= balance(sendAsset);
   const send = () => run(async () => {
     const client = altana(), signer = signerOf(p.wallet, () => setBusy(SIGNED_TEXT));
-    setBusy(`Send ${sendAmount} ${ASSET_LABEL[sendAsset]} to the address you entered.`);
+    setBusy(`Send ${sendShown} ${ASSET_LABEL[sendAsset]} to the address you entered.`);
     const tx = confirmed(await client.execute({ wallet: w, signer, calls: buildSendCalls({ token: TOKENS[sendAsset].address, to: sendTo, amountRaw: sendRaw }) }));
     setSendReview(false); setSendAmount("");
-    return `Sent ${sendAmount} ${ASSET_LABEL[sendAsset]}. Transaction ${tx}.`;
+    return `Sent ${sendShown} ${ASSET_LABEL[sendAsset]}. Transaction ${tx}.`;
   });
 
   // Pause, revoke the session, mark the portfolio revoked, then clear the guard's approvals (v1 tokens on a v1 wallet)
@@ -328,10 +334,11 @@ export function OwnerActions(p: {
           </div>
           <label className="micro" htmlFor="send-amt">Amount in {ASSET_LABEL[sendAsset]}</label>
           <div className="inline" style={{ flexWrap: "nowrap" }}>
-            <input id="send-amt" className="field" type="number" inputMode="decimal" min="0" step="any" aria-invalid={sendRaw > balance(sendAsset)} aria-describedby={sendRaw > balance(sendAsset) ? "send-amt-err" : undefined} value={sendAmount} onChange={(e) => { setSendAmount(e.target.value); setSendReview(false); }} />
+            <input id="send-amt" className="field" type="number" inputMode="decimal" min="0" step="any" aria-invalid={sendRaw > balance(sendAsset) || tooPrecise} aria-describedby={sendRaw > balance(sendAsset) || tooPrecise ? "send-amt-err" : undefined} value={sendAmount} onChange={(e) => { setSendAmount(e.target.value); setSendReview(false); }} />
             <button className="btn ghost compact" type="button" style={{ width: "auto" }} onClick={() => { setSendAmount(formatUnits(balance(sendAsset), TOKENS[sendAsset].decimals)); setSendReview(false); }}><span>Max</span></button>
           </div>
           {sendRaw > balance(sendAsset) && <span id="send-amt-err" className="fine" style={{ color: "var(--danger)" }}>That is more than your wallet holds.</span>}
+          {tooPrecise && <span id="send-amt-err" className="fine" style={{ color: "var(--danger)" }}>{ASSET_LABEL[sendAsset]} allows at most {sendDecimals} decimals.</span>}
           {!stopped && sendAsset === "CELO" && <span className="muted fine">Keep about 9.5 CELO if you want to renew the agent&apos;s access later.</span>}
           <label className="micro" htmlFor="send-to">Recipient address (Celo network)</label>
           <input id="send-to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!sendTo && !validAddress(sendTo)} aria-describedby={sendTo && !validAddress(sendTo) ? "send-to-err" : undefined} value={sendTo} onChange={(e) => { setSendTo(e.target.value.trim()); setSendReview(false); }} />
@@ -341,7 +348,7 @@ export function OwnerActions(p: {
           ) : (
             <>
               <div className="card">
-                <div className="row"><span className="micro">You send</span><b>{sendAmount} {ASSET_LABEL[sendAsset]}</b></div>
+                <div className="row"><span className="micro">You send</span><b>{sendShown} {ASSET_LABEL[sendAsset]}</b></div>
                 <div className="row"><span className="micro">To</span><span style={{ overflowWrap: "anywhere" }}>{sendTo}</span></div>
               </div>
               <p className="error">Double-check the address and that it accepts {ASSET_LABEL[sendAsset]} on Celo. Onchain transfers can&apos;t be undone.</p>

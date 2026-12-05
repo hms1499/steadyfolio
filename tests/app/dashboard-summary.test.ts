@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, parseAmount, reviewExpired, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
 const trade = (p: Partial<Trade>): Trade => ({
@@ -269,5 +269,28 @@ describe("activity feed", () => {
     const feed = activityFeed([{ id: "n", body: "hi", createdAt: "2026-12-02T03:00:00Z" }], groups);
     expect(feed.map((f) => f.id)).toEqual(["new", "n", "old"]);
     expect(feed[1].kind).toBe("notice");
+  });
+});
+
+describe("reviewExpired", () => {
+  const T = 1_800_000_000_000;
+  it("refuses a reviewed withdrawal whose sells expire within 30 s; a USDT-only plan has no deadline", () => {
+    expect(reviewExpired([String(T / 1000 + 600)], T)).toBe(false);
+    expect(reviewExpired([String(T / 1000 + 600), String(T / 1000 + 20)], T)).toBe(true);
+    expect(reviewExpired([String(T / 1000 - 1)], T)).toBe(true);
+    expect(reviewExpired([], T)).toBe(false);
+  });
+});
+
+describe("parseAmount", () => {
+  it("reads plain decimal input in the token's units", () => {
+    expect(parseAmount("1.5", 6)).toBe(1_500_000n);
+    expect(parseAmount(".5", 6)).toBe(500_000n);
+    expect(parseAmount("2", 18)).toBe(2n * 10n ** 18n);
+    expect(parseAmount("0.000001", 6)).toBe(1n);
+  });
+  it("rejects what parseUnits would round or misread, so the amount shown is the amount sent", () => {
+    for (const bad of ["", ".", "-1", "1e-7", "1,5", "abc"]) expect(parseAmount(bad, 6)).toBeNull();
+    expect(parseAmount("0.0000005", 6)).toBeNull(); // 7 decimals on a 6-decimal token
   });
 });
