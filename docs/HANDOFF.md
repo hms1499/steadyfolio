@@ -20,6 +20,20 @@ The preset preview draws its target weights from application configuration. Its 
 The user switched the portfolio from Balanced to Growth on the dashboard at about 11:11 GMT+7 (deliberate). The agent
 moves toward it on its next checks within the $20.47 daily limit; WBTC may wait while its pool price gap exceeds 0.5%.
 
+### Mix change audit (2026-12-05, `16d5ebd`, `721611d`, `1002bb7`; not deployed)
+
+Wallet `0x45a0…A686` verified against Celoscan, the production guard and its `notifications` rows: both Dec 4 trades
+(WBTC $4.57 at 04:15 UTC, WETH $2.01 at 05:31) used Growth targets (the 05:31 notice's 8.73% drift matches Growth,
+Balanced would have sold WBTC), carry the attribution tag and were notified once each. The 04:15 batch came back
+`pending` and was settled by the next tick's `recoverAttempt` at 04:31 (so its notice has no drift %); the cooldown ran
+from that settlement, hence 05:31. Since then the planner skips with `orders_too_small` ($35 portfolio, every gap < $2).
+
+Fixed: the holding chip followed the band only and said "over · sells next" while the planner skipped (now
+`holdingChip`, with spends/refills for USDT); Activity explained old trades with today's targets (`whyText` drops the
+percentage); a mix change left no record (PATCH adds a "Mix changed from X to Y" notice). Accepted, not fixed: a PATCH
+during an in-flight tick lets that tick trade on the old targets; repeated switching is bounded only by the cooldown and
+the daily limit. Local `.env.local` `GUARD_ADDRESS` still points at guard v1, so local scripts read the wrong limits.
+
 ### Daily limit in the `/plan` preview (2026-12-04, deployed with `dde5ba1`)
 
 The first-rebalance preview showed the daily limit after the grant fee ($25.04 on a $50 + 20 CELO wallet) while
