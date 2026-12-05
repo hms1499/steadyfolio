@@ -203,7 +203,10 @@ export function OwnerActions(p: {
     router.push("/plan", { transitionTypes: FORWARD });
   });
 
-  const copy = async () => { await navigator.clipboard.writeText(p.wallet.address); setCopied(true); };
+  const copy = () => Promise.resolve().then(() => navigator.clipboard.writeText(p.wallet.address)).then(
+    () => { setCopied(true); setTimeout(() => setCopied(false), 2000); },
+    () => setError("Couldn't copy. Select the address above and copy it by hand."),
+  );
   const feedback = <>
     {error && <p className="error" role="alert">{error}</p>}
     {done && <p style={{ color: "var(--spot)" }}>{done}</p>}
@@ -362,7 +365,8 @@ export function OwnerActions(p: {
   );
 
   // part === "agent": renewal, then the stop control last, with its reassurance before the button.
-  if (stopped) return null;
+  // After Stop only its result stays here (the reload marks the portfolio revoked before the owner reads it).
+  if (stopped) return <>{announce}{(error || done) && <div className="stack tight">{feedback}</div>}</>;
   return (
     <>
       {announce}
