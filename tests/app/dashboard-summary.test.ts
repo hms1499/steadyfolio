@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
-import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
 const trade = (p: Partial<Trade>): Trade => ({
@@ -112,14 +111,15 @@ describe("access", () => {
 
 describe("whyText", () => {
   const g = (legs: Partial<Trade>[]) => groupTrades(legs.map((l, i) => trade({ id: String(i), reason: "drift", ...l })))[0];
-  it("names the holdings that left their band, with their targets", () => {
-    expect(whyText(g([{ asset: "XAUT0", side: "sell" }, { asset: "USDT", side: "buy" }]), PRESETS.balanced))
-      .toBe("Gold was over its 25% target, USDT under its 40% target.");
+  // No target percentage: the mix may have changed since, and today's targets would misstate an old trade.
+  it("names the holdings that left their band", () => {
+    expect(whyText(g([{ asset: "XAUT0", side: "sell" }, { asset: "USDT", side: "buy" }])))
+      .toBe("Gold was over its target, USDT under its target.");
   });
   it("explains CELO sales and the first allocation", () => {
-    expect(whyText(g([{ asset: "CELO", side: "sell" }, { asset: "WBTC", side: "buy" }]), PRESETS.balanced))
-      .toBe("Bitcoin was under its 20% target. Sold the CELO above the 10 kept for fees.");
-    expect(whyText(g([{ reason: "initial" }]), PRESETS.balanced)).toBe("Bought your target mix.");
+    expect(whyText(g([{ asset: "CELO", side: "sell" }, { asset: "WBTC", side: "buy" }])))
+      .toBe("Bitcoin was under its target. Sold the CELO above the 10 kept for fees.");
+    expect(whyText(g([{ reason: "initial" }]))).toBe("Bought your target mix.");
   });
 });
 

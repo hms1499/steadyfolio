@@ -1,5 +1,5 @@
 import { formatUnits } from "viem";
-import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
+import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { portfolioFloorUsd, type Plan, type Waiting } from "@/lib/rebalance/plan";
 import { bandBps } from "@/lib/rebalance/weights";
@@ -121,13 +121,13 @@ export function activityFeed(notices: Notice[], groups: TradeGroup[]) {
 }
 
 /** Why a rebalance traded: the holdings it sold were over target, the ones it bought under. */
-export function whyText(g: TradeGroup, targets: Targets): string {
+// No target percentage: only today's targets are stored, and a mix change since would misstate an old trade.
+export function whyText(g: TradeGroup): string {
   if (g.initial) return "Bought your target mix.";
-  const pct = (a: AssetId) => `${(targets[a] ?? 0) / 100}%`;
   const sold = g.legs.filter(t => t.side === "sell" && t.asset !== "CELO"), bought = g.legs.filter(t => t.side === "buy");
   const gaps = [ // "was" only on the first clause
-    ...sold.map(t => `${ASSET_LABEL[t.asset]} was over its ${pct(t.asset)} target`),
-    ...bought.map((t, i) => `${ASSET_LABEL[t.asset]} ${sold.length || i ? "" : "was "}under its ${pct(t.asset)} target`),
+    ...sold.map(t => `${ASSET_LABEL[t.asset]} was over its target`),
+    ...bought.map((t, i) => `${ASSET_LABEL[t.asset]} ${sold.length || i ? "" : "was "}under its target`),
   ];
   const celo = g.legs.some(t => t.side === "sell" && t.asset === "CELO") ? `Sold the CELO above the ${Number(formatUnits(CELO_KEEP, 18))} kept for fees.` : "";
   return [gaps.length ? `${gaps.join(", ")}.` : "", celo].filter(Boolean).join(" ");

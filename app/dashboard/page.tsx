@@ -177,7 +177,7 @@ export default function Dashboard() {
                       <span style={{ fontWeight: 600 }}>{g.status === "failed" ? "Rebalance failed" : g.initial ? "First allocation" : "Rebalanced"}</span>
                       {g.legs.map((t) => <span key={t.id} className="inline" style={{ flexWrap: "nowrap", alignItems: "baseline" }}><TokenIcon asset={t.asset} /><span>{legText(t)}</span></span>)}
                       <span className="muted fine">
-                        {g.status === "failed" ? `Nothing was traded${g.error ? ` (${g.error})` : ""}.` : whyText(g, data.targets)}
+                        {g.status === "failed" ? `Nothing was traded${g.error ? ` (${g.error})` : ""}.` : whyText(g)}
                         {g.feeUsd != null ? ` Network fee ${feeText(g.feeUsd)}.` : ""}
                       </span>
                       {g.txHash && <a className="lnk" href={`https://celoscan.io/tx/${g.txHash}`} target="_blank" rel="noreferrer">View on Celoscan ↗</a>}
