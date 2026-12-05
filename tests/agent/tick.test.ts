@@ -99,8 +99,8 @@ describe("runTick", () => {
       expiry: Date.parse("2026-12-20T00:00:00Z") / 1000,
       caps: [{ token: "0x471EcE3750Da237f93B8E339c536989b8978a438", limit: 10n ** 18n, period: "day" }],
     })]);
-    const [pid, orders, reason] = t.repo.insertPendingTrades.mock.calls[0] as unknown as [string, { asset: AssetId; side: string; amountIn: bigint }[], string];
-    expect([pid, reason]).toEqual(["p1", "drift"]);
+    const [pid, orders, reason, claim] = t.repo.insertPendingTrades.mock.calls[0] as unknown as [string, { asset: AssetId; side: string; amountIn: bigint }[], string, { preset: string }];
+    expect([pid, reason, claim.preset]).toEqual(["p1", "drift", "balanced"]); // a mix change before the claim skips the batch
     expect(orders.map((o) => [o.asset, o.side, o.amountIn])).toEqual([["XAUT0", "sell", 4_375n], ["CELO", "buy", buyIn]]);
     expect(t.simulate.mock.invocationCallOrder[0]).toBeLessThan(t.repo.insertPendingTrades.mock.invocationCallOrder[0]);
     expect(t.repo.insertPendingTrades.mock.invocationCallOrder[0]).toBeLessThan(t.exec.mock.invocationCallOrder[0]);

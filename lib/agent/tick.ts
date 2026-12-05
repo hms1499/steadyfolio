@@ -119,7 +119,7 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     if (!sim.ok) return await retry("retry_scheduled", sim.code);
 
     const sessionSecret = unseal(r.session.secretEnc ?? "", d.env.sessionEncKey, r.session.address.toLowerCase()) as Hex;
-    pendingIds = await d.repo.insertPendingTrades(id, orders, plan.reason, { wallet, sessionId: r.session.id, lockedUntil });
+    pendingIds = await d.repo.insertPendingTrades(id, orders, plan.reason, { wallet, sessionId: r.session.id, lockedUntil, preset: r.portfolio.preset });
     if (!pendingIds.length) return { portfolioId: id, outcome: "skipped", detail: "claim_changed" };
     const res = await d.exec({
       sessionSecret, wallet, sessionAddress: r.session.address as Hex, calls,

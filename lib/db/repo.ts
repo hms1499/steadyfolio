@@ -210,7 +210,7 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
     },
 
     async insertPendingTrades(portfolioId: string, orders: Order[], reason: string,
-      claim?: { wallet: string; sessionId: string; lockedUntil: Date }): Promise<string[]> {
+      claim?: { wallet: string; sessionId: string; lockedUntil: Date; preset: string }): Promise<string[]> {
       if (!orders.length) return [];
       const attemptId = crypto.randomUUID();
       const legs = orders.map((o, legIndex) => ({
@@ -228,7 +228,8 @@ export function createRepo(db: Db, transaction: Transaction = work => db.transac
         const [owner] = await tx.select({ id: s.portfolios.id }).from(s.portfolios)
           .innerJoin(s.users, eq(s.users.id, s.portfolios.userId))
           .innerJoin(s.sessionKeys, eq(s.sessionKeys.walletAddress, s.users.walletAddress))
-          .where(and(eq(s.portfolios.id, portfolioId), eq(s.portfolios.status, "active"),
+          // Same status and mix the worker planned with: a pause or mix change before the claim skips the batch.
+          .where(and(eq(s.portfolios.id, portfolioId), eq(s.portfolios.status, "active"), eq(s.portfolios.preset, claim.preset),
             eq(s.users.walletAddress, lc(claim.wallet)), eq(s.sessionKeys.id, claim.sessionId),
             eq(s.sessionKeys.status, "active"), eq(s.portfolios.lockedUntil, claim.lockedUntil), noPendingForWallet))
           .for("update", { of: s.portfolios });
