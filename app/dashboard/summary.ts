@@ -97,7 +97,7 @@ const gapUsd = (bps: number, totalUsd: number) => usd((Math.abs(bps) / 10000) * 
 
 /** Drift in plain words: "within range" inside the agent's own 5/25 band, so it never contradicts "On target". */
 export const driftText = (bps: number, targetBps: number, totalUsd: number) =>
-  Math.abs(bps) <= bandBps(targetBps) ? "within range" : `${gapText(bps)} target (${gapUsd(bps, totalUsd)})`;
+  Math.abs(bps) <= bandBps(targetBps) ? "within range" : `${gapText(bps)} (${gapUsd(bps, totalUsd)})`;
 
 /** A holding's chip: what the next check does to it, or its drift when the agent won't trade (all orders under the minimum). */
 export function holdingChip(a: AssetId, w: number, t: number, totalUsd: number, acting: boolean, next: Portfolio["next"]): { text: string; next: boolean } {

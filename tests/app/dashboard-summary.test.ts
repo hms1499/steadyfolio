@@ -71,8 +71,8 @@ describe("statusLine", () => {
 
 describe("driftText", () => {
   it("says within range inside the 5/25 band, over/under in percentage points and dollars outside it", () => {
-    expect(driftText(701, 2500, 100)).toBe("7.0 pts over target ($7.01)"); // band of a 25% target: 5 points
-    expect(driftText(-361, 1000, 100)).toBe("3.6 pts under target ($3.61)"); // band of a 10% target: 2.5 points
+    expect(driftText(701, 2500, 100)).toBe("7.0 pts over ($7.01)"); // band of a 25% target: 5 points
+    expect(driftText(-361, 1000, 100)).toBe("3.6 pts under ($3.61)"); // band of a 10% target: 2.5 points
     expect(driftText(110, 2500, 100)).toBe("within range");
     expect(driftText(-500, 2500, 100)).toBe("within range"); // the edge itself is in band
   });
@@ -88,8 +88,8 @@ describe("holdingChip", () => {
     expect(holdingChip("USDT", 1900, 2500, 100, true, "drift")).toEqual({ text: "6.0 pts under ($6.00) · refills next", next: true });
   });
   it("promises no trade when every order is too small, the agent is not acting, or the holding is in band", () => {
-    expect(holdingChip("USDT", 3040, 2500, 35.2, true, "orders_too_small")).toEqual({ text: "5.4 pts over target ($1.90)", next: false });
-    expect(holdingChip("USDT", 3040, 2500, 35.2, false, "drift")).toEqual({ text: "5.4 pts over target ($1.90)", next: false });
+    expect(holdingChip("USDT", 3040, 2500, 35.2, true, "orders_too_small")).toEqual({ text: "5.4 pts over ($1.90)", next: false });
+    expect(holdingChip("USDT", 3040, 2500, 35.2, false, "drift")).toEqual({ text: "5.4 pts over ($1.90)", next: false });
     expect(holdingChip("WBTC", 2710, 3000, 35.2, true, "drift")).toEqual({ text: "within range", next: false });
   });
 });
