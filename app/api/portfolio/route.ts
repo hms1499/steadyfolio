@@ -5,6 +5,7 @@ import { dueAt } from "@/lib/agent/due";
 import { OracleUnavailableError, readAllowances, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
 import { ASSETS, GUARD_TOKENS, GUARD_V1, minTradeUsd, PRESETS, type AssetId, type PresetId, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
+import { mixChangedMessage } from "@/lib/notify/messages";
 import { planRebalance } from "@/lib/rebalance/plan";
 import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
 
@@ -88,5 +89,6 @@ export async function PATCH(req: Request) {
     ...(preset !== undefined ? { preset, targets: PRESETS[preset as PresetId] } : {}),
     ...(status !== undefined ? { status } : {}),
   });
+  if (preset !== undefined && preset !== portfolio.preset) await repo.addNotification(portfolio.userId, mixChangedMessage(portfolio.preset, preset));
   return Response.json({ ok: true });
 }

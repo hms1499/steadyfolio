@@ -175,6 +175,14 @@ describe("/api/portfolio", () => {
     expect([p.preset, p.targets]).toEqual(["growth", PRESETS.growth]);
   });
 
+  it("PATCH a new preset leaves a notice in Activity; the same preset or a status change does not", async () => {
+    const notices = async () => (await db.select().from(s.notifications)).map((n) => n.body);
+    await patch({ preset: "growth" });
+    await patch({ preset: "growth" });
+    await patch({ status: "paused" });
+    expect(await notices()).toEqual(["Mix changed from Balanced to Growth. The agent moves toward it on its next checks."]);
+  });
+
   it("PATCH revoked deletes the session secret and revokes the portfolio", async () => {
     expect((await patch({ status: "revoked" })).status).toBe(200);
     const { p, k } = await rows();

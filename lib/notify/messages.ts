@@ -24,3 +24,9 @@ export function tradeMessage(t: {
 export function sessionInvalidMessage(): string {
   return "The agent's permission on your wallet is no longer valid, so automatic rebalancing has stopped. Grant a new permission to resume.";
 }
+
+/** Activity notice for a mix change: the only record of when it happened (portfolios keep no history). */
+export function mixChangedMessage(from: string, to: string): string {
+  const name = (id: string) => id[0].toUpperCase() + id.slice(1);
+  return `Mix changed from ${name(from)} to ${name(to)}. The agent moves toward it on its next checks.`;
+}
