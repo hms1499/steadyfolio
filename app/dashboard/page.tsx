@@ -14,7 +14,7 @@ import { TokenIcon } from "../_components/token-icon";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
-import { accessNotice, activityFeed, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, driftText, groupTrades, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
+import { accessNotice, activityFeed, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, groupTrades, holdingChip, isRunning, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
 const TABS = [["home", "Home"], ["activity", "Activity"], ["money", "Money"], ["agent", "Agent"]] as const;
@@ -136,7 +136,7 @@ export default function Dashboard() {
                 <div className="card">
                   <div className="bar"><h2><b>&gt;_</b> {stopped ? "holdings" : "your mix"}</h2><span className="micro">{stopped ? "share of value" : "now / target · allowed range"}</span></div>
                   {ASSETS.map((a, i) => {
-                    const w = data.weights[a] ?? 0, t = data.targets[a] ?? 0;
+                    const w = data.weights[a] ?? 0, t = data.targets[a] ?? 0, chip = holdingChip(a, w, t, running && !belowFloor, data.next);
                     return (
                       <div key={a} className="pad stack tight" style={{ borderTop: i ? "1px solid var(--line)" : 0 }}>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -149,7 +149,7 @@ export default function Dashboard() {
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between" }} className="muted fine">
                           <span>{(w / 100).toFixed(1)}%{stopped ? " of value" : ` · target ${t / 100}%`}</span>
-                          {!stopped && <span className={`chip plain ${running && !belowFloor && Math.abs(w - t) > bandBps(t) ? "ok" : ""}`}>{running && !belowFloor && Math.abs(w - t) > bandBps(t) ? `${(Math.abs(w - t) / 100).toFixed(1)}% ${w > t ? "over · sells" : "under · buys"} next` : driftText(w - t, t)}</span>}
+                          {!stopped && <span className={`chip plain ${chip.next ? "ok" : ""}`}>{chip.text}</span>}
                         </div>
                       </div>
                     );

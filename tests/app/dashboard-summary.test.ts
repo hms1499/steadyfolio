@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
+import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 import { PRESETS } from "@/lib/config";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -69,6 +69,22 @@ describe("driftText", () => {
     expect(driftText(-361, 1000)).toBe("3.6% under target"); // band of a 10% target: 2.5 points
     expect(driftText(110, 2500)).toBe("within range");
     expect(driftText(-500, 2500)).toBe("within range"); // the edge itself is in band
+  });
+});
+
+describe("holdingChip", () => {
+  it("says what the next check does to a holding outside its band", () => {
+    expect(holdingChip("WBTC", 3700, 3000, true, "drift")).toEqual({ text: "7.0% over · sells next", next: true });
+    expect(holdingChip("WETH", 1200, 2000, true, "cooldown")).toEqual({ text: "8.0% under · buys next", next: true });
+  });
+  it("never says USDT is sold: the agent spends it on buys or refills it from sells", () => {
+    expect(holdingChip("USDT", 3040, 2500, true, "drift")).toEqual({ text: "5.4% over · spends next", next: true });
+    expect(holdingChip("USDT", 1900, 2500, true, "drift")).toEqual({ text: "6.0% under · refills next", next: true });
+  });
+  it("promises no trade when every order is too small, the agent is not acting, or the holding is in band", () => {
+    expect(holdingChip("USDT", 3040, 2500, true, "orders_too_small")).toEqual({ text: "5.4% over target", next: false });
+    expect(holdingChip("USDT", 3040, 2500, false, "drift")).toEqual({ text: "5.4% over target", next: false });
+    expect(holdingChip("WBTC", 2710, 3000, true, "drift")).toEqual({ text: "within range", next: false });
   });
 });
 

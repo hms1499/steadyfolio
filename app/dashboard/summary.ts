@@ -89,6 +89,15 @@ export function statusLine(d: Portfolio, now: number): { tone: "ok" | "wait" | "
 export const driftText = (bps: number, targetBps: number) =>
   Math.abs(bps) <= bandBps(targetBps) ? "within range" : `${(Math.abs(bps) / 100).toFixed(1)}% ${bps > 0 ? "over" : "under"} target`;
 
+/** A holding's chip: what the next check does to it, or its drift when the agent won't trade (all orders under the minimum). */
+export function holdingChip(a: AssetId, w: number, t: number, acting: boolean, next: Portfolio["next"]): { text: string; next: boolean } {
+  const off = Math.abs(w - t);
+  if (!acting || off <= bandBps(t) || next === "orders_too_small") return { text: driftText(w - t, t), next: false };
+  // USDT is never sold: buys spend it, sells refill it.
+  const verb = a === "USDT" ? (w > t ? "spends" : "refills") : w > t ? "sells" : "buys";
+  return { text: `${(off / 100).toFixed(1)}% ${w > t ? "over" : "under"} · ${verb} next`, next: true };
+}
+
 export type TradeGroup = { id: string; txHash: string | null; createdAt: string; legs: Trade[]; feeUsd: number | null; status: Trade["status"]; initial: boolean; error: string | null };
 /** The legs of one batch share a tx hash; the fee is stored on one leg only. */
 export function groupTrades(trades: Trade[]): TradeGroup[] {
