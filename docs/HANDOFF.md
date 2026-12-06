@@ -15,6 +15,22 @@ On entry, the preview shows Defensive, Balanced and Growth in order, with 1.8 se
 
 The preset preview draws its target weights from application configuration. Its interaction is informed by [Trading 212 Pies](https://www.trading212.com/auto-invest). The example of a six-point allocation drift follows the explanatory approach in [Wealthfront's rebalancing guide](https://support.wealthfront.com/hc/en-us/articles/209353766-How-often-do-you-rebalance-Wealthfront-Portfolio-accounts). The wallet controls section makes owner permissions explicit, inspired by [Safe's allowance example](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit). All displayed rules describe Steadyfolio.
 
+### Live Altana fee (2026-12-06, branch `feat/live-altana-fee`, not merged, not deployed)
+
+A user with 19.5 CELO was refused a first grant ("needs about 24.234412 CELO"). Altana did not change: the KeyStore
+fee is still $0.50 per key, charged in CELO through Chainlink CELO/USD, and CELO fell ~23% (8.46 → 11.2 CELO per key).
+Spec `docs/superpowers/specs/2026-12-06-live-altana-fee-design.md` (user chose option B: live fee everywhere,
+reserve included; option a: the setup deposit does not cover the renewal reserve), plan
+`docs/superpowers/plans/2026-12-06-live-altana-fee.md`, executed inline. `readRegistrationFee` (`lib/chain/reads.ts`,
+Controller `0x47bA…fd1D6`) feeds `celoNeeds` (`lib/rebalance/fees.ts`): setup = fee × 2.4, renewal = fee × 1.2,
+reserve = max(10, ceil(renewal × 1.25)) CELO. Today: setup 26.7, renewal 13.4, reserve 17. `investable(h, keepWei)`
+takes the reserve everywhere; `/api/holdings` and `/api/portfolio` return `celoFees`. A failed read keeps all CELO
+(the tick and withdraw sell no CELO, no retry/alert), `POST /api/session-key` answers 503, the deposit gate and Move
+stay closed, copy falls back to "$0.50, paid in CELO". Static and future-dated copy (landing, onboarding sheet,
+`.ics`) uses the $0.50 wording. Checks: 384 tests, lint 0 errors, build OK, mainnet read OK, local paused dev server
+served `celoFees` and the new landing copy. Next: the user tests locally (`AGENT_PAUSED=true`), then decides merge into
+`main` and deploy (clean `git archive` export).
+
 ### Wallet `0x45a0…A686` on Growth (2026-12-04)
 
 The user switched the portfolio from Balanced to Growth on the dashboard at about 11:11 GMT+7 (deliberate). The agent
