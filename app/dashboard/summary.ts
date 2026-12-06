@@ -181,8 +181,10 @@ export function accessNotice(d: Portfolio, now: number): string | null {
 /** Why Move cannot start yet: it re-runs setup, whose deposit gate needs the live setup CELO, so check that before revoking v1. */
 export function moveBlocker(celoRaw: bigint, needs: CeloNeeds | null): string | null {
   if (!needs) return "Couldn't read Altana's fee. Try again in a moment.";
-  if (celoRaw >= needs.setupWei) return null;
-  return `Moving runs the setup again, which needs about ${celoText(needs.setupWei)} CELO in your wallet (about ${celoText(needs.setupFeeWei)} CELO pays Altana's two registration fees; the rest stays). Deposit about ${celoText(needs.setupWei - celoRaw)} CELO first.`;
+  // 2% over /approve's gate: the fee may rise between this read and that one, and Move revokes v1 before it.
+  const need = (needs.setupWei * 102n) / 100n;
+  if (celoRaw >= need) return null;
+  return `Moving runs the setup again, which needs about ${celoText(need)} CELO in your wallet (about ${celoText(needs.setupFeeWei)} CELO pays Altana's two registration fees; the rest stays). Deposit about ${celoText(need - celoRaw)} CELO first.`;
 }
 
 /** The guard's daily limit as used of total, with swaps left; null when the guard has no limits for this wallet. */

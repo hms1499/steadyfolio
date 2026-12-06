@@ -55,7 +55,7 @@ Open [steadyfolio.vercel.app](https://steadyfolio.vercel.app) and choose **Set u
 
 **Create your wallet.** Confirm with your passkey. Keep the passkey in a synced password manager (iCloud Keychain, Google Password Manager) so you can sign in on a new device.
 
-**Deposit.** Send at least 30 USDT and 19 CELO to your new address, on the Celo network. Most of the CELO pays two one-time Altana registration fees (about 8.45 CELO each, one for your wallet, one for the agent's access). The agent never sells your first 10 CELO, so access can be renewed later; CELO above that is sold into your mix. The page shows your balance as it arrives.
+**Deposit.** Send at least 30 USDT and the CELO the page asks for to your new address, on the Celo network. The CELO pays two one-time Altana registration fees of $0.50 each (one for your wallet, one for the agent's access), charged in CELO at the live CELO price, so the page reads the fee and shows the amount. The agent keeps enough CELO for a renewal (at least 10 CELO) and sells only the CELO above that into your mix. The page shows your balance as it arrives.
 
 **Pick a portfolio.** Choose Defensive, Balanced or Growth.
 

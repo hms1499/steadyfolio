@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { parseUnits } from "viem";
 import { celoNeeds, toCeloFees } from "@/lib/rebalance/fees";
 import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, nextCheck, parseAmount, reviewExpired, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 
@@ -146,7 +147,9 @@ describe("moveBlocker", () => {
     const needs = celoNeeds(11n * 10n ** 18n);
     expect(moveBlocker(celo(141), needs)).toBeNull();
     expect(moveBlocker(celo(27), needs)).toBeNull();
-    expect(moveBlocker(celo(12), needs)).toBe("Moving runs the setup again, which needs about 26.4 CELO in your wallet (about 22.0 CELO pays Altana's two registration fees; the rest stays). Deposit about 14.4 CELO first.");
+    // 2% over the setup gate: a fee that rises between this read and /approve's must not strand a revoked mover.
+    expect(moveBlocker(parseUnits("26.5", 18), needs)).not.toBeNull();
+    expect(moveBlocker(celo(12), needs)).toBe("Moving runs the setup again, which needs about 27.0 CELO in your wallet (about 22.0 CELO pays Altana's two registration fees; the rest stays). Deposit about 15.0 CELO first.");
     expect(moveBlocker(celo(141), null)).toBe("Couldn't read Altana's fee. Try again in a moment.");
   });
 });
