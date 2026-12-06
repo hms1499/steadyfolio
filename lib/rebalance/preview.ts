@@ -1,4 +1,4 @@
-import { GRANT_FEE_CELO, ROUTES, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
+import { ROUTES, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
 import { planRebalance, portfolioFloorUsd } from "./plan";
 import { investable, outOfBand, totalUsd, weightsBps, type Holdings, type Prices } from "./weights";
 
@@ -9,10 +9,10 @@ export type Preview = { totalUsd: number; capUsd: number; days: PreviewDay[]; se
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 7;
 
-/** The wallet as the agent will see it after setup: the session grant fee paid in CELO, 10 CELO kept out of the mix. */
-export function afterSetup(h: Holdings): Holdings {
+/** The wallet as the agent will see it after setup: both registrations paid in CELO, the reserve kept out of the mix. */
+export function afterSetup(h: Holdings, setupFeeWei: bigint, keepWei: bigint): Holdings {
   const celo = h.CELO ?? 0n;
-  return investable({ ...h, CELO: celo > GRANT_FEE_CELO ? celo - GRANT_FEE_CELO : 0n });
+  return investable({ ...h, CELO: celo > setupFeeWei ? celo - setupFeeWei : 0n }, keepWei);
 }
 
 /**

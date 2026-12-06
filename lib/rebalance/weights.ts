@@ -1,14 +1,14 @@
 import { formatUnits } from "viem";
-import { CELO_KEEP_FLOOR, RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
+import { RULES, TOKENS, type AssetId, type Targets } from "@/lib/config";
 
 export type Holdings = Partial<Record<AssetId, bigint>>; // raw units
 export type Prices = Partial<Record<AssetId, number>>; // USD per whole token, USDT = 1
 
-/** Holdings the agent may trade: the invested assets, plus only the CELO above CELO_KEEP (sold, never bought). */
-export function investable(h: Holdings): Holdings {
+/** Holdings the agent may trade: the invested assets, plus only the CELO above the reserve `keepWei` (sold, never bought). */
+export function investable(h: Holdings, keepWei: bigint): Holdings {
   const { CELO, ...rest } = h;
   if (CELO === undefined) return rest;
-  return { ...rest, CELO: CELO > CELO_KEEP_FLOOR ? CELO - CELO_KEEP_FLOOR : 0n };
+  return { ...rest, CELO: CELO > keepWei ? CELO - keepWei : 0n };
 }
 
 export function valuesUsd(h: Holdings, p: Prices): Partial<Record<AssetId, number>> {

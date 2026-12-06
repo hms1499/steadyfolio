@@ -17,10 +17,11 @@ const CAP_FACTOR = (RULES.capShareBps * (10000 + RULES.capBufferBps)) / 1e8; // 
 
 /**
  * Spec 6.1.1: per invested token, a daily cap of 50% of the portfolio value at grant (in that token) + 10%;
- * CELO (sell-only, v2 spec) gets its excess above CELO_KEEP at grant plus `celoFeeCapRaw`.
+ * CELO (sell-only, v2 spec) gets its excess above the reserve `keepWei` at grant plus `celoFeeCapRaw`.
  */
-export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigint): SpendCap[] {
-  const capUsd = totalUsd(investable(holdings), prices) * CAP_FACTOR;
+export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigint, keepWei: bigint): SpendCap[] {
+  const inv = investable(holdings, keepWei);
+  const capUsd = totalUsd(inv, prices) * CAP_FACTOR;
   const caps: SpendCap[] = ASSETS.map((a) => {
     const p = prices[a];
     if (!p || !Number.isFinite(p) || p <= 0) throw new Error(`capsFor: no price for ${a}`);
@@ -28,8 +29,8 @@ export function capsFor(holdings: Holdings, prices: Prices, celoFeeCapRaw: bigin
     const raw = parseUnits((capUsd / p).toFixed(Math.min(decimals, 9)), decimals); // 9 dp absorbs float noise
     return { token: TOKENS[a].address, limit: raw, period: "day" };
   });
-  // CELO is sell-only: the excess above CELO_KEEP at grant, plus the fee allowance.
-  caps.push({ token: TOKENS.CELO.address, limit: (investable(holdings).CELO ?? 0n) + celoFeeCapRaw, period: "day" });
+  // CELO is sell-only: the excess above the reserve at grant, plus the fee allowance.
+  caps.push({ token: TOKENS.CELO.address, limit: (inv.CELO ?? 0n) + celoFeeCapRaw, period: "day" });
   return caps;
 }
 

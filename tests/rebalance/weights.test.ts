@@ -3,19 +3,24 @@ import { parseUnits } from "viem";
 import { investable, valuesUsd, totalUsd, weightsBps, maxDriftBps, bandBps, outOfBand } from "@/lib/rebalance/weights";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.061 };
+const KEEP = 10n * 10n ** 18n;
 
 describe("weights", () => {
   it("investable keeps only the CELO above the kept 10 CELO", () => {
-    expect(investable({ CELO: 141n * 10n ** 18n }).CELO).toBe(131n * 10n ** 18n);
-    expect(investable({ CELO: 9n * 10n ** 18n }).CELO).toBe(0n);
-    expect(investable({ USDT: 5n, WBTC: 7n, WETH: 8n })).toEqual({ USDT: 5n, WBTC: 7n, WETH: 8n });
+    expect(investable({ CELO: 141n * 10n ** 18n }, KEEP).CELO).toBe(131n * 10n ** 18n);
+    expect(investable({ CELO: 9n * 10n ** 18n }, KEEP).CELO).toBe(0n);
+    expect(investable({ USDT: 5n, WBTC: 7n, WETH: 8n }, KEEP)).toEqual({ USDT: 5n, WBTC: 7n, WETH: 8n });
+  });
+  it("investable keeps the live reserve when it is above the floor", () => {
+    expect(investable({ CELO: 20n * 10n ** 18n }, 17n * 10n ** 18n).CELO).toBe(3n * 10n ** 18n);
+    expect(investable({ CELO: 12n * 10n ** 18n }, 17n * 10n ** 18n).CELO).toBe(0n);
   });
   it("weightsBps ~ 4000/3000/3000", () => {
     const h = investable({
       USDT: 40_000000n,
       XAUT0: 7500n, // 0.0075 * 4000 = $30
       CELO: parseUnits("491.803278688524590163", 18) + 10n * 10n ** 18n,
-    });
+    }, KEEP);
     const w = weightsBps(h, prices);
     expect(Math.abs(w.USDT! - 4000)).toBeLessThanOrEqual(1);
     expect(Math.abs(w.XAUT0! - 3000)).toBeLessThanOrEqual(1);

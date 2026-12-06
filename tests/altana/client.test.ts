@@ -8,7 +8,7 @@ import {
 } from "@/lib/altana/client";
 import { capsFromJson, capsToJson, sessionPermissions } from "@/lib/altana/session";
 import { guardAbi } from "@/lib/chain/guardAbi";
-import { ALTANA_ORCHESTRATOR, CELO_FEE_RESERVE, GUARD_TOKENS, GUARD_V1, TOKENS } from "@/lib/config";
+import { ALTANA_ORCHESTRATOR, CELO_FEE_RESERVE, CELO_KEEP_FLOOR, GUARD_TOKENS, GUARD_V1, TOKENS } from "@/lib/config";
 
 const GUARD = "0x9999999999999999999999999999999999999999" as const;
 const ACCT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
@@ -27,7 +27,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("capsFor", () => {
   it("$100 balanced → USDT cap 55 USDT, gold and CELO caps worth $55, CELO + fee cap", () => {
-    const caps = capsFor(H100, PRICES, CELO_FEE_RESERVE);
+    const caps = capsFor(H100, PRICES, CELO_FEE_RESERVE, CELO_KEEP_FLOOR);
     const by = Object.fromEntries(caps.map((c) => [c.token, c]));
     expect(caps.every((c) => c.period === "day")).toBe(true);
     expect(by[TOKENS.USDT.address].limit).toBe(55_000_000n);
@@ -37,7 +37,7 @@ describe("capsFor", () => {
     expect(valueAtGrantUsd(caps)).toBeCloseTo(100);
   });
   it("$100 balanced v2 → caps for USDT, XAUT0, WBTC, WETH worth $55 each, CELO = excess + fee cap", () => {
-    const caps = capsFor({ USDT: 100_000_000n, CELO: 12n * 10n ** 18n }, PRICES, CELO_FEE_RESERVE);
+    const caps = capsFor({ USDT: 100_000_000n, CELO: 12n * 10n ** 18n }, PRICES, CELO_FEE_RESERVE, CELO_KEEP_FLOOR);
     expect(caps.map((c) => c.token)).toEqual(GUARD_TOKENS.map((a) => TOKENS[a].address));
     expect(caps.map((c) => c.limit)).toEqual([
       55_550_000n, // 55% of $101: the 2 excess CELO ($1) count toward the value
@@ -47,13 +47,17 @@ describe("capsFor", () => {
       2n * 10n ** 18n + CELO_FEE_RESERVE,
     ]);
   });
+  it("keeps the live reserve out of the CELO cap", () => {
+    const caps = capsFor({ USDT: 100_000_000n, CELO: 20n * 10n ** 18n }, PRICES, CELO_FEE_RESERVE, 17n * 10n ** 18n);
+    expect(caps.find((c) => c.token === TOKENS.CELO.address)!.limit).toBe(3n * 10n ** 18n + CELO_FEE_RESERVE);
+  });
   it("throws without a price", () => {
-    expect(() => capsFor(H100, { USDT: 1, XAUT0: 3000 }, CELO_FEE_RESERVE)).toThrow(/WBTC/);
+    expect(() => capsFor(H100, { USDT: 1, XAUT0: 3000 }, CELO_FEE_RESERVE, CELO_KEEP_FLOOR)).toThrow(/WBTC/);
   });
 });
 
 describe("buildSessionGrant", () => {
-  const caps = capsFor(H100, PRICES, CELO_FEE_RESERVE);
+  const caps = capsFor(H100, PRICES, CELO_FEE_RESERVE, CELO_KEEP_FLOOR);
   const grant = () => buildSessionGrant({ sessionAddress: ACCT.address, sessionPublicKey: ACCT.publicKey, guard: GUARD, caps, expiry: 2_000_000_000 });
 
   it("has exactly one call permission: the guard's rebalanceSwap selector", () => {

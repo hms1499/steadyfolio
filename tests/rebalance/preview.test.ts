@@ -52,8 +52,10 @@ describe("previewRebalance for a running portfolio (mix change)", () => {
 });
 
 describe("afterSetup", () => {
-  it("takes the session grant fee from CELO, then keeps 10 CELO out of the mix", () => {
-    expect(afterSetup({ USDT: usdt(50), CELO: parseUnits("20", 18) }).CELO).toBe(parseUnits("1.5", 18));
-    expect(afterSetup({ USDT: usdt(50), CELO: parseUnits("5", 18) }).CELO).toBe(0n);
+  it("takes both setup registrations from CELO, then keeps the reserve out of the mix", () => {
+    const C = (n: string) => parseUnits(n, 18);
+    expect(afterSetup({ USDT: usdt(50), CELO: C("40") }, C("22"), C("10")).CELO).toBe(C("8"));
+    expect(afterSetup({ USDT: usdt(50), CELO: C("20") }, C("22"), C("10")).CELO).toBe(0n);
+    expect(afterSetup({ USDT: usdt(50), CELO: C("40") }, C("22"), C("17")).CELO).toBe(C("1"));
   });
 });

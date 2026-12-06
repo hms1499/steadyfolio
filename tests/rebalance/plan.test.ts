@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseUnits } from "viem";
 import { investable, valuesUsd, type Holdings, type Prices } from "@/lib/rebalance/weights";
-import { GUARD_MIN_NOTIONAL_USDT, PRESETS, RULES } from "@/lib/config";
+import { CELO_KEEP_FLOOR, GUARD_MIN_NOTIONAL_USDT, PRESETS, RULES } from "@/lib/config";
 import { gapOrders, planRebalance, fundBuys, planWithdrawToUsdt, type Order, type Sellable } from "@/lib/rebalance/plan";
 
 const prices = { USDT: 1, XAUT0: 4000, CELO: 0.5 };
@@ -223,7 +223,7 @@ describe("fundBuys edge cases", () => {
 describe("kept CELO", () => {
   const raw = { USDT: 20_000000n, XAUT0: 7500n, CELO: celo("130") }; // 10 CELO kept + 120 investable ($60)
   it("planner never sells into the reserve", () => {
-    const p = planRebalance({ ...base, holdings: investable(raw), lastRebalanceAt: ago(7200) });
+    const p = planRebalance({ ...base, holdings: investable(raw, CELO_KEEP_FLOOR), lastRebalanceAt: ago(7200) });
     expect(p.action).toBe("trade");
     if (p.action !== "trade") return;
     const sold = p.orders.filter((o) => o.asset === "CELO" && o.side === "sell").reduce((s, o) => s + o.amountIn, 0n);
@@ -231,7 +231,7 @@ describe("kept CELO", () => {
     expect(sold).toBeLessThanOrEqual(raw.CELO - 10n * 10n ** 18n);
   });
   it("withdraw never sells into the reserve", () => {
-    const r = wd(investable(raw), "max");
+    const r = wd(investable(raw, CELO_KEEP_FLOOR), "max");
     const sold = r.sells.filter((o) => o.asset === "CELO").reduce((s, o) => s + o.amountIn, 0n);
     expect(sold).toBe(raw.CELO - 10n * 10n ** 18n);
   });
@@ -241,14 +241,14 @@ describe("v2 mix (USDT / gold / BTC / ETH, CELO sell-only)", () => {
   const p2 = { USDT: 1, XAUT0: 4000, WBTC: 100000, WETH: 3000, CELO: 0.06 };
   const v2 = { ...base, prices: p2 };
   it("sells CELO above the kept 10 into the mix", () => {
-    const p = planRebalance({ ...v2, targets: PRESETS.balanced, holdings: investable({ USDT: 30_000000n, CELO: celo("141") }), lastRebalanceAt: null });
+    const p = planRebalance({ ...v2, targets: PRESETS.balanced, holdings: investable({ USDT: 30_000000n, CELO: celo("141") }, CELO_KEEP_FLOOR), lastRebalanceAt: null });
     expect(p.action).toBe("trade");
     if (p.action !== "trade") return;
     expect(p.orders[0]).toMatchObject({ asset: "CELO", side: "sell", amountIn: celo("131") });
     expect(p.orders.some((o) => o.asset === "CELO" && o.side === "buy")).toBe(false);
   });
   it("ignores CELO dust under minTradeUsd", () => {
-    const p = planRebalance({ ...v2, targets: PRESETS.balanced, holdings: investable({ USDT: 60_000000n, CELO: celo("12") }), lastRebalanceAt: null });
+    const p = planRebalance({ ...v2, targets: PRESETS.balanced, holdings: investable({ USDT: 60_000000n, CELO: celo("12") }, CELO_KEEP_FLOOR), lastRebalanceAt: null });
     expect(p.action).toBe("trade");
     if (p.action === "trade") expect(p.orders.some((o) => o.asset === "CELO")).toBe(false);
   });

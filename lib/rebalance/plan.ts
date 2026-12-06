@@ -27,7 +27,7 @@ function sellOrder(asset: Risk, usd: number, h: Holdings, p: Prices): Order {
 }
 
 const risky = (t: Targets): Risk[] => (Object.keys(t) as AssetId[]).filter((a): a is Risk => a !== "USDT");
-// Targeted assets plus any held one without a target (CELO above CELO_KEEP), which counts as target 0: sold, never bought.
+// Targeted assets plus any held one without a target (CELO above the reserve), which counts as target 0: sold, never bought.
 const tradable = (t: Targets, h: Holdings): Risk[] => [...new Set([...risky(t), ...risky(h as Targets).filter((a) => (h[a] ?? 0n) > 0n)])];
 
 /** $30 to start; a running portfolio stops only under the lower floor, so fees or a small price move can't strand it. */

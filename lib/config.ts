@@ -5,7 +5,7 @@ type Addr = `0x${string}`;
 
 /** The invested mix: every preset targets exactly these. */
 export const ASSETS: AssetId[] = ["USDT", "XAUT0", "WBTC", "WETH"];
-/** Every token the guard may move: the invested mix plus CELO, which is only ever sold (above CELO_KEEP). */
+/** Every token the guard may move: the invested mix plus CELO, which is only ever sold (above the live reserve, lib/rebalance/fees.ts). */
 export const GUARD_TOKENS: AssetId[] = [...ASSETS, "CELO"];
 
 export const PRESETS: Record<PresetId, Targets> = {
@@ -27,8 +27,6 @@ export const TOKENS: Record<AssetId | "USDC", { address: Addr; decimals: number 
 export const GUARD_MIN_NOTIONAL_USDT = 1_000_000n;
 /** The lowest CELO reserve the agent keeps; the live reserve (lib/rebalance/fees.ts) follows Altana's fee above it. */
 export const CELO_KEEP_FLOOR = 10n * 10n ** 18n;
-/** Estimated CELO fee of one session grant (measured ~8.5 CELO); only used to preview the wallet after setup. */
-export const GRANT_FEE_CELO = 85n * 10n ** 17n;
 /** Extra daily CELO spend allowance on every session grant (relay fees). */
 export const CELO_FEE_RESERVE = 10n ** 18n;
 
