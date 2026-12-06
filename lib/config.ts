@@ -23,10 +23,10 @@ export const TOKENS: Record<AssetId | "USDC", { address: Addr; decimals: number 
   WETH: { address: "0xD221812de1BD094f35587EE8E174B07B6167D9Af", decimals: 18 }, // Celo native bridge
 };
 
-/** CELO the agent never sells: enough for one session renewal (~8.5 CELO fee, ~9.5 needed at send time). */
 // RebalanceGuard v2 minNotional (GuardV2Config.sol): a sell whose USDT output is below it reverts the whole batch.
 export const GUARD_MIN_NOTIONAL_USDT = 1_000_000n;
-export const CELO_KEEP = 10n * 10n ** 18n;
+/** The lowest CELO reserve the agent keeps; the live reserve (lib/rebalance/fees.ts) follows Altana's fee above it. */
+export const CELO_KEEP_FLOOR = 10n * 10n ** 18n;
 /** Estimated CELO fee of one session grant (measured ~8.5 CELO); only used to preview the wallet after setup. */
 export const GRANT_FEE_CELO = 85n * 10n ** 17n;
 /** Extra daily CELO spend allowance on every session grant (relay fees). */

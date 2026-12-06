@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASSETS, CELO_KEEP, GUARD_TOKENS, PRESETS, RULES, TOKENS, CELO_FEE_RESERVE } from "@/lib/config";
+import { ASSETS, CELO_KEEP_FLOOR, GUARD_TOKENS, PRESETS, RULES, TOKENS, CELO_FEE_RESERVE } from "@/lib/config";
 
 const sum = (t: Record<string, number | undefined>) => Object.values(t).reduce((a, b) => a! + (b ?? 0), 0);
 
@@ -27,7 +27,7 @@ describe("config", () => {
     expect(TOKENS.XAUT0.decimals).toBe(6);
     expect(TOKENS.WBTC).toEqual({ address: "0x8ac2901dd8a1f17a1a4768a6ba4c3751e3995b2d", decimals: 8 });
     expect(TOKENS.WETH).toEqual({ address: "0xD221812de1BD094f35587EE8E174B07B6167D9Af", decimals: 18 });
-    expect(CELO_KEEP).toBe(10n * 10n ** 18n);
+    expect(CELO_KEEP_FLOOR).toBe(10n * 10n ** 18n);
     expect(CELO_FEE_RESERVE).toBe(10n ** 18n);
     expect(RULES.minPortfolioUsd).toBe(30);
   });

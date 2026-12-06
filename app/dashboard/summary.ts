@@ -1,5 +1,5 @@
 import { formatUnits, parseUnits } from "viem";
-import { CELO_KEEP, ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
+import { CELO_KEEP_FLOOR, ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { portfolioFloorUsd, type Plan, type Waiting } from "@/lib/rebalance/plan";
 import { bandBps, type Prices } from "@/lib/rebalance/weights";
@@ -138,7 +138,7 @@ export function whyText(g: TradeGroup): string {
     ...sold.map(t => `${ASSET_LABEL[t.asset]} was over its target`),
     ...bought.map((t, i) => `${ASSET_LABEL[t.asset]} ${sold.length || i ? "" : "was "}under its target`),
   ];
-  const celo = g.legs.some(t => t.side === "sell" && t.asset === "CELO") ? `Sold the CELO above the ${Number(formatUnits(CELO_KEEP, 18))} kept for fees.` : "";
+  const celo = g.legs.some(t => t.side === "sell" && t.asset === "CELO") ? `Sold the CELO above the ${Number(formatUnits(CELO_KEEP_FLOOR, 18))} kept for fees.` : "";
   return [gaps.length ? `${gaps.join(", ")}.` : "", celo].filter(Boolean).join(" ");
 }
 

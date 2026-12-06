@@ -7,6 +7,7 @@ import { guardAbi } from "./guardAbi";
 const TWAP_SECONDS = 1800;
 const QUOTER = "0x82825d0554fA07f7FC52Ab63c961F330fdEFa8E8" as const;
 const KEYSTORE = "0x83b30935f36d6ccf9B1ec3b5E47F2866b97cd27c" as const;
+const KEYSTORE_CONTROLLER = "0x47bA5fc2A5b0CcB24BA3fAC9D4B59400eE9fd1D6" as const; // @altananetwork/sdk CELO.keyStoreController
 const POOLS = {
   XAUT0: "0xbb469A28f64C72aECC7d05Ca6e45B2FB1a63B4F9",
   CELO: "0x6cde5f5a192fBf3fD84df983aa6DC30dbd9f8Fac",
@@ -20,8 +21,14 @@ const quoterAbi = parseAbi([
 ]);
 // Altana's SDK does not export its KeyStore ABI (internal/keystore.js); this is the same isValidKey signature.
 const keyStoreAbi = parseAbi(["function isValidKey(address user, bytes32 keyId) view returns (bool)"]);
+const controllerAbi = parseAbi(["function getRegistrationFeeInWei() view returns (uint256)"]);
 
 export class OracleUnavailableError extends Error {}
+
+/** Altana's KeyStore registration fee for one key, in CELO wei ($0.50 through Chainlink CELO/USD; reverts on a stale feed). */
+export function readRegistrationFee(): Promise<bigint> {
+  return publicClient.readContract({ address: KEYSTORE_CONTROLLER, abi: controllerAbi, functionName: "getRegistrationFeeInWei" });
+}
 
 /** Price of the non-USDT token in USDT (whole tokens) from the mean tick; same rounding as OracleLibrary.consult. */
 export function meanTick(tickCumDelta: bigint, seconds: number): number {
