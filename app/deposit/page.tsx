@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { renderSVG } from "uqr";
 import { useWallet } from "@/lib/altana/browser";
 import { RULES } from "@/lib/config";
+import { celoText, fromCeloFees } from "@/lib/rebalance/fees";
 import { amount, depositOk, usd, useHoldings } from "../_components/data";
 import { Onboarding } from "../_components/shell";
 import { FORWARD } from "../_components/page-transition";
@@ -22,6 +23,7 @@ export default function Deposit() {
   const qr = useMemo(() => wallet && "data:image/svg+xml;utf8," + encodeURIComponent(
     renderSVG(wallet.address, { border: 2, blackColor: "#322e25", whiteColor: "#fff7e9" })), [wallet]);
   const { value: valueOk, celo: celoOk } = depositOk(data);
+  const needs = fromCeloFees(data?.celoFees);
   const copy = async () => {
     if (!wallet) return;
     await navigator.clipboard.writeText(wallet.address);
@@ -44,13 +46,13 @@ export default function Deposit() {
       </div>
       <div className="card">
         <div className="row start"><span className="eyebrow">1</span><span>Send at least 30 USDT from your exchange to this address. When withdrawing, pick the <b>Celo network</b>. You can add more anytime.</span></div>
-        <div className="row start"><span className="eyebrow">2</span><span>Add at least 19 CELO (about $1.20). Setup uses about 17 CELO for two one-time Altana registration fees (your wallet and the agent&apos;s access); the agent never sells your first 10 CELO, so access can be renewed later.</span></div>
+        <div className="row start"><span className="eyebrow">2</span><span>{needs ? <>Add at least about {celoText(needs.setupWei)} CELO. Setup pays about {celoText(needs.setupFeeWei)} CELO in</> : <>Add CELO for</>} two one-time Altana registration fees ($0.50 each, paid in CELO) for your wallet and the agent&apos;s access. Before access ends, the dashboard tells you how much CELO a renewal needs.</span></div>
         <div className="row start"><span className="eyebrow">3</span><span>Send only USDT and CELO. Other tokens are not counted.</span></div>
       </div>
       <div className="card" aria-live="polite">
         <div className="bar"><span className="micro">Onchain balance</span><span className="micro">{data ? "checking every 10 s" : "reading…"}</span></div>
         <div className="row"><span>Value ≥ ${RULES.minPortfolioUsd}</span><span className="inline">{usd(data?.totalUsd ?? 0)}<span className={`chip ${valueOk ? "ok" : ""}`}>{valueOk ? "OK" : "WAITING"}</span></span></div>
-        <div className="row"><span>CELO ≥ 19</span><span className="inline">{amount(data, "CELO").toFixed(3)}<span className={`chip ${celoOk ? "ok" : ""}`}>{celoOk ? "OK" : "WAITING"}</span></span></div>
+        <div className="row"><span>{needs ? `CELO ≥ ${celoText(needs.setupWei)}` : data ? "Couldn't read Altana's fee, retrying…" : "CELO"}</span><span className="inline">{amount(data, "CELO").toFixed(3)}<span className={`chip ${celoOk ? "ok" : ""}`}>{celoOk ? "OK" : "WAITING"}</span></span></div>
       </div>
       {error && <p className="error" role="alert">Could not read balances: {error}. Retrying.</p>}
       <button className="btn" type="button" disabled={!valueOk || !celoOk} onClick={() => router.push("/plan", { transitionTypes: FORWARD })}>

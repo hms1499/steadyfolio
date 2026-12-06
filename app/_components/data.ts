@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
-import { ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
+import { RULES, TOKENS, type AssetId } from "@/lib/config";
+import { fromCeloFees, type CeloFees } from "@/lib/rebalance/fees";
 
-export type HoldingsResponse = { holdings: Partial<Record<AssetId, string>>; prices: Partial<Record<AssetId, number>>; totalUsd: number; minTradeUsd?: number };
+export type HoldingsResponse = { holdings: Partial<Record<AssetId, string>>; prices: Partial<Record<AssetId, number>>; totalUsd: number; minTradeUsd?: number; celoFees?: CeloFees | null };
 
 /** Polls the public holdings API; `error` is the last failure, cleared by the next success. */
 export function useHoldings(wallet: string | undefined, everyMs = 10_000) {
@@ -34,7 +35,12 @@ export function useHoldings(wallet: string | undefined, everyMs = 10_000) {
 
 export const raw = (h: HoldingsResponse | null, a: AssetId) => BigInt(h?.holdings[a] ?? "0");
 /** The deposit gate: a portfolio worth the minimum (any mix, so a v1 wallet holding gold can move) and CELO for both registration fees. */
-export const depositOk = (h: HoldingsResponse | null) => ({ value: (h?.totalUsd ?? 0) >= RULES.minPortfolioUsd, celo: raw(h, "CELO") >= ONBOARDING_CELO });
+// CELO: the live setup amount (two Altana registrations); closed while the fee is unknown, since a setup that fails
+// after the first paid registration costs the user that fee.
+export const depositOk = (h: HoldingsResponse | null) => {
+  const needs = fromCeloFees(h?.celoFees);
+  return { value: (h?.totalUsd ?? 0) >= RULES.minPortfolioUsd, celo: !!needs && raw(h, "CELO") >= needs.setupWei };
+};
 export const amount = (h: HoldingsResponse | null, a: AssetId) => Number(formatUnits(raw(h, a), TOKENS[a].decimals));
 export const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;

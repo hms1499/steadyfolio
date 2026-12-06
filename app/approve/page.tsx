@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePreset, useWallet } from "@/lib/altana/browser";
 import { awaitingConfirmation, changeSetup, getBrowserSetup, type BrowserSetup } from "@/lib/altana/browser-setup";
 import { PRESETS, RULES } from "@/lib/config";
+import { celoText, fromCeloFees } from "@/lib/rebalance/fees";
 import { depositOk, useHoldings, usd } from "../_components/data";
 import { Onboarding, PasskeySheet, errorText } from "../_components/shell";
 import { BACK, FORWARD } from "../_components/page-transition";
@@ -56,6 +57,7 @@ export default function Approve() {
   }, [waiting, revision]);
 
   const snapshot = setup && "snapshot" in setup ? setup.snapshot : null;
+  const needs = fromCeloFees(data?.celoFees);
   const dailyCap = snapshot ? usd(Number(snapshot.maxNotionalPerDayUsdt) / 1e6)
     : data ? usd((data.totalUsd * RULES.capShareBps) / 10000) : "50% of your portfolio";
   async function run(removing: boolean) {
@@ -98,7 +100,7 @@ export default function Approve() {
       <div className="card">
         <div className="bar"><span className="micro">Can</span><span className="micro">{RULES.sessionDays}-day session</span></div>
         <div className="row start"><span className="eyebrow">+</span><span>Swap between USDT, gold, BTC and ETH inside your own wallet, only through the guard contract.</span></div>
-        <div className="row start"><span className="eyebrow">+</span><span>Sell CELO above the 10 CELO it keeps for renewal fees. It never buys CELO.</span></div>
+        <div className="row start"><span className="eyebrow">+</span><span>Sell CELO above the {needs ? `${celoText(needs.keepWei)} CELO` : "amount"} it keeps for renewal fees. It never buys CELO.</span></div>
         <div className="row start"><span className="eyebrow">+</span><span>Trade up to {dailyCap} per day, at most {RULES.maxSwapsPerDay} swaps per day.</span></div>
         <div className="row start"><span className="eyebrow">+</span><span>Swapped funds always come back to your wallet. Access expires automatically after {RULES.sessionDays} days.</span></div>
       </div>
@@ -109,7 +111,7 @@ export default function Approve() {
         <div className="row start"><span style={{ color: "var(--danger)" }}>×</span><span>Raise its own limits.</span></div>
       </div>
       <p className="muted" style={{ fontSize: 12 }}>Every swap must stay close to the 30-minute average price. If the price is off, the swap is cancelled and retried an hour later.</p>
-      <p className="micro">You&apos;ll confirm with your passkey twice: first grant the agent&apos;s access, then one confirmation allows the guard, sets its daily limits and locks the access to the guard only. The grant costs about 8.5 CELO. You can return here to finish setup.</p>
+      <p className="micro">You&apos;ll confirm with your passkey twice: first grant the agent&apos;s access, then one confirmation allows the guard, sets its daily limits and locks the access to the guard only. {needs ? `Setup pays Altana about ${celoText(needs.setupFeeWei)} CELO in two registration fees.` : "Setup pays Altana two $0.50 registration fees in CELO."} You can return here to finish setup.</p>
       <details>
         <summary className="micro">Technical details</summary>
         <p className="micro">Altana&apos;s SDK adds an any-function permission on its Orchestrator contract to every session. The second confirmation removes it (<code>setCanExecute(…, false)</code>) in the same batch as the guard approvals. Steadyfolio checks the session&apos;s permissions on-chain before activation; if anything else differs, setup stops and you can revoke access.</p>

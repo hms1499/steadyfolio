@@ -1,8 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { formatUnits } from "viem";
-import { ASSETS, ONBOARDING_CELO, PRESETS, RULES, type PresetId } from "@/lib/config";
+import { ASSETS, PRESETS, RULES, type PresetId } from "@/lib/config";
 import { STEPS } from "./_components/steps";
 import { TokenIcon } from "./_components/token-icon";
 import ThemeToggle from "./_components/theme-toggle";
@@ -17,12 +16,12 @@ const GUARD = "0xa01083B339638006178696C7318ef9E540E2b5D1";
 const GUARD_URL = `https://celoscan.io/address/${GUARD}#code`;
 const threshold = RULES.driftBps / 100;
 
-const celo = formatUnits(ONBOARDING_CELO, 18);
-const celoUsd = "about $1.20"; // same estimate as the deposit step (app/deposit/page.tsx)
+// Altana charges $0.50 per registration in CELO at the live CELO price: show the USD fee, the deposit step shows CELO.
+const setupFees = "two one-time Altana registration fees of $0.50 each, paid in CELO";
 // Titles come from the app's own step rail, so the page promises the order the visitor will meet.
 const bodies = [
   "Face ID, Touch ID or Windows Hello creates your Altana wallet on Celo. No seed phrase to write down.",
-  `At least ${RULES.minPortfolioUsd} USDT on the Celo network, plus ${celo} CELO (${celoUsd}) for the one-time setup fees.`,
+  `At least ${RULES.minPortfolioUsd} USDT on the Celo network, plus CELO for ${setupFees}.`,
   "Defensive, Balanced or Growth. Each sets a target weight for USDT, gold, BTC and ETH.",
   `Confirm twice with your passkey: once for a ${RULES.sessionDays}-day agent session, once for the guard and your daily swap limit.`,
 ];
@@ -34,7 +33,7 @@ const faq: [string, ReactNode][] = [
   ["How do I stop it?", `Pause the agent or revoke its session from your dashboard. Sessions also end on their own after ${RULES.sessionDays} days.`],
   ["How do I take my money out?", "Withdraw from the dashboard. Withdrawals from Steadyfolio pay out in USDT."],
   ["What does it cost?", <ul key="cost">
-    <li><b>Setup, once:</b> about 17 CELO for two Altana registration fees. Bring {celo} CELO ({celoUsd}).</li>
+    <li><b>Setup, once:</b> {setupFees}. The deposit step shows how much CELO that is today.</li>
     <li><b>Each rebalance:</b> a relay fee of about one cent, paid in USDT.</li>
     <li><b>Each swap:</b> the Uniswap pool fee, 0.3% on the gold pool. The guard refuses swaps priced far from the recent market price.</li>
   </ul>],
@@ -51,7 +50,7 @@ const ticker = ["Your passkey, your wallet", "The agent can only swap", "Daily l
 const glance: [string, string][] = [
   ["Agent session", `${RULES.sessionDays} days, then it ends on its own`],
   ["Checks your mix", "At most once an hour"],
-  ["Setup fees, once", `${celo} CELO (${celoUsd})`],
+  ["Setup fees, once", "2 × $0.50, paid in CELO"],
   ["Each rebalance", "A relay fee of about one cent, in USDT"],
 ];
 // What the session key may do, as the guard enforces it. Keep in step with the FAQ and contracts/.

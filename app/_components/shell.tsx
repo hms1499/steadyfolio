@@ -1,9 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
-import { formatUnits } from "viem";
 import { SIGNED_TEXT } from "@/lib/altana/browser";
-import { ONBOARDING_CELO, RULES } from "@/lib/config";
+import { RULES } from "@/lib/config";
 import { STEPS } from "./steps";
 import ThemeToggle from "./theme-toggle";
 import { BACK } from "./page-transition";
@@ -46,7 +45,7 @@ export function Onboarding({ step, wide, children }: { step: 1 | 2 | 3 | 4; wide
           <div className="card">
             <div className="bar"><span className="micro">What you need</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>At least {RULES.minPortfolioUsd} USDT, on the Celo network</span></div>
-            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>About {formatUnits(ONBOARDING_CELO, 18)} CELO for one-time setup fees</span></div>
+            <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>CELO for two one-time Altana registration fees ($0.50 each)</span></div>
             <div className="row start"><span style={{ color: "var(--spot)" }}>→</span><span>Face ID, Touch ID or Windows Hello</span></div>
           </div>
           <p className="muted" style={{ fontSize: 12 }}>Non-custodial: your funds never leave your own wallet. No returns are promised.</p>

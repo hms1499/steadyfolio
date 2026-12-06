@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { ASSETS, PRESETS, RULES, type AssetId, type PresetId } from "@/lib/config";
 import { afterSetup, previewRebalance } from "@/lib/rebalance/preview";
+import { celoText, fromCeloFees } from "@/lib/rebalance/fees";
 import { weightsBps, type Holdings } from "@/lib/rebalance/weights";
 import { ASSET_COLOR, ASSET_LABEL, usd, type HoldingsResponse } from "../_components/data";
 import { TokenIcon } from "../_components/token-icon";
@@ -23,7 +24,12 @@ export function Bar({ label, w }: { label: string; w: Partial<Record<AssetId, nu
 
 /** What the agent will trade first for this preset, from the wallet's current holdings and the real planner. */
 export function FirstRebalance({ preset, name, data }: { preset: PresetId; name: string; data: HoldingsResponse }) {
-  const holdings = useMemo(() => afterSetup(Object.fromEntries(Object.entries(data.holdings).map(([a, v]) => [a, BigInt(v!)])) as Holdings), [data.holdings]);
+  const needs = useMemo(() => fromCeloFees(data.celoFees), [data.celoFees]);
+  // Fee unknown: count all CELO as spent on setup, so nothing is shown as invested CELO (the deposit gate is closed anyway).
+  const holdings = useMemo(() => {
+    const h = Object.fromEntries(Object.entries(data.holdings).map(([a, v]) => [a, BigInt(v!)])) as Holdings;
+    return needs ? afterSetup(h, needs.setupFeeWei, needs.keepWei) : afterSetup(h, h.CELO ?? 0n, 0n);
+  }, [data.holdings, needs]);
   const p = useMemo(
     () => previewRebalance({ holdings, prices: data.prices, targets: PRESETS[preset], minTradeUsd: data.minTradeUsd ?? RULES.minTradeUsdFloor,
       capUsd: (data.totalUsd * RULES.capShareBps) / 10000 }),
@@ -44,7 +50,7 @@ export function FirstRebalance({ preset, name, data }: { preset: PresetId; name:
         <h2 id="pv-title" className="opt-name">Your first rebalance</h2>
         <span className="eyebrow">Estimate</span>
       </div>
-      <p>Your wallet now: <b>{usd(p.totalUsd)}</b> to invest. 10 CELO stays aside for network fees and is not invested.</p>
+      <p>Your wallet now: <b>{usd(p.totalUsd)}</b> to invest. {needs ? `${celoText(needs.keepWei)} CELO stays aside for renewal fees and is not invested.` : "CELO for Altana's fees stays aside and is not invested."}</p>
       <div>
         <Bar label="Now" w={weightsBps(holdings, data.prices)} />
         {p.days.map((d, i) => <Bar key={i} label={i === 0 ? "After today" : `After ${dayName(i).toLowerCase()}`} w={d.weights} />)}

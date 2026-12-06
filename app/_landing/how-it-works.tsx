@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { formatUnits } from "viem";
-import { ASSETS, ONBOARDING_CELO, PRESETS, RULES } from "@/lib/config";
+import { ASSETS, PRESETS, RULES } from "@/lib/config";
 
 const colors = { USDT: "var(--usdt)", XAUT0: "#d9a441", WBTC: "#b8642b", WETH: "#5b6b8c", CELO: "#005fb0" };
 const AT = [0, 1700, 3400, 5100, 7900]; // when each step lights up; 4 = all done
@@ -12,7 +11,7 @@ export type Step = { title: string; body: ReactNode };
 // One vignette per onboarding step, in the app's order: wallet, deposit, portfolio, access.
 const visuals: ReactNode[] = [
   <div className="sf-v0" key="0"><div className="sf-wallet"><span>Passkey wallet</span></div></div>,
-  <div className="sf-v2" key="2"><div className="sf-wallet" /><span className="sf-coin">{RULES.minPortfolioUsd} USDT</span><span className="sf-coin">{formatUnits(ONBOARDING_CELO, 18)} CELO</span></div>,
+  <div className="sf-v2" key="2"><div className="sf-wallet" /><span className="sf-coin">{RULES.minPortfolioUsd} USDT</span><span className="sf-coin">CELO for fees</span></div>,
   <div className="sf-v1" key="1">
     {Object.entries(PRESETS).map(([id, t]) => (
       <div key={id} className={id === "balanced" ? "sf-pick" : undefined}>
