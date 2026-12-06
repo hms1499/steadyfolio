@@ -1,10 +1,11 @@
 import { sellQuotes } from "@/lib/agent/size";
 import { readAuthWallet } from "@/lib/auth";
 import { encodePath } from "@/lib/chain/path";
-import { OracleUnavailableError, readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
+import { OracleUnavailableError, readGuardLimits, readHoldings, readRegistrationFee, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
 import { ROUTES, TOKENS, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { mergeWaiting, planWithdrawToUsdt, type Waiting } from "@/lib/rebalance/plan";
+import { celoNeeds, keepOf } from "@/lib/rebalance/fees";
 import { investable, totalUsd } from "@/lib/rebalance/weights";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
@@ -19,8 +20,8 @@ async function load(req: Request) {
   const portfolio = await getRepo().getLivePortfolio(wallet);
   if (!portfolio) return err("no portfolio", 404);
   try {
-    const [held, prices, limits] = await Promise.all([readHoldings(wallet), readTwapPrices(), readGuardLimits(wallet)]);
-    const holdings = investable(held);
+    const [held, prices, limits, fee] = await Promise.all([readHoldings(wallet), readTwapPrices(), readGuardLimits(wallet), readRegistrationFee().catch(() => null)]);
+    const holdings = investable(held, keepOf(celoNeeds(fee), held.CELO ?? 0n)); // fee unknown: no CELO is sold
     const sellable = await sellQuotes(holdings, prices, sizeByImpact);
     const base = {
       holdings, prices, sellable, targets: portfolio.targets as Targets, swapsLeft: limits.swapsLeft,
@@ -45,7 +46,7 @@ export async function GET(req: Request) {
 
 /**
  * 10.6 Withdraw to USDT: guard sells planned within every guard rule + the USDT amount the owner batch may transfer.
- * The browser signs buildWithdrawCalls with it. The CELO_KEEP reserve (10 CELO) is never sold.
+ * The browser signs buildWithdrawCalls with it. The CELO reserve (live, from Altana's fee) is never sold.
  */
 export async function POST(req: Request) {
   const body = await req.clone().json().catch(() => null);

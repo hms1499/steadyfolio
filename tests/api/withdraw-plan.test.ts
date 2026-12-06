@@ -12,9 +12,10 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
   readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 50, maxSwaps: 24 })),
   sizeByImpact: vi.fn(async (_p: string, amountIn: bigint, twapOut: (a: bigint) => bigint) => ({ amountIn, quote: twapOut(amountIn), withinLimit: true })),
+  readRegistrationFee: vi.fn(async () => 5n * 10n ** 18n), // fee 5 CELO → reserve at the 10 CELO floor
 }));
 
-const { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact, OracleUnavailableError } = await import("@/lib/chain/reads");
+const { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact, readRegistrationFee, OracleUnavailableError } = await import("@/lib/chain/reads");
 const { pathAsset } = await import("@/lib/chain/path");
 const route = await import("@/app/api/withdraw-plan/route");
 const W = "0x1111111111111111111111111111111111111111" as const;
@@ -112,6 +113,13 @@ describe("POST /api/withdraw-plan", () => {
     expect((await (await get()).json()).waiting).toContainEqual(expect.objectContaining({ asset: "XAUT0", reason: "price_gap" }));
     const b = await (await post({ max: true })).json();
     expect(b.sells.map((c: { path: `0x${string}` }) => pathAsset(c.path))).not.toContain("XAUT0");
+  });
+
+  it("sells CELO above the reserve, and none when the fee read fails", async () => {
+    const assets = async () => ((await (await post({ max: true })).json()).sells as { path: `0x${string}` }[]).map((c) => pathAsset(c.path));
+    expect(await assets()).toContain("CELO");
+    vi.mocked(readRegistrationFee).mockRejectedValueOnce(new Error("stale feed"));
+    expect(await assets()).not.toContain("CELO");
   });
 
   it("never returns a sell under the guard minimum", async () => {

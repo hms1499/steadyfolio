@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { capsFor } from "@/lib/altana/client";
 import { capsToJson } from "@/lib/altana/session";
 import { issueAuthCookie } from "@/lib/auth";
-import { CELO_FEE_RESERVE, GUARD_TOKENS, GUARD_V1, PRESETS } from "@/lib/config";
+import { CELO_FEE_RESERVE, CELO_KEEP_FLOOR, GUARD_TOKENS, GUARD_V1, PRESETS } from "@/lib/config";
+import { celoNeeds, toCeloFees } from "@/lib/rebalance/fees";
 import * as s from "@/lib/db/schema";
 import { freshDb } from "./pglite";
 
@@ -15,9 +16,10 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
   readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 50, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 60, maxSwaps: 24 })),
   readAllowances: vi.fn(async () => []),
+  readRegistrationFee: vi.fn(async () => 5n * 10n ** 18n), // fee 5 CELO → reserve at the 10 CELO floor
 }));
 
-const { readHoldings, readGuardLimits, readAllowances } = await import("@/lib/chain/reads");
+const { readHoldings, readGuardLimits, readAllowances, readRegistrationFee } = await import("@/lib/chain/reads");
 const portfolio = await import("@/app/api/portfolio/route");
 const holdingsRoute = await import("@/app/api/holdings/route");
 
@@ -38,8 +40,8 @@ beforeEach(async () => {
   vi.stubEnv("AUTH_SECRET", AUTH);
   vi.mocked(readHoldings).mockResolvedValue(AT_GRANT);
   pid = await repo.createPortfolio(await repo.ensureUser(W), "balanced", PRESETS.balanced);
-  sid = await repo.createPendingSession(W, K, "v1:sealed", { caps: capsToJson(capsFor(AT_GRANT, PRICES, CELO_FEE_RESERVE)), expiresAt: new Date("2027-01-01Z") });
-  await repo.activateSession(W, K, new Date("2027-01-01Z"), capsToJson(capsFor(AT_GRANT, PRICES, CELO_FEE_RESERVE)));
+  sid = await repo.createPendingSession(W, K, "v1:sealed", { caps: capsToJson(capsFor(AT_GRANT, PRICES, CELO_FEE_RESERVE, CELO_KEEP_FLOOR)), expiresAt: new Date("2027-01-01Z") });
+  await repo.activateSession(W, K, new Date("2027-01-01Z"), capsToJson(capsFor(AT_GRANT, PRICES, CELO_FEE_RESERVE, CELO_KEEP_FLOOR)));
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -129,6 +131,19 @@ describe("/api/portfolio", () => {
     expect((await (await get()).json()).needsLimitUpdate).toBe(false);
     vi.mocked(readHoldings).mockResolvedValue({ ...AT_GRANT, USDT: 91_000_000n }); // $151
     expect((await (await get()).json()).needsLimitUpdate).toBe(true);
+  });
+
+  it("GET returns the live Altana fee amounts", async () => {
+    expect((await (await get()).json()).celoFees).toEqual(toCeloFees(celoNeeds(5n * 10n ** 18n)));
+  });
+
+  it("GET still answers when the fee read fails: celoFees null, all CELO kept out of the total", async () => {
+    vi.mocked(readRegistrationFee).mockRejectedValueOnce(new Error("stale feed"));
+    const res = await get();
+    expect(res.status).toBe(200);
+    const b = await res.json();
+    expect(b.celoFees).toBeNull();
+    expect(b.totalUsd).toBeCloseTo(70); // 40 USDT + $30 gold, no CELO
   });
 
   it("GET returns total fees of confirmed trades and the next check time", async () => {
@@ -227,5 +242,14 @@ describe("GET /api/holdings", () => {
     expect(b.holdings.CELO).toBe("70000000000000000000");
     expect(b.prices).toEqual(PRICES);
     expect(b.totalUsd).toBeCloseTo(100);
+    expect(b.celoFees).toEqual(toCeloFees(celoNeeds(5n * 10n ** 18n)));
+  });
+  it("still answers when the fee read fails: celoFees null, all CELO kept out of the total", async () => {
+    vi.mocked(readRegistrationFee).mockRejectedValueOnce(new Error("stale feed"));
+    const res = await hold(`?wallet=${W}`);
+    expect(res.status).toBe(200);
+    const b = await res.json();
+    expect(b.celoFees).toBeNull();
+    expect(b.totalUsd).toBeCloseTo(70);
   });
 });

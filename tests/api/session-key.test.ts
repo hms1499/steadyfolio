@@ -15,6 +15,7 @@ vi.mock("@/lib/chain/reads", async (orig) => ({
   readHoldings: vi.fn(async () => ({ USDT: 100_000_000n, XAUT0: 0n, CELO: 2n * 10n ** 18n })),
   readTwapPrices: vi.fn(async () => ({ USDT: 1, XAUT0: 3000, WBTC: 100000, WETH: 3000, CELO: 0.5 })),
   isSessionValid: vi.fn(async () => true),
+  readRegistrationFee: vi.fn(async () => 5n * 10n ** 18n), // fee 5 CELO → reserve at the 10 CELO floor
 }));
 
 vi.mock("@/lib/chain/setup", () => ({
@@ -24,7 +25,7 @@ vi.mock("@/lib/chain/setup", () => ({
 }));
 vi.mock("@/lib/chain/client", () => ({ publicClient: { getBlockNumber: async () => 100n } }));
 
-const { isSessionValid, readHoldings } = await import("@/lib/chain/reads");
+const { isSessionValid, readHoldings, readRegistrationFee } = await import("@/lib/chain/reads");
 const { POST: create } = await import("@/app/api/session-key/route");
 const { POST: activate } = await import("@/app/api/session-key/activate/route");
 
@@ -70,6 +71,14 @@ describe("POST /api/session-key", () => {
     expect(row.caps).toEqual(body.caps);
     expect(row.expiresAt!.getTime()).toBe(body.expiry * 1000);
     expect(row.publicKey).toBe(body.sessionPublicKey);
+  });
+
+  it("503 when Altana's fee cannot be read; no session is created", async () => {
+    vi.mocked(readRegistrationFee).mockRejectedValueOnce(new Error("stale feed"));
+    const { res, body } = await newKey();
+    expect(res.status).toBe(503);
+    expect(body).toEqual({ error: "Altana fee unavailable, try again" });
+    expect(await db.select().from(s.sessionKeys)).toEqual([]);
   });
 
   it("400 on a non-address wallet", async () => {

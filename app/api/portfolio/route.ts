@@ -2,11 +2,12 @@ import { valueAtGrantUsd } from "@/lib/altana/client";
 import { capsFromJson } from "@/lib/altana/session";
 import { readAuthWallet } from "@/lib/auth";
 import { dueAt } from "@/lib/agent/due";
-import { OracleUnavailableError, readAllowances, readGuardLimits, readHoldings, readTwapPrices } from "@/lib/chain/reads";
+import { OracleUnavailableError, readAllowances, readGuardLimits, readHoldings, readRegistrationFee, readTwapPrices } from "@/lib/chain/reads";
 import { ASSETS, GUARD_TOKENS, GUARD_V1, minTradeUsd, PRESETS, type AssetId, type PresetId, type Targets } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { mixChangedMessage } from "@/lib/notify/messages";
 import { gapOrders, planRebalance } from "@/lib/rebalance/plan";
+import { celoNeeds, keepOf, toCeloFees } from "@/lib/rebalance/fees";
 import { investable, totalUsd, weightsBps } from "@/lib/rebalance/weights";
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
@@ -22,14 +23,15 @@ export async function GET(req: Request) {
     repo.getActiveSession(wallet), repo.recentTrades(portfolio.id), repo.recentNotifications(portfolio.userId), repo.feesUsd(portfolio.id),
   ]);
 
-  let holdings, prices, limits;
+  let holdings, prices, limits, fee;
   try {
-    [holdings, prices, limits] = await Promise.all([readHoldings(wallet), readTwapPrices(), readGuardLimits(wallet)]);
+    [holdings, prices, limits, fee] = await Promise.all([readHoldings(wallet), readTwapPrices(), readGuardLimits(wallet), readRegistrationFee().catch(() => null)]);
   } catch (e) {
     if (e instanceof OracleUnavailableError) return err("price oracle unavailable, try again", 503);
     throw e;
   }
-  const inv = investable(holdings);
+  const needs = celoNeeds(fee);
+  const inv = investable(holdings, keepOf(needs, holdings.CELO ?? 0n));
   const total = totalUsd(inv, prices);
   const minTrade = minTradeUsd();
   // The agent's own planner, so the dashboard says exactly what the next check will do.
@@ -57,6 +59,7 @@ export async function GET(req: Request) {
     // Public fields only: secret_enc never leaves the server.
     session: session ? { address: session.address, publicKey: session.publicKey, status: session.status, expiresAt: session.expiresAt, caps: session.caps } : null,
     limits,
+    celoFees: toCeloFees(needs),
     needsLimitUpdate: atGrant !== null && total > LIMIT_UPDATE_RATIO * atGrant,
     next: plan.reason,
     // Each holding's gap to target, largest first: the dashboard explains the next check (and a skip) with it.

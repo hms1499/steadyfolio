@@ -3,11 +3,12 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { setupCookie, setupId } from "@/lib/altana/setup-cookie";
 import { capsFor } from "@/lib/altana/client";
 import { capsToJson } from "@/lib/altana/session";
-import { OracleUnavailableError, readHoldings, readTwapPrices } from "@/lib/chain/reads";
+import { OracleUnavailableError, readHoldings, readRegistrationFee, readTwapPrices } from "@/lib/chain/reads";
 import { CELO_FEE_RESERVE, PRESETS, RULES, TOKENS } from "@/lib/config";
 import { seal } from "@/lib/crypto/sealed";
 import { getRepo } from "@/lib/db/client";
 import { portfolioFloorUsd } from "@/lib/rebalance/plan";
+import { celoNeeds } from "@/lib/rebalance/fees";
 import { investable, totalUsd } from "@/lib/rebalance/weights";
 
 const MAX_PER_HOUR = 5;
@@ -50,19 +51,22 @@ export async function POST(req: Request) {
   if (!ipAllowed(req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown", now)) return err("too many requests", 429);
   if (await repo.countSessionsSince(wallet, new Date(now - HOUR_MS)) >= MAX_PER_HOUR) return err("too many requests", 429);
 
-  let holdings, prices;
+  let holdings, prices, fee;
   try {
-    [holdings, prices] = await Promise.all([readHoldings(wallet), readTwapPrices()]);
+    [holdings, prices, fee] = await Promise.all([readHoldings(wallet), readTwapPrices(), readRegistrationFee().catch(() => null)]);
   } catch (e) {
     if (e instanceof OracleUnavailableError) return err("price oracle unavailable, try again", 503);
     throw e;
   }
-  const total = totalUsd(investable(holdings), prices);
+  // The caps last 30 days and the grant itself pays the fee: never size them without the live reserve.
+  const needs = celoNeeds(fee);
+  if (!needs) return err("Altana fee unavailable, try again", 503);
+  const total = totalUsd(investable(holdings, needs.keepWei), prices);
   // A renewal (no preset) of a portfolio that has traded only needs the running floor; new setups need $30.
   const running = !preset && (await repo.getLivePortfolio(wallet))?.lastRebalanceAt != null;
   if (total < portfolioFloorUsd(running)) return err("below_minimum", 400);
 
-  const caps = capsToJson(capsFor(holdings, prices, CELO_FEE_RESERVE));
+  const caps = capsToJson(capsFor(holdings, prices, CELO_FEE_RESERVE, needs.keepWei));
   const expiry = Math.floor(now / 1000) + RULES.sessionDays * 86400;
   const secret = generatePrivateKey();
   const account = privateKeyToAccount(secret);
