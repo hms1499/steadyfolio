@@ -212,7 +212,7 @@ export function OwnerActions(p: {
   );
   const feedback = <>
     {error && <p className="error" role="alert">{error}</p>}
-    {done && <p style={{ color: "var(--spot)" }}>{done}</p>}
+    {done && <p style={{ color: "var(--spot)", overflowWrap: "anywhere" }}>{done}</p>}
   </>;
   // Always mounted, so screen readers announce the message when it changes (an inserted live region is often missed).
   const announce = <p className="sr" role="status">{done ?? ""}</p>;
