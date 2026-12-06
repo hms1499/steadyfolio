@@ -72,7 +72,8 @@ export default function Approve() {
     catch (e) {
       const text = errorText(e);
       // A step that is signed but not visible yet is not an error: the page re-checks until it lands.
-      if (/^(Waiting for|A signed step)/.test(text)) finishWhenLanded.current = true;
+      // Show the waiting status at once: the last snapshot still asks for the step just signed until the re-check returns.
+      if (/^(Waiting for|A signed step)/.test(text)) { finishWhenLanded.current = true; setWaiting(true); }
       else setError(text);
     }
     finally { setWorking(false); setBusy(null); setRevision(n => n + 1); }

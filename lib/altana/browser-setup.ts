@@ -3,6 +3,7 @@ import type { Hex } from "viem";
 import { buildSessionGrant, buildSetupCalls, buildStopCalls } from "./client";
 import { capsFromJson, type SpendCap } from "./session";
 import { altana, SIGNED_TEXT, signerOf, type StoredWallet } from "./browser";
+import { activateWhenVisible } from "./onboard";
 import { removeSetup, resumeSetup, type SetupSnapshot } from "./recovery";
 import type { PresetId } from "@/lib/config";
 
@@ -121,7 +122,10 @@ export async function changeSetup(wallet: StoredWallet, preset: PresetId | null 
           throw err;
         }
       },
-      activate: s => request("/api/session-key/activate", { wallet: w.address, sessionAddress: s.sessionAddress, preset: s.preset }),
+      activate: async s => { await activateWhenVisible(async (u, body) => {
+        const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        return { status: r.status, json: await r.json().catch(() => ({})) };
+      }, { wallet: w.address, sessionAddress: s.sessionAddress, preset: s.preset }); },
     });
     return "/dashboard";
   });

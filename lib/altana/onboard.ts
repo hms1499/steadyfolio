@@ -45,11 +45,17 @@ export async function onboard(d: {
   if (exec.status !== "CONFIRMED") throw new Error(`Setup transaction ${exec.status.toLowerCase()}${exec.transactionHash ? ` (${exec.transactionHash})` : ""}`);
   d.step(null);
 
+  const r = await activateWhenVisible(d.api, { wallet: d.wallet, sessionAddress: s.sessionAddress, ...(d.preset ? { preset: d.preset } : {}) }, sleep);
+  return { portfolioId: String(r.portfolioId) };
+}
+
+// The server's RPC node can be a block or two behind the one that just saw the grant or the owner batch land.
+const LAGGING = ["session not granted on-chain", "session not narrowed on-chain", "on-chain setup differs from the requested permissions"];
+export async function activateWhenVisible(api: Api, body: unknown, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
   for (let i = 1; ; i++) {
-    const r = await d.api("/api/session-key/activate", { wallet: d.wallet, sessionAddress: s.sessionAddress, ...(d.preset ? { preset: d.preset } : {}) });
-    if (r.status === 200) return { portfolioId: String(r.json.portfolioId) };
-    const notYet = r.status === 409 && (r.json.error === "session not granted on-chain" || r.json.error === "session not narrowed on-chain");
-    if (!notYet || i >= ACTIVATE_TRIES) throw new Error(`Could not activate the agent: ${r.json.error ?? r.status}`);
+    const r = await api("/api/session-key/activate", body);
+    if (r.status === 200) return r.json;
+    if (r.status !== 409 || !LAGGING.includes(String(r.json.error)) || i >= ACTIVATE_TRIES) throw new Error(`Could not activate the agent: ${r.json.error ?? r.status}`);
     await sleep(ACTIVATE_WAIT_MS);
   }
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
-import { onboard } from "@/lib/altana/onboard";
+import { activateWhenVisible, onboard } from "@/lib/altana/onboard";
 import { REBALANCE_SELECTOR } from "@/lib/altana/session";
 
 const W = "0x00000000000000000000000000000000000000a1";
@@ -54,6 +54,19 @@ describe("onboard", () => {
     const lag = { status: 409, json: { error: "session not narrowed on-chain" } };
     const t = deps([lag, { status: 200, json: { portfolioId: "p3" } }]);
     expect(await onboard(t.d)).toEqual({ portfolioId: "p3" });
+  });
+  it("activateWhenVisible retries while the owner batch is not visible to the server yet (resumed setup)", async () => {
+    const lag = { status: 409, json: { error: "on-chain setup differs from the requested permissions" } };
+    const t = deps([lag, lag, { status: 200, json: { portfolioId: "p4" } }]);
+    const sleep = vi.fn(async () => {});
+    expect(await activateWhenVisible(t.api, { wallet: W }, sleep)).toEqual({ portfolioId: "p4" });
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+  it("activateWhenVisible gives up after a few tries", async () => {
+    const lag = { status: 409, json: { error: "session not narrowed on-chain" } };
+    const t = deps(Array.from({ length: 9 }, () => ({ ...lag })));
+    await expect(activateWhenVisible(t.api, { wallet: W }, async () => {})).rejects.toThrow(/not narrowed/);
+    expect(t.api).toHaveBeenCalledTimes(5);
   });
   it("does not retry other activate errors", async () => {
     const t = deps([{ status: 409, json: { error: "portfolio already exists" } }]);
