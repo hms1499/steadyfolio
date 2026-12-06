@@ -1,12 +1,13 @@
 import type { executeOrders, reconcileOrders, simulateCalls } from "@/lib/altana/server";
 import { capsFromJson } from "@/lib/altana/session";
-import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
+import { OracleUnavailableError, type readGuardLimits, type readHoldings, type readRegistrationFee, type readTwapPrices, type sizeByImpact } from "@/lib/chain/reads";
 import { CELO_FEE_RESERVE, ROUTES, RULES, TOKENS, type Targets } from "@/lib/config";
 import { unseal } from "@/lib/crypto/sealed";
 import { dueAt } from "./due";
 import { sizeOrder } from "./size";
 import type { PendingAttempt, Repo, RunnablePortfolio } from "@/lib/db/repo";
 import { fundBuys, planRebalance, type Order } from "@/lib/rebalance/plan";
+import { celoNeeds, keepOf, type CeloNeeds } from "@/lib/rebalance/fees";
 import { investable, maxDriftBps, weightsBps, type Prices } from "@/lib/rebalance/weights";
 import { sessionInvalidMessage, tradeMessage } from "@/lib/notify/messages";
 
@@ -15,7 +16,7 @@ type Hex = `0x${string}`;
 export type TickDeps = {
   repo: Pick<Repo, "expireSessions" | "getPendingAttempts" | "recordSubmission" | "markReviewAlerted" | "getRunnablePortfolios" | "tryLockPortfolio" | "unlockPortfolio" | "insertPendingTrades"
     | "settleTrades" | "scheduleRetry" | "setSessionStatus" | "addNotification">;
-  reads: { readHoldings: typeof readHoldings; readTwapPrices: typeof readTwapPrices; readGuardLimits: typeof readGuardLimits; sizeByImpact: typeof sizeByImpact };
+  reads: { readHoldings: typeof readHoldings; readTwapPrices: typeof readTwapPrices; readGuardLimits: typeof readGuardLimits; sizeByImpact: typeof sizeByImpact; readRegistrationFee: typeof readRegistrationFee };
   exec: typeof executeOrders;
   simulate: typeof simulateCalls;
   reconcile: typeof reconcileOrders;
@@ -54,7 +55,7 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
   return out;
 }
 
-async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Entry> {
+async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date, needs: CeloNeeds | null): Promise<Entry> {
   const id = r.portfolio.id;
   const retryAt = new Date(now.getTime() + RULES.retrySec * 1000);
   const wallet = r.session.walletAddress as Hex;
@@ -74,7 +75,8 @@ async function runOne(d: TickDeps, r: RunnablePortfolio, now: Date): Promise<Ent
     const p = r.portfolio;
     d.onStarted?.(Math.max(0, now.getTime() - dueAt(p)));
 
-    const holdings = investable(await d.reads.readHoldings(wallet));
+    const held = await d.reads.readHoldings(wallet);
+    const holdings = investable(held, keepOf(needs, held.CELO ?? 0n)); // fee unknown: keep all CELO, trade the rest
     // CELO is sell-only and its daily cap was sized at grant: never plan a CELO sell the session cannot pay.
     const celoCap = capsFromJson(r.session.caps).find(c => c.token?.toLowerCase() === TOKENS.CELO.address.toLowerCase())?.limit ?? 0n;
     const celoSellable = celoCap > CELO_FEE_RESERVE ? celoCap - CELO_FEE_RESERVE : 0n;
@@ -201,9 +203,11 @@ export async function runTick(d: TickDeps): Promise<TickReport> {
     }
   });
   const rows = await d.repo.getRunnablePortfolios(start);
+  // One fee read per tick; a failed read (e.g. a stale CELO/USD feed) only stops CELO sells, never the run.
+  const needs = rows.length ? celoNeeds(await d.reads.readRegistrationFee().catch(() => null)) : null;
   return pool(rows, CONCURRENCY, async (r) => {
     const now = d.now();
     if (now.getTime() - start.getTime() >= START_BUDGET_MS) return { portfolioId: r.portfolio.id, outcome: "skipped", detail: "time_budget" };
-    return runOne(d, r, now);
+    return runOne(d, r, now, needs);
   });
 }

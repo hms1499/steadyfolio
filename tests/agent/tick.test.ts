@@ -52,6 +52,7 @@ function deps(over: { rows?: ReturnType<typeof row>[]; exec?: () => Promise<Exec
     readHoldings: vi.fn<(w: string) => Promise<typeof HOLDINGS>>(async () => ({ ...HOLDINGS })),
     readTwapPrices: vi.fn(async () => ({ ...PRICES })),
     readGuardLimits: vi.fn(async () => ({ remainingNotionalUsd: 1000, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 1000, maxSwaps: 24 })),
+    readRegistrationFee: vi.fn(async () => 5n * 10n ** 18n), // fee 5 CELO → reserve at the 10 CELO floor
     // Sells come back quartered (impact), buys as asked; quote = TWAP output (no impact).
     sizeByImpact: vi.fn(async (path: `0x${string}`, a: bigint, twapOut: (x: bigint) => bigint) => {
       const amountIn = path === SELL_XAUT ? a / 4n : a;
@@ -279,6 +280,49 @@ describe("runTick", () => {
     const celoSold = orders.filter((o) => o.asset === "CELO" && o.side === "sell").reduce((s, o) => s + o.amountIn, 0n);
     expect(celoSold).toBeGreaterThan(0n);
     expect(celoSold).toBeLessThanOrEqual(20n * 10n ** 18n);
+  });
+
+  it("reads Altana's fee once per tick, and not at all when paused or with nothing to run", async () => {
+    const paused = deps();
+    paused.d.env.paused = true;
+    await runTick(paused.d);
+    expect(paused.reads.readRegistrationFee).not.toHaveBeenCalled();
+    const idle = deps({ rows: [] });
+    await runTick(idle.d);
+    expect(idle.reads.readRegistrationFee).not.toHaveBeenCalled();
+    const two = deps({ rows: [row(1), row(2)] });
+    await runTick(two.d);
+    expect(two.reads.readRegistrationFee).toHaveBeenCalledTimes(1);
+  });
+
+  const celoRows = () => {
+    const r = row(1);
+    return [{ ...r, portfolio: { ...r.portfolio, targets: PRESETS.balanced },
+      session: { ...r.session, caps: [{ token: TOKENS.CELO.address, limit: (21n * 10n ** 18n).toString(), period: "day" }] } }] as unknown as ReturnType<typeof row>[];
+  };
+  const celoSoldBy = (t: ReturnType<typeof deps>) => (t.repo.insertPendingTrades.mock.calls[0][1] as { asset: string; side: string; amountIn: bigint }[])
+    .filter((o) => o.asset === "CELO" && o.side === "sell").reduce((s, o) => s + o.amountIn, 0n);
+
+  it("keeps the live reserve: an 11 CELO fee keeps 17 CELO", async () => {
+    const t = deps({ rows: celoRows() });
+    t.reads.readRegistrationFee.mockResolvedValueOnce(11n * 10n ** 18n);
+    t.reads.readHoldings.mockResolvedValueOnce({ USDT: 50_000_000n, XAUT0: 0n, CELO: 30n * 10n ** 18n });
+    t.reads.readTwapPrices.mockResolvedValueOnce({ ...PRICES, WBTC: 100000, WETH: 3000 } as typeof PRICES);
+    await runTick(t.d);
+    expect(celoSoldBy(t)).toBeGreaterThan(0n);
+    expect(celoSoldBy(t)).toBeLessThanOrEqual(13n * 10n ** 18n); // 30 - 17; the cap alone would allow 20
+  });
+
+  it("fee read fails → trades the other assets, sells no CELO, no retry and no alert", async () => {
+    const t = deps({ rows: celoRows() });
+    t.reads.readRegistrationFee.mockRejectedValueOnce(new Error("stale feed"));
+    t.reads.readHoldings.mockResolvedValueOnce({ USDT: 50_000_000n, XAUT0: 0n, CELO: 80n * 10n ** 18n });
+    t.reads.readTwapPrices.mockResolvedValueOnce({ ...PRICES, WBTC: 100000, WETH: 3000 } as typeof PRICES);
+    await runTick(t.d);
+    expect(t.repo.insertPendingTrades).toHaveBeenCalled();
+    expect(celoSoldBy(t)).toBe(0n);
+    expect(t.repo.scheduleRetry).not.toHaveBeenCalled();
+    expect(t.alert).not.toHaveBeenCalled();
   });
 
   it("reconciles pending WBTC and WETH legs", async () => {

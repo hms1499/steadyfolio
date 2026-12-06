@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { tickMetrics } from "@/lib/agent/metrics";
 import { runTick, type TickReport } from "@/lib/agent/tick";
 import { altanaIo, executeOrders, lookupCalls, reconcileOrders, simulateCalls } from "@/lib/altana/server";
-import { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact } from "@/lib/chain/reads";
+import { readGuardLimits, readHoldings, readTwapPrices, sizeByImpact, readRegistrationFee } from "@/lib/chain/reads";
 import { minTradeUsd } from "@/lib/config";
 import { getRepo } from "@/lib/db/client";
 import { teamAlert } from "@/lib/notify/alert";
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   try {
     report = await runTick({
       repo,
-      reads: metrics.timedMethods("rpc", { readHoldings, readTwapPrices, readGuardLimits, sizeByImpact }),
+      reads: metrics.timedMethods("rpc", { readHoldings, readTwapPrices, readGuardLimits, sizeByImpact, readRegistrationFee }),
       exec: args => executeOrders(args, io),
       simulate: metrics.timed("rpc", simulateCalls),
       reconcile: (wallet, legs, ref) => reconcileOrders(wallet, legs, ref, io),
