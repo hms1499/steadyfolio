@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { celoNeeds, toCeloFees } from "@/lib/rebalance/fees";
 import { activityFeed, allowanceText, checkStatus, floorCents, waitingLine, fmtToken, legText, resetText, when, moveBlocker, accessNotice, checkedText, daysLeft, driftText, groupTrades, holdingChip, nextCheck, parseAmount, reviewExpired, statusLine, whyText, type Portfolio, type Trade } from "@/app/dashboard/summary";
 
 const NOW = Date.parse("2026-12-01T14:00:00Z");
@@ -15,7 +16,7 @@ const base = (p: Partial<Portfolio> = {}): Portfolio => ({
   session: { address: "0xs", publicKey: null, status: "active", expiresAt: "2026-12-31T13:53:31Z" },
   limits: { remainingNotionalUsd: 16.18, swapsLeft: 24, limitsSet: true, dailyNotionalUsd: 16.18, maxSwaps: 24 }, needsLimitUpdate: false, guard: null,
   approvals: null, feesUsd: 0, nextCheckAt: "2026-12-01T14:15:00Z",
-  next: "in_band", minTradeUsd: 2, gaps: [], legacy: false, ...p,
+  next: "in_band", minTradeUsd: 2, gaps: [], legacy: false, celoFees: toCeloFees(celoNeeds(11n * 10n ** 18n)), ...p,
 });
 const drifted = { USDT: 4701, XAUT0: 2639, CELO: 2660 };
 
@@ -111,8 +112,9 @@ describe("access", () => {
     expect(accessNotice(base(), NOW)).toBeNull();
     const late = NOW + 26 * 86400_000;
     expect(daysLeft(s.expiresAt, late)).toBe(4);
-    expect(accessNotice(base(), late)).toMatch(/^Agent access ends in 4 days\. .*about 9\.5 CELO .*you have 141\.5 CELO\)\.$/);
-    expect(accessNotice(base({ holdings: { CELO: "3000000000000000000" } }), late)).toMatch(/Deposit about 6\.5 CELO first\.$/);
+    expect(accessNotice(base(), late)).toMatch(/^Agent access ends in 4 days\. Renewing costs about 11\.0 CELO in fees, so keep about 13\.2 CELO in your wallet \(you have 141\.5 CELO\)\.$/);
+    expect(accessNotice(base({ holdings: { CELO: "3000000000000000000" } }), late)).toMatch(/Deposit about 10\.2 CELO first\.$/);
+    expect(accessNotice(base({ celoFees: null }), late)).toMatch(/^Agent access ends in 4 days\. Renewing pays Altana's \$0\.50 registration fee in CELO \(you have 141\.5 CELO\)\.$/);
   });
 });
 
@@ -125,7 +127,7 @@ describe("whyText", () => {
   });
   it("explains CELO sales and the first allocation", () => {
     expect(whyText(g([{ asset: "CELO", side: "sell" }, { asset: "WBTC", side: "buy" }])))
-      .toBe("Bitcoin was under its target. Sold the CELO above the 10 kept for fees.");
+      .toBe("Bitcoin was under its target. Sold CELO above the amount kept for renewal fees.");
     expect(whyText(g([{ reason: "initial" }]))).toBe("Bought your target mix.");
   });
 });
@@ -141,9 +143,11 @@ describe("checkedText", () => {
 describe("moveBlocker", () => {
   const celo = (n: number) => BigInt(n) * 10n ** 18n;
   it("asks for the same CELO the setup gate needs, so a mover is never stopped at /deposit after revoking", () => {
-    expect(moveBlocker(celo(141))).toBeNull();
-    expect(moveBlocker(celo(19))).toBeNull();
-    expect(moveBlocker(celo(12))).toBe("Moving runs the setup again, which needs 19 CELO in your wallet (about 8.5 CELO pays Altana's registration fee; the rest stays). Deposit about 7.0 CELO first.");
+    const needs = celoNeeds(11n * 10n ** 18n);
+    expect(moveBlocker(celo(141), needs)).toBeNull();
+    expect(moveBlocker(celo(27), needs)).toBeNull();
+    expect(moveBlocker(celo(12), needs)).toBe("Moving runs the setup again, which needs about 26.4 CELO in your wallet (about 22.0 CELO pays Altana's two registration fees; the rest stays). Deposit about 14.4 CELO first.");
+    expect(moveBlocker(celo(141), null)).toBe("Couldn't read Altana's fee. Try again in a moment.");
   });
 });
 

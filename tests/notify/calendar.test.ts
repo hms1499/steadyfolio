@@ -14,6 +14,8 @@ describe("renewalIcs", () => {
     expect(ics).toContain("DTSTAMP:20261202T100000Z\r\n");
     expect(ics).toContain("SUMMARY:Renew Steadyfolio agent access\r\n");
     expect(ics.replaceAll("\r\n ", "")).toContain(URL); // unfolded
+    expect(ics.replaceAll("\r\n ", "")).toContain("Keep enough CELO for Altana's $0.50 registration fee. The dashboard shows the amount");
+    expect(ics).not.toContain("9.5");
     expect(ics.split("\r\n").every((l) => l.length <= 75)).toBe(true);
     expect(ics).not.toMatch(/[^\\],/); // commas in text must be escaped
   });

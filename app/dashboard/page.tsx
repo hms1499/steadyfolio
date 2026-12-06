@@ -14,6 +14,7 @@ import { TokenIcon } from "../_components/token-icon";
 import { TopBar, errorText } from "../_components/shell";
 import { feeText } from "@/lib/notify/messages";
 import { OwnerActions } from "./actions";
+import { fromCeloFees } from "@/lib/rebalance/fees";
 import { accessNotice, activityFeed, allowanceText, checkStatus, legText, TICKER, BAND_TEXT, checkedText, daysLeft, groupTrades, holdingChip, isRunning, nextCheck, presetName, resetText, when, statusLine, whyText, type Portfolio } from "./summary";
 import { FORWARD } from "../_components/page-transition";
 
@@ -66,6 +67,8 @@ export default function Dashboard() {
   const renewDue = !!data && running && (daysLeft(expires, now) <= 7 || data.needsLimitUpdate);
   const renewOpens = expires ? when(new Date(Date.parse(expires) - 7 * DAY_MS).toISOString()) : null;
   const celoKept = data ? Number(formatUnits(BigInt(data.holdings.CELO ?? "0"), TOKENS.CELO.decimals)) : 0;
+  const needs = fromCeloFees(data?.celoFees); // null: the fee read failed, all CELO counts as kept
+  const reserve = needs ? Number(formatUnits(needs.keepWei, TOKENS.CELO.decimals)) : celoKept;
   const belowFloor = !!data && !stopped && data.totalUsd < portfolioFloorUsd(data.portfolio.lastRebalanceAt !== null);
   const upcoming = data && !belowFloor ? nextCheck(data, now) : null;
   // Signed in as one wallet while this browser signs with another: never mix one wallet's data with the other's passkey.
@@ -84,7 +87,7 @@ export default function Dashboard() {
   const actions = (part: "status" | "mix" | "money" | "agent") => wallet && data && (
     <OwnerActions part={part} wallet={wallet} guard={data.guard} preset={data.portfolio.preset} status={data.portfolio.status}
       sessionActive={data.session?.status === "active"} sessionPublicKey={data.session?.publicKey ?? null} reload={() => setNonce((n) => n + 1)}
-      legacy={data.legacy} holdings={data.holdings} prices={data.prices} minTradeUsd={data.minTradeUsd} dailyLimitUsd={data.limits.dailyNotionalUsd} totalUsd={data.totalUsd} renewDue={renewDue} renewOpens={renewOpens} approvals={data.approvals} now={now} />
+      legacy={data.legacy} holdings={data.holdings} prices={data.prices} minTradeUsd={data.minTradeUsd} dailyLimitUsd={data.limits.dailyNotionalUsd} totalUsd={data.totalUsd} renewDue={renewDue} renewOpens={renewOpens} approvals={data.approvals} now={now} celoFees={data.celoFees} />
   );
 
   return (
@@ -117,7 +120,7 @@ export default function Dashboard() {
                     <p role="status" className="lead">{line.text}</p>
                     {belowFloor && <button className="lnk" type="button" onClick={() => show("money")}>Add funds</button>}
                     <span className="money">{usd(data.totalUsd)}</span>
-                    <span className="muted fine">{presetName(data.portfolio.preset)} mix · {stopped ? `plus ${celoKept.toFixed(1)} CELO` : celoKept > 10 ? `plus 10 CELO kept for fees; the other ${(celoKept - 10).toFixed(1)} CELO is counted and sold into your mix` : `plus ${celoKept.toFixed(1)} CELO kept for fees, not counted`}</span>
+                    <span className="muted fine">{presetName(data.portfolio.preset)} mix · {stopped ? `plus ${celoKept.toFixed(1)} CELO` : celoKept > reserve ? `plus ${reserve.toFixed(1)} CELO kept for fees; the other ${(celoKept - reserve).toFixed(1)} CELO is counted and sold into your mix` : `plus ${celoKept.toFixed(1)} CELO kept for fees, not counted`}</span>
                   </div>
                   {upcoming && (
                     <div className="row col" aria-label="Next check">
@@ -200,7 +203,7 @@ export default function Dashboard() {
                       {g.txHash && <a className="lnk" href={`https://celoscan.io/tx/${g.txHash}`} target="_blank" rel="noreferrer">View on Celoscan ↗</a>}
                     </div>
                   ))(f.group))}
-                  {groups.length > 0 && <p className="pad muted fine">Network fees are paid in USDT from your wallet. Each access grant also paid Altana about 8.5 CELO, not included here.</p>}
+                  {groups.length > 0 && <p className="pad muted fine">Network fees are paid in USDT from your wallet. Each access grant also paid Altana&apos;s $0.50 registration fee in CELO, not included here.</p>}
                 </div>
               </section>
             </div>

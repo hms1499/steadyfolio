@@ -1,5 +1,6 @@
 import { formatUnits, parseUnits } from "viem";
-import { CELO_KEEP_FLOOR, ONBOARDING_CELO, RULES, TOKENS, type AssetId } from "@/lib/config";
+import { RULES, TOKENS, type AssetId } from "@/lib/config";
+import { celoText, fromCeloFees, type CeloFees, type CeloNeeds } from "@/lib/rebalance/fees";
 import { ASSET_LABEL, usd } from "../_components/data";
 import { portfolioFloorUsd, type Plan, type Waiting } from "@/lib/rebalance/plan";
 import { bandBps, type Prices } from "@/lib/rebalance/weights";
@@ -34,11 +35,11 @@ export type Portfolio = {
   feesUsd: number;
   /** When the agent next looks at this portfolio (the tick's own due time). */
   nextCheckAt: string;
+  /** Altana fee amounts from the live fee; null when it couldn't be read (all CELO counts as kept). */
+  celoFees: CeloFees | null;
 };
 
 const DAY_MS = 86_400_000;
-/** A renewal pays one Altana registration (~8.5 CELO) and needs ~9.5 CELO in the wallet at send time. */
-export const RENEW_CELO = 9.5;
 export const CHECK_MINUTES = 15; // .github/workflows/tick.yml
 
 export const presetName = (id: string) => id[0].toUpperCase() + id.slice(1);
@@ -138,7 +139,7 @@ export function whyText(g: TradeGroup): string {
     ...sold.map(t => `${ASSET_LABEL[t.asset]} was over its target`),
     ...bought.map((t, i) => `${ASSET_LABEL[t.asset]} ${sold.length || i ? "" : "was "}under its target`),
   ];
-  const celo = g.legs.some(t => t.side === "sell" && t.asset === "CELO") ? `Sold the CELO above the ${Number(formatUnits(CELO_KEEP_FLOOR, 18))} kept for fees.` : "";
+  const celo = g.legs.some(t => t.side === "sell" && t.asset === "CELO") ? "Sold CELO above the amount kept for renewal fees." : "";
   return [gaps.length ? `${gaps.join(", ")}.` : "", celo].filter(Boolean).join(" ");
 }
 
@@ -168,17 +169,20 @@ export function accessNotice(d: Portfolio, now: number): string | null {
   if (!isRunning(d)) return null;
   const n = daysLeft(d.session!.expiresAt, now);
   if (n > 7) return null;
-  const celo = Number(formatUnits(BigInt(d.holdings.CELO ?? "0"), TOKENS.CELO.decimals));
-  const short = celo < RENEW_CELO ? ` Deposit about ${(RENEW_CELO - celo).toFixed(1)} CELO first.` : "";
-  return `Agent access ends in ${n} day${n === 1 ? "" : "s"}. Renewing costs about 8.5 CELO in fees, so keep about ${RENEW_CELO} CELO in your wallet (you have ${celo.toFixed(1)} CELO).${short}`;
+  const raw = BigInt(d.holdings.CELO ?? "0");
+  const have = `you have ${Number(formatUnits(raw, TOKENS.CELO.decimals)).toFixed(1)} CELO`;
+  const ends = `Agent access ends in ${n} day${n === 1 ? "" : "s"}.`;
+  const needs = fromCeloFees(d.celoFees);
+  if (!needs) return `${ends} Renewing pays Altana's $0.50 registration fee in CELO (${have}).`;
+  const short = raw < needs.renewWei ? ` Deposit about ${celoText(needs.renewWei - raw)} CELO first.` : "";
+  return `${ends} Renewing costs about ${celoText(needs.feeWei)} CELO in fees, so keep about ${celoText(needs.renewWei)} CELO in your wallet (${have}).${short}`;
 }
 
-/** Why Move cannot start yet: it re-runs setup, whose deposit gate needs ONBOARDING_CELO, so check that before revoking v1. */
-export function moveBlocker(celoRaw: bigint): string | null {
-  if (celoRaw >= ONBOARDING_CELO) return null;
-  const need = Number(formatUnits(ONBOARDING_CELO, TOKENS.CELO.decimals));
-  const short = Number(formatUnits(ONBOARDING_CELO - celoRaw, TOKENS.CELO.decimals));
-  return `Moving runs the setup again, which needs ${need} CELO in your wallet (about 8.5 CELO pays Altana's registration fee; the rest stays). Deposit about ${short.toFixed(1)} CELO first.`;
+/** Why Move cannot start yet: it re-runs setup, whose deposit gate needs the live setup CELO, so check that before revoking v1. */
+export function moveBlocker(celoRaw: bigint, needs: CeloNeeds | null): string | null {
+  if (!needs) return "Couldn't read Altana's fee. Try again in a moment.";
+  if (celoRaw >= needs.setupWei) return null;
+  return `Moving runs the setup again, which needs about ${celoText(needs.setupWei)} CELO in your wallet (about ${celoText(needs.setupFeeWei)} CELO pays Altana's two registration fees; the rest stays). Deposit about ${celoText(needs.setupWei - celoRaw)} CELO first.`;
 }
 
 /** The guard's daily limit as used of total, with swaps left; null when the guard has no limits for this wallet. */

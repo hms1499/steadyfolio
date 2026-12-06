@@ -20,6 +20,7 @@ import { pathAsset } from "@/lib/chain/path";
 import type { Approval } from "@/lib/chain/reads";
 import type { Waiting } from "@/lib/rebalance/plan";
 import { FORWARD } from "../_components/page-transition";
+import { celoText, fromCeloFees, type CeloFees } from "@/lib/rebalance/fees";
 
 type Hex = `0x${string}`;
 type WithdrawPlan = { guard: Hex; usdt: Hex; transferUsdtRaw: string; sells: { path: Hex; amountIn: string; minOut: string; deadline: string }[] };
@@ -46,7 +47,7 @@ export function OwnerActions(p: {
   part: "status" | "mix" | "money" | "agent"; wallet: StoredWallet; guard: Hex | null; preset: string; status: "active" | "paused" | "revoked";
   sessionActive: boolean; sessionPublicKey: Hex | null; reload: () => void; legacy: boolean; holdings: Partial<Record<AssetId, string>>;
   prices: Prices; minTradeUsd: number; dailyLimitUsd: number;
-  totalUsd: number; renewDue: boolean; renewOpens: string | null; approvals: Approval[] | null; now: number;
+  totalUsd: number; renewDue: boolean; renewOpens: string | null; approvals: Approval[] | null; now: number; celoFees: CeloFees | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,6 +72,11 @@ export function OwnerActions(p: {
   const stopped = p.status === "revoked";
   const w = { address: p.wallet.address };
   const celoRaw = BigInt(p.holdings.CELO ?? "0");
+  // Live Altana fee amounts; without them, the $0.50 USD wording (the fee is $0.50 per registration, paid in CELO).
+  const needs = fromCeloFees(p.celoFees);
+  const feeTxt = needs ? `about ${celoText(needs.feeWei)} CELO` : "$0.50, paid in CELO";
+  const renewTxt = needs ? `about ${celoText(needs.renewWei)} CELO` : "enough CELO for Altana's $0.50 fee";
+  const setupTxt = needs ? `about ${celoText(needs.setupWei)} CELO` : "enough CELO for two $0.50 registrations";
   const run = (fn: () => Promise<string | { text: string; tx?: Hex } | void>) => exclusive(async () => {
     setError(null); setDone(null); setPending(true);
     // Reload after a failure too: steps before a cancelled prompt (Stop's revoke) may already have changed the portfolio.
@@ -200,7 +206,7 @@ export function OwnerActions(p: {
     return "Guard permissions removed.";
   });
   const move = () => run(async () => {
-    const blocked = moveBlocker(celoRaw);
+    const blocked = moveBlocker(celoRaw, needs);
     if (blocked) throw new Error(blocked);
     await revokeAccess(false); // the new setup's single owner batch also clears the v1 approvals
     router.push("/plan", { transitionTypes: FORWARD });
@@ -229,13 +235,13 @@ export function OwnerActions(p: {
           <p className="note fine" style={{ padding: "8px 10px" }}>The guard can still move {leftovers.map((a) => ASSET_LABEL[a]).join(", ")}. Nobody can use this without a new grant, but you can remove it now (one passkey confirmation).</p>
           {go("Remove permissions", clearApprovals)}
         </>}
-        <p className="fine">Start again picks a mix and grants new access. Granting pays Altana&apos;s registration fee of about 8.5 CELO, and setup needs 19 CELO in your wallet first.</p>
+        <p className="fine">Start again picks a mix and grants new access. Setup needs {setupTxt} in your wallet first, for Altana&apos;s $0.50 registration fees paid in CELO.</p>
         <Link className="btn compact" href="/plan" transitionTypes={FORWARD}><span>Start again</span><span aria-hidden="true">→</span></Link>
       </> : p.legacy ? <>
-        <p className="fine">The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving revokes the agent on the old guard (one passkey confirmation), then you pick a mix and grant access again in two confirmations; the second one also clears the old guard&apos;s approvals. Granting pays about 8.5 CELO, and setup needs 19 CELO in your wallet first. Your funds stay in your wallet throughout.</p>
+        <p className="fine">The mixes now hold USDT, gold, BTC and ETH, through a new guard contract. Moving revokes the agent on the old guard (one passkey confirmation), then you pick a mix and grant access again in two confirmations; the second one also clears the old guard&apos;s approvals. Setup needs {setupTxt} in your wallet first, for Altana&apos;s $0.50 registration fees paid in CELO. Your funds stay in your wallet throughout.</p>
         {go("Move to the new mix", move)}
       </> : !p.sessionActive ? <>
-        <p className="fine">The agent&apos;s access ended (expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee of about 8.5 CELO; keep about 9.5 CELO in your wallet first.</p>
+        <p className="fine">The agent&apos;s access ended (expired or revoked), so it is not trading. Granting again pays Altana&apos;s registration fee ({feeTxt}); keep {renewTxt} in your wallet first.</p>
         {go("Grant access again", () => renew("Access granted again. The agent resumes on its next check."))}
       </> : p.status === "paused" ? <>
         {go("Resume agent", () => setStatus("active", "Agent resumed. It trades again from its next check."))}
@@ -258,7 +264,7 @@ export function OwnerActions(p: {
           {(Object.keys(PRESETS) as PresetId[]).map((id) => <option key={id} value={id}>{id[0].toUpperCase() + id.slice(1)}</option>)}
         </select>
         <p className="muted fine">{mixText(preset as PresetId)}</p>
-        {preset !== p.preset && <MixPreview preset={preset as PresetId} holdings={p.holdings} prices={p.prices} minTradeUsd={p.minTradeUsd} capUsd={p.dailyLimitUsd} />}
+        {preset !== p.preset && <MixPreview preset={preset as PresetId} holdings={p.holdings} prices={p.prices} minTradeUsd={p.minTradeUsd} capUsd={p.dailyLimitUsd} keepWei={needs?.keepWei ?? null} />}
         <button className="btn ghost compact" type="button" disabled={preset === p.preset || locked} onClick={changePreset}><span>Save new mix</span><span aria-hidden="true">→</span></button>
       </div>
     </details></>
@@ -345,7 +351,7 @@ export function OwnerActions(p: {
           </div>
           {sendRaw > balance(sendAsset) && <span id="send-amt-err" className="fine" style={{ color: "var(--danger)" }}>That is more than your wallet holds.</span>}
           {tooPrecise && <span id="send-amt-err" className="fine" style={{ color: "var(--danger)" }}>{ASSET_LABEL[sendAsset]} allows at most {sendDecimals} decimals.</span>}
-          {!stopped && sendAsset === "CELO" && <span className="muted fine">Keep about 9.5 CELO if you want to renew the agent&apos;s access later.</span>}
+          {!stopped && sendAsset === "CELO" && <span className="muted fine">Keep {renewTxt} if you want to renew the agent&apos;s access later.</span>}
           <label className="micro" htmlFor="send-to">Recipient address (Celo network)</label>
           <input id="send-to" className="field" type="text" placeholder="0x…" autoComplete="off" spellCheck={false} aria-invalid={!!sendTo && !validAddress(sendTo)} aria-describedby={sendTo && !validAddress(sendTo) ? "send-to-err" : undefined} value={sendTo} onChange={(e) => { setSendTo(e.target.value.trim()); setSendReview(false); }} />
           {sendTo && !validAddress(sendTo) && <span id="send-to-err" className="fine" style={{ color: "var(--danger)" }}>Enter 0x followed by 40 hex characters (checksum must match if mixed case).</span>}
@@ -378,16 +384,16 @@ export function OwnerActions(p: {
         <div className="card pad stack tight">
           <h2 className="micro">Renew access</h2>
           {p.renewDue ? <>
-            <p className="muted fine">Starts a new 30-day session with a daily limit sized to your current portfolio. It pays Altana&apos;s registration fee again (about 8.5 CELO) and needs about 9.5 CELO in your wallet first.</p>
+            <p className="muted fine">Starts a new 30-day session with a daily limit sized to your current portfolio. It pays Altana&apos;s registration fee again ({feeTxt}) and needs {renewTxt} in your wallet first.</p>
             {/* phones only: on desktop the status card's Renew sits beside this card */}
             {go("Renew access", () => renew("Access renewed for 30 days. Limit increases take effect after 24 hours."), "ghost phone-only")}
-          </> : <p className="muted fine">Renewal opens {p.renewOpens ?? "7 days before access ends"}. It costs about 8.5 CELO, so keep about 9.5 CELO in your wallet.</p>}
+          </> : <p className="muted fine">Renewal opens {p.renewOpens ?? "7 days before access ends"}. It costs {feeTxt}, so keep {renewTxt} in your wallet.</p>}
         </div>
       )}
       {/* Also without a session (expired, invalid): Stop is then the only free way to clear the guard's approvals. */}
       <div className="card pad stack tight" style={{ borderColor: "var(--danger)" }}>
         <h2 className="micro" style={{ color: "var(--danger)" }}>Stop for good</h2>
-        <p className="fine">Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later costs about 8.5 CELO.</p>
+        <p className="fine">Stopping revokes the agent&apos;s key and the guard&apos;s permission to move your tokens. Your funds stay in your wallet; this page keeps showing them and you can still send them anywhere. Starting again later pays Altana&apos;s $0.50 registration fees in CELO.</p>
         {p.status === "active" && p.sessionActive && !confirmStop && go("Pause instead", () => setStatus("paused", "Agent paused. It makes no trades until you resume it."), "ghost")}
         {!confirmStop ? (
           <button className="btn danger compact" type="button" disabled={locked} onClick={() => setConfirmStop(true)}><span>Stop agent &amp; revoke access</span><span aria-hidden="true">■</span></button>

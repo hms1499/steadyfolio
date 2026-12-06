@@ -9,10 +9,13 @@ import { TokenIcon } from "../_components/token-icon";
 import { Bar } from "../plan/preview";
 
 /** Before Save: what the agent would trade to reach another mix, day by day, from the real planner (estimate). */
-export function MixPreview({ preset, holdings, prices, minTradeUsd, capUsd }: {
-  preset: PresetId; holdings: Partial<Record<AssetId, string>>; prices: Prices; minTradeUsd: number; capUsd: number;
+export function MixPreview({ preset, holdings, prices, minTradeUsd, capUsd, keepWei }: {
+  preset: PresetId; holdings: Partial<Record<AssetId, string>>; prices: Prices; minTradeUsd: number; capUsd: number; keepWei: bigint | null;
 }) {
-  const h = useMemo(() => investable(Object.fromEntries(Object.entries(holdings).map(([a, v]) => [a, BigInt(v!)])) as Holdings), [holdings]);
+  const h = useMemo(() => {
+    const raw = Object.fromEntries(Object.entries(holdings).map(([a, v]) => [a, BigInt(v!)])) as Holdings;
+    return investable(raw, keepWei ?? raw.CELO ?? 0n); // fee unknown: all CELO kept, as the agent does
+  }, [holdings, keepWei]);
   const p = useMemo(() => previewRebalance({ holdings: h, prices, targets: PRESETS[preset], minTradeUsd, capUsd, running: true }),
     [h, prices, preset, minTradeUsd, capUsd]);
   const name = preset[0].toUpperCase() + preset.slice(1);

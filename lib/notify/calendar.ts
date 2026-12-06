@@ -19,7 +19,7 @@ export function renewalIcs(expiresAt: Date, now: Date, dashboardUrl: string): st
     `UID:renewal-${stamp(expiresAt)}@steadyfolio`, `DTSTAMP:${stamp(now)}`,
     `DTSTART;VALUE=DATE:${day(on)}`, `DTEND;VALUE=DATE:${day(new Date(on.getTime() + DAY_MS))}`,
     "SUMMARY:Renew Steadyfolio agent access",
-    `DESCRIPTION:The agent stops trading when its access ends on ${ends}. Renew it under Access (keep about 9.5 CELO for the fee): ${dashboardUrl}`,
+    `DESCRIPTION:The agent stops trading when its access ends on ${ends}. Renew it under Access. Keep enough CELO for Altana's $0.50 registration fee. The dashboard shows the amount: ${dashboardUrl}`,
     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Renew Steadyfolio agent access", "TRIGGER:PT9H", "END:VALARM",
     "END:VEVENT", "END:VCALENDAR",
   ];
