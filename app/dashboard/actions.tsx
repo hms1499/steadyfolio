@@ -52,7 +52,7 @@ export function OwnerActions(p: {
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; tx?: Hex } | null>(null); // tx: shown as a Celoscan link, a raw hash overflows the card
   const [preset, setPreset] = useState(p.preset);
   const [amount, setAmount] = useState("");
   const [to, setTo] = useState("");
@@ -71,10 +71,10 @@ export function OwnerActions(p: {
   const stopped = p.status === "revoked";
   const w = { address: p.wallet.address };
   const celoRaw = BigInt(p.holdings.CELO ?? "0");
-  const run = (fn: () => Promise<string | void>) => exclusive(async () => {
+  const run = (fn: () => Promise<string | { text: string; tx?: Hex } | void>) => exclusive(async () => {
     setError(null); setDone(null); setPending(true);
     // Reload after a failure too: steps before a cancelled prompt (Stop's revoke) may already have changed the portfolio.
-    try { const msg = await fn(); if (msg) setDone(msg); } catch (e) { setError(errorText(e)); } finally { setBusy(null); setPending(false); p.reload(); }
+    try { const msg = await fn(); if (msg) setDone(typeof msg === "string" ? { text: msg } : msg); } catch (e) { setError(errorText(e)); } finally { setBusy(null); setPending(false); p.reload(); }
   });
   const locked = !!busy || pending; // this card's action is running; other cards are held off by exclusive()
   const confirmed = (r: { status: string; transactionHash?: Hex }) => {
@@ -146,7 +146,7 @@ export function OwnerActions(p: {
     const tx = confirmed(await client.execute({ wallet: w, signer, calls }));
     setPlan(null); setAmount(""); setUseMax(false);
     void loadMax();
-    return `Sent ${usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT. Transaction ${tx}.`;
+    return { text: `Sent ${usd(Number(plan.transferUsdtRaw) / 10 ** TOKENS.USDT.decimals)} USDT.`, tx };
   });
 
   const balance = (a: AssetId) => BigInt(p.holdings[a] ?? "0");
@@ -160,7 +160,7 @@ export function OwnerActions(p: {
     setBusy(`Send ${sendShown} ${ASSET_LABEL[sendAsset]} to the address you entered.`);
     const tx = confirmed(await client.execute({ wallet: w, signer, calls: buildSendCalls({ token: TOKENS[sendAsset].address, to: sendTo, amountRaw: sendRaw }) }));
     setSendReview(false); setSendAmount("");
-    return `Sent ${sendShown} ${ASSET_LABEL[sendAsset]}. Transaction ${tx}.`;
+    return { text: `Sent ${sendShown} ${ASSET_LABEL[sendAsset]}.`, tx };
   });
 
   // Pause, revoke the session, mark the portfolio revoked, then clear the guard's approvals (v1 tokens on a v1 wallet)
@@ -212,10 +212,10 @@ export function OwnerActions(p: {
   );
   const feedback = <>
     {error && <p className="error" role="alert">{error}</p>}
-    {done && <p style={{ color: "var(--spot)", overflowWrap: "anywhere" }}>{done}</p>}
+    {done && <p style={{ color: "var(--spot)" }}>{done.text}{done.tx && <> <a className="lnk" href={`https://celoscan.io/tx/${done.tx}`} target="_blank" rel="noreferrer">View on Celoscan ↗</a></>}</p>}
   </>;
   // Always mounted, so screen readers announce the message when it changes (an inserted live region is often missed).
-  const announce = <p className="sr" role="status">{done ?? ""}</p>;
+  const announce = <p className="sr" role="status">{done?.text ?? ""}</p>;
   const go = (label: string, onClick: () => void, kind = "") => (
     <button className={`btn compact ${kind}`} type="button" disabled={locked} onClick={onClick}><span>{label}</span><span aria-hidden="true">→</span></button>
   );
