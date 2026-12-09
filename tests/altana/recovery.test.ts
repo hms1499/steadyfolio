@@ -89,7 +89,6 @@ describe("signed step reconciliation", () => {
     expect(await awaitingConfirmation(snapshot)).toBe(true);
     expect(storage.removeItem).not.toHaveBeenCalled();
     expect(await awaitingConfirmation({ ...snapshot, grant: "mismatch" })).toBe(false);
-    expect(storage.removeItem).toHaveBeenCalledOnce();
   });
 
   it("a signed narrow step stays pending until the wildcard is gone", async () => {
@@ -106,6 +105,15 @@ describe("signed step reconciliation", () => {
     expect(await awaitingConfirmation({ ...done, limitsMatch: false })).toBe(true);
     expect(await awaitingConfirmation({ ...done, v1ApprovedTokens: [wallet] })).toBe(true);
     expect(await awaitingConfirmation(done)).toBe(false);
+  });
+
+  it("keeps a landed owner batch pending when a later read comes from an RPC node that lags behind", async () => {
+    const store = new Map([["steadyfolio.signed." + snapshot.sessionAddress.toLowerCase(), "configure"]]);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, removeItem: (k: string) => store.delete(k) });
+    const done = { ...snapshot, grant: "valid" as const };
+    expect(await awaitingConfirmation(done)).toBe(false);
+    // A lagging snapshot still shows the wildcard: the page must keep waiting, not ask for "one more passkey step".
+    expect(await awaitingConfirmation({ ...done, grant: "wildcard" })).toBe(true);
   });
 
   it("releases a pending owner signature only on an authoritative terminal relay failure", async () => {

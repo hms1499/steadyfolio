@@ -56,7 +56,8 @@ export async function awaitingConfirmation(s: SetupSnapshot) {
       failed = code === "FAILED" || (typeof code === "number" && code >= 300 && code < 700);
     } catch { /* Keep the signed step pending while the relay is unavailable. */ }
   }
-  if (visible || failed) localStorage.removeItem(markerKey(s));
+  // Kept once visible: a later read from a lagging RPC node must still count as waiting, not as an unsigned step.
+  if (failed) localStorage.removeItem(markerKey(s));
   return !visible && !failed;
 }
 
